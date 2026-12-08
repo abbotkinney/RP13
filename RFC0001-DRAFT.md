@@ -114,8 +114,8 @@ Conformant receiver state engines SHOULD classify every processed frame into one
 | `APPLIED` | Frame cleared Frame Validation + Gates 1, 2, and 3 | **Yes** |
 | `DROP_MALFORMED` | `len != 13`, `ver != 0`, or unknown opcode | No |
 | `DROP_BAD_ID` | Reserved `node_id`/`sender_id` (`0x0000`/`0xFFFF`) or zero `page_id`/`slot_id`/`btn_id` | No |
-| `DROP_AMBIGUOUS_HOST` | `0x21` matched `0` or `>1` active hosts, or `0x11`/`0x12` lacked peer binding | No |
-| `DROP_PREREQ_MISMATCH` | `table_hash` mismatch on `0x11` or missing baseline on `0x12` | No |
+| `DROP_AMBIGUOUS_HOST` | `0x21` matched `0` or `>1` active hosts; `0x22` matched multiple active page owners; or `0x11`/`0x12` lacked peer binding | No |
+| `DROP_PREREQ_MISMATCH` | Hash/baseline mismatch, missing page/template/slot/action prerequisite, or unknown page target | No |
 | `DROP_OUT_OF_BOUNDS` | `anchor_idx >= N` or `row_y >= FB_HEIGHT` | No |
-| `DROP_EXPIRED_LEASE` | Target peer or directory lease expired prior to arrival | No |
+| `DROP_EXPIRED_LEASE` | A previously established target peer or directory lease expired prior to arrival | No |
 
