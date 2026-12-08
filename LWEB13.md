@@ -1,94 +1,87 @@
-# LWeb13 — Reverse-Pointer Web Bus (v1)
+# LWeb13 — Receiver-Resolved Reverse-Pointer Runtime
 
-Status: runnable prototype specification; not yet a ratified standard.
-Branch: `lweb13-v1-open-join`
+Status: implementation guide for the unified RP-13 v1 wire contract.
+The normative frame layout is **RFC0001-DRAFT.md**. This document does not
+define an alternate header, opcode layout, or packet length.
 
 ## Core rule
 
-**Nodes do not send each other text, HTML, URLs, or DOM fragments. They send reverse pointers.** Every participant holds the same versioned symbol table locally. A 13-byte frame identifies a symbol in that table and supplies a compact state/parameter update. The receiver resolves the pointer locally and updates its cached UI.
+**Nodes do not text each other. They exchange reverse pointers and compact
+state updates.** The network frame is exactly 13 bytes:
+`[version:2 | opcode:6]` followed by a 12-byte opcode body. The receiver
+supplies the context from local state: templates, anchor tables, page directory,
+symbol/action definitions, and (where used) a framebuffer baseline.
 
-The page, layout, labels, icons, CSS, fonts, and action definitions are installed/cached locally. The wire carries no page markup and no arbitrary text.
+The network does not carry HTML, CSS, icons, fonts, page markup, or a full UI.
+Those are installed or cached locally.
 
-## 1. Exact 13-byte frame
+## Receiver runtime
 
-All v1 frames are exactly 13 bytes; multi-byte integers are network byte order (big-endian).
+The executable reference implementation is `rp13_receiver.py`. Its tests are
+in `tests/test_receiver_state.py`; the design and API are documented in
+`RECEIVER_RUNTIME.md`.
 
-| Bytes | Width | Field | Meaning |
-|---|---:|---|---|
-| 0 | 1 | header | high nibble = profile/mode; low nibble = sender label 0–15 |
-| 1–2 | 2 | rev_ptr | u16 index into the shared local symbol table |
-| 3–4 | 2 | dx | signed i16 parameter delta X; semantics defined by symbol |
-| 5–6 | 2 | dy | signed i16 parameter delta Y; semantics defined by symbol |
-| 7–8 | 2 | state_id | u16 enumerated state/action value |
-| 9–12 | 4 | aux | four opaque bytes; interpretation is symbol-specific |
+### Local stores
 
-For the initial web profile, header high nibble `0x2` means REVERSE_POINTER. This deliberately matches the existing RP13 reverse-pointer frame layout. A pointer is not a text offset: it is a reference into shared receiver-side state.
+1. **Peer/table registry**
+   - `HELLO_BEACON` records a peer's 16-bit node ID and advertised anchor
+     table CRC-32.
+   - `TABLE_PTR` is resolved only with transport peer context, a matching
+     local CRC-32, and an in-range anchor index.
+   - CRC-32 detects accidental table mismatch; it is not authentication.
 
-### Symbol table
+2. **Shared anchor table**
+   - Canonical bytes are records of signed big-endian `i32 lat_e7` followed
+     by signed big-endian `i32 lon_e7`.
+   - The CRC-32 is calculated over the exact raw `anchors.bin` bytes.
+   - A receiver must never guess at an index when hashes differ.
 
-Each client installs a table with stable u16 indices. A record conceptually contains:
+3. **FAX framebuffer**
+   - The reference runtime holds a per-peer 80×60, one-bit framebuffer
+     (600 bytes).
+   - Each `FAX_DELTA` XORs one 10-byte row.
+   - A baseline must be installed before deltas are applied. Packet loss can
+     desynchronize a delta stream; the application must re-establish a known
+     baseline before continuing after loss or reconnect.
 
-- `rev_ptr`: stable table index
-- `kind`: page, UI element, action, icon, status indicator, map feature, etc.
-- `template_id/page_id/slot_id`: local UI routing metadata
-- `state_dictionary`: meanings of allowed `state_id` values
-- `parameter_schema`: meaning/range/units for dx, dy and aux
-- `table_revision/hash`: compatibility identity
+4. **Cached UI templates**
+   - Template IDs, legal slot IDs, and action IDs are registered locally.
+   - Unknown templates, slots, and actions are rejected.
+   - Received values are decoded as bounded UTF-8 text and are never treated
+     as HTML or executable code.
 
-Example local symbols (illustrative indices, not globally assigned):
+5. **Page directory**
+   - The canonical key is exactly `(node_id, page_id)`.
+   - `WEB_OPEN` creates/replaces that exact entry only when its template is
+     installed locally.
+   - `WEB_PATCH_EX` updates only an already-existing exact host/page key.
+   - Legacy `WEB_PATCH` is applied only if exactly one active directory entry
+     has the indicated page ID; zero or multiple matches are dropped.
+   - Entries expire under a configurable monotonic-time lease.
 
-| rev_ptr | Local symbol | state_id examples |
-|---:|---|---|
-| 1 | HOME_PAGE | 1=show, 2=hide |
-| 2 | NETWORK_STATUS | 0=unknown, 1=online, 2=offline, 3=degraded |
-| 3 | NODE_COUNT | state_id=display mode; aux contains numeric count |
-| 4 | COMMUNITY_BOARD | 1=show, 2=hide |
-| 5 | CHECK_IN_ACTION | 1=activate |
-| 6 | SURF_CONDITIONS | state_id=condition enum; aux contains quantized measurements |
+## Transport context
 
-The receiver looks up `rev_ptr`, validates the state and parameters against that symbol's schema, then updates the local UI. It does not decode a message body.
+Some opcodes do not contain a sender node ID. The transport adapter must pass
+the peer context for `TABLE_PTR` and `FAX_DELTA`; the runtime deliberately
+does not infer the sender from packet contents. A transport that cannot provide
+a stable peer context must define an explicit association policy before using
+those opcodes.
 
-## 2. Reverse-pointer semantics
+## Running tests
 
-- Both ends must use the same symbol table revision and index ordering.
-- Unknown pointer: reject/ignore and increment an unknown-pointer counter.
-- Unknown state for a known pointer: reject/ignore.
-- `dx`, `dy`, and `aux` are binary parameters, not text.
-- A pointer may resolve to a page, component, state variable, or action handler.
-- User interaction sends a reverse pointer back upstream identifying the action symbol. No button label or text is transmitted.
-- A symbol table mismatch must be detected at join time; do not guess pointer meanings.
+```sh
+python3 test_conformance.py
+python3 -m unittest discover -s tests -v
+```
 
-## 3. Open join / discovery
+The receiver-state tests cover host/page isolation, ambiguous legacy patch
+rejection, lease expiry, anchor hash checks, FAX baseline/XOR behavior, and
+local template/slot/action lookup. Passing software tests does not establish
+radio interoperability, delivery guarantees, or regulatory compliance.
 
-A separate BEACON announces the sender's stable node ID, capabilities, and 32-bit symbol-table hash. The beacon is a 13-byte control frame in the LWeb13 profile; its payload layout is defined in the implementation README and golden tests. A matching hash permits immediate pointer resolution. A mismatch means the node can still participate in any explicitly compatible profile, but it must not interpret unknown UI pointers. It can fetch a symbol pack over a higher-bandwidth local transport later; v1 does not transfer markup over LoRa.
+## Frozen wire contract
 
-The 4-bit header sender label is a short local collision-domain label, not the stable global node ID. Only 16 labels are available concurrently in one collision domain.
-
-## 4. Modules
-
-1. **Transport adapter:** packet-preserving UDP datagrams, LoRa application payloads, or an explicitly framed serial byte stream.
-2. **Pointer codec/router:** validates exact length, profile, pointer index, table revision, state, and parameter schema.
-3. **World/UI state:** peer table, symbol table, cached templates, component states, and optional RP13 spatial anchors.
-4. **Fair-share scheduler:** prioritizes join/control and user actions; rate-limits status updates and best-effort visual deltas.
-
-## 5. Prototype transports
-
-- UDP loopback: one datagram equals one 13-byte frame.
-- WebSocket: one binary WebSocket message equals one 13-byte frame; the local bridge fans frames out to connected browser clients.
-- USB serial: a byte stream needs a sync/framing layer; fixed 13-byte reads alone cannot recover alignment after byte loss.
-- LoRa: one radio application payload per frame, subject to actual modem payload, airtime, duty-cycle/dwell-time, and regional rules.
-
-The prototype uses localhost only. It does not claim that a browser can directly transmit raw UDP; the local Python bridge adapts WebSocket messages to UDP datagrams and back.
-
-## 6. v2 reservation
-
-v1 is plaintext and has no authentication, integrity, confidentiality, replay protection, or guaranteed delivery. RP-13E is reserved for v2 and must use a separately negotiated profile/length envelope; do not append bytes to the fixed 13-byte v1 frame and expect old parsers to infer a new length.
-
-## 7. Prototype acceptance test
-
-- Two browser clients connect to the local bridge.
-- Both have identical local symbol tables.
-- A pointer frame updates the same locally rendered component in both clients.
-- Clicking a local control emits an action pointer (not text) and the bridge relays it.
-- Unknown pointers and invalid state IDs are rejected.
-- Packet counters and last-frame hex are visible.
+Do not revive the superseded prototype nibble-mode/sender-label header from
+earlier LWeb13 notes. All current v1 implementations must follow
+`RFC0001-DRAFT.md`, preserve the exact 13-byte frame, and treat the receiver's
+local lookup/state engine as the source of UI meaning.
