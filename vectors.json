@@ -146,75 +146,168 @@
   "admission_vectors": [
     {
       "name": "legacy_patch_two_active_hosts",
+      "initial_now_ms": 1000,
       "setup": [
-        "WEB_OPEN(node=7,page=1,template=1)",
-        "WEB_OPEN(node=42,page=1,template=1)"
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        },
+        {
+          "op": "WEB_OPEN",
+          "node_id": 42,
+          "page_id": 1,
+          "template_id": 1
+        }
       ],
-      "frame": "WEB_PATCH(page=1,slot=1,value=x)",
-      "now_ms": 1001,
+      "frame": {
+        "op": "WEB_PATCH",
+        "page_id": 1,
+        "slot_id": 1,
+        "chunk_idx": 0,
+        "value": "x"
+      },
       "expected": "DROP_AMBIGUOUS_HOST"
     },
     {
       "name": "table_ptr_one_ms_after_peer_ttl",
+      "initial_now_ms": 1000,
+      "peer_lease_ms": 45000,
       "setup": [
-        "HELLO(node=7,table_hash=LOCAL_CRC32)"
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32"
+        }
       ],
-      "frame": "TABLE_PTR(peer=7,anchor_idx=0)",
       "advance_ms": 45001,
+      "frame": {
+        "op": "TABLE_PTR",
+        "peer_id": 7,
+        "anchor_idx": 0
+      },
       "expected": "DROP_EXPIRED_LEASE"
     },
     {
       "name": "table_ptr_mismatched_table_hash",
+      "initial_now_ms": 1000,
       "setup": [
-        "HELLO(node=7,table_hash=LOCAL_CRC32_XOR_1)"
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32_XOR_1"
+        }
       ],
-      "frame": "TABLE_PTR(peer=7,anchor_idx=0)",
+      "frame": {
+        "op": "TABLE_PTR",
+        "peer_id": 7,
+        "anchor_idx": 0
+      },
       "expected": "DROP_PREREQ_MISMATCH"
     },
     {
       "name": "table_ptr_anchor_index_equal_anchor_count",
+      "initial_now_ms": 1000,
       "setup": [
-        "HELLO(node=7,table_hash=LOCAL_CRC32)"
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32"
+        }
       ],
-      "frame": "TABLE_PTR(peer=7,anchor_idx=ANCHOR_COUNT)",
+      "frame": {
+        "op": "TABLE_PTR",
+        "peer_id": 7,
+        "anchor_idx": 1
+      },
       "expected": "DROP_OUT_OF_BOUNDS"
     },
     {
       "name": "expired_host_page_patch_ex",
+      "initial_now_ms": 1000,
+      "page_lease_ms": 200,
       "setup": [
-        "WEB_OPEN(node=7,page=1,template=1)"
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
       ],
       "advance_ms": 201,
-      "frame": "WEB_PATCH_EX(node=7,page=1,slot=1,value=x)",
+      "frame": {
+        "op": "WEB_PATCH_EX",
+        "node_id": 7,
+        "page_id": 1,
+        "slot_id": 1,
+        "value": "x"
+      },
       "expected": "DROP_EXPIRED_LEASE"
     },
     {
       "name": "legacy_patch_zero_active_hosts",
+      "initial_now_ms": 1000,
+      "page_lease_ms": 200,
       "setup": [
-        "WEB_OPEN(node=7,page=1,template=1)"
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
       ],
       "advance_ms": 201,
-      "frame": "WEB_PATCH(page=1,slot=1,value=x)",
+      "frame": {
+        "op": "WEB_PATCH",
+        "page_id": 1,
+        "slot_id": 1,
+        "chunk_idx": 0,
+        "value": "x"
+      },
       "expected": "DROP_AMBIGUOUS_HOST"
     },
     {
       "name": "web_action_reserved_sender_zero",
+      "initial_now_ms": 1000,
       "setup": [],
-      "frame": "WEB_ACTION(page=1,btn=1,sender=0)",
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 0
+      },
       "expected": "DROP_BAD_ID"
     },
     {
       "name": "web_action_requires_active_page",
+      "initial_now_ms": 1000,
       "setup": [],
-      "frame": "WEB_ACTION(page=1,btn=1,sender=7)",
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 7
+      },
       "expected": "DROP_EXPIRED_LEASE"
     },
     {
       "name": "web_action_with_active_page",
+      "initial_now_ms": 1000,
       "setup": [
-        "WEB_OPEN(node=7,page=1,template=1)"
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
       ],
-      "frame": "WEB_ACTION(page=1,btn=1,sender=7)",
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 7
+      },
       "expected": "APPLIED"
     }
   ],
