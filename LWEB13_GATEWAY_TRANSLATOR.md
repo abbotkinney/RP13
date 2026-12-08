@@ -1,44 +1,81 @@
 # LWeb13 Gateway Translator
 
-## Purpose
+## Purpose and authority
 
-A Gateway Translator extends the reach of internet-connected infrastructure to offline RP-13/LWeb13 nodes. It runs on a bridge/gateway with upstream connectivity and behaves as a compressing reverse proxy: fetch remotely, reduce content locally, then publish compact local state. It is not a transparent proxy and does not send remote HTML, CSS, JavaScript, images, or executable page content to offline nodes.
+The Gateway Translator is a protocol adapter and event router on a node with upstream IP connectivity. It maps local reverse-pointer actions to external web/IoT protocols and maps external events back to local template state.
 
-## Authority
-
-- `RFC0001-DRAFT.md` is the sole normative authority for protocol and design rules.
+- `RFC0001-DRAFT.md` is the sole normative authority.
 - `vectors.json` is the language-agnostic conformance contract derived from the RFC.
-- Python is the first executable reference implementation used to test the RFC and vectors.
-- Browser JavaScript and ESP32 firmware are downstream runtime implementations. They must conform to the RFC and shared vectors.
+- Python is the executable reference implementation; browser and firmware ports conform to the RFC and vectors.
+- The gateway route map is deployment configuration, not a new wire protocol.
 
-A discovered ambiguity is resolved in the RFC first, then reflected in vectors, Python, and downstream ports.
+No HTTP, TLS, MQTT, WebRTC, WebSocket, or CoAP protocol runs over the RP-13 radio edge. Such protocols terminate at the gateway's IP interface. Radio/local mesh traffic remains RP-13 frames, each exactly 13 bytes.
 
-## Runtime flow
+## Static routing map
 
-1. **Publish:** Gateway advertises a local page with `0x20 WEB_OPEN`. The template ID is already installed on clients. The six-byte slug is a local route key, never a remote URL.
-2. **Input:** User enters a query into a local template slot. A locally declared button emits `0x22 WEB_ACTION` with the page, button ID, sender ID, and bounded arguments.
-3. **Fetch:** Gateway validates the page/action and fetches the requested HTTPS/API resource over its own upstream connection.
-4. **Reduce:** Gateway extracts only required fields, normalizes values, strips markup and scripts, and maps frequent phrases/statuses/categories to precompiled dictionary tokens.
-5. **Publish results:** Gateway emits `0x23 WEB_PATCH_EX` frames to exact host/page/slot targets. Each slot is rendered by the client's preinstalled template and dictionary.
+A route is keyed by the resolved page host and action:
 
-## 0x23 constraints
+`(host_node_id, page_id, btn_id) -> (protocol, destination, argument mapping, event-slot mapping)`
 
-A 0x23 frame carries exactly one independently renderable value of at most eight bytes. Its target is `(node_id, page_id, slot_id)`. There is no chunk index, sequence number, or reassembly mechanism.
+The host node is required because page IDs are only unique within a host. Do not route by `(page_id, btn_id)` alone.
 
-- Do not split a long paragraph across repeated updates to the same slot.
-- Prefer local dictionary tokens that expand into complete pre-rendered labels or paragraphs.
-- Otherwise place independent fields in separate template slots (for example: slot 2 headline token, slot 3 status token, slot 4 summary token).
-- Out-of-order delivery is safe only when each update independently sets its own slot.
-- Any future chunking scheme requires an explicit RFC amendment and new golden vectors.
+Supported adapter families:
 
-## Offline behavior
+| Adapter | Outbound action | Inbound event |
+|---|---|---|
+| Webhook / REST | Gateway HTTP(S) POST/GET to configured callback/API | HTTP callback endpoint parses bounded fields and maps them to slots |
+| MQTT | Publish configured topic/payload; subscribe to configured topic | Topic updates map to host/page/slot |
+| CoAP | Gateway issues configured GET/POST/CON request | CoAP response or OBSERVE notification maps to slots |
+| SSE / WebSocket | Subscribe/connect to upstream stream | Downsample meaningful state changes into slot updates |
+| RSS / ActivityPub | Poll/consume feed and normalize entries | Feed title/status/category fields update local feed slots |
 
-Clients can render cached templates and the latest received directory/state without internet. Only the gateway requires upstream connectivity for fresh remote data. The wire protocol does not guarantee delivery, acknowledgements, retries, or queued request completion. Applications must display stale/offline status locally and define any retry policy separately.
+Adapters are gateway-side modules. The routing table chooses a protocol and destination; adapter code performs network I/O. Do not put URLs, credentials, JSON, MQTT topic strings, TLS state, or external protocol headers in RP-13 frames.
 
-## Security and content handling
+## Action path
 
-RP-13 v1 is plaintext and unauthenticated. Do not send secrets or sensitive data. Treat upstream content as untrusted data: enforce response-size/time limits, strip markup and scripts, normalize UTF-8, bound every field, rate-limit actions, and never interpret slot values as HTML or executable code. Dictionary/template identifiers must be provisioned consistently across the deployment.
+1. Receive a 13-byte `0x22 WEB_ACTION`.
+2. Pass it through the RFC receiver engine. Reject it unless page lease, template, button ID, and sender ID pass the RFC's admission rules.
+3. The receiver resolves the unique active page host. Use that resolved `host_node_id`, the frame's `page_id`, and `btn_id` to look up the static route.
+4. Pass the eight argument bytes to the configured adapter as bounded opaque input. Validate/normalize them according to the route schema before any external request.
+5. Record gateway-local correlation state and dispatch through the selected adapter.
 
-## Current implementation status
+The v1 action layout is fixed: `page_id`, `btn_id`, `sender_id u16`, `arg_bytes[8]`. There is no request ID. The gateway MUST NOT invent one on the wire.
 
-This document specifies the architecture; it does not claim the Gateway Translator is implemented. The existing LWeb13 browser demo is a local software receiver and development bus. Production upstream fetching, gateway action handlers, dictionary provisioning/synchronization, and radio transport remain separate implementation work.
+## Asynchronous callbacks and correlation
+
+The gateway may create an external correlation token and retain a local pending-request record. If the external service supports a correlation field or callback URL, include that gateway-generated token there. When the callback arrives, validate it against the pending record and route.
+
+Because v1 has no unique request ID, concurrent in-flight requests with the same `(sender_id, host_node_id, page_id, btn_id)` cannot be unambiguously correlated from RP-13 alone. The safe default is one in-flight request per such tuple (single-flight), with timeout/release handled locally. Supporting concurrent requests requires an explicit future RFC change and conformance vectors.
+
+## Callback/event path
+
+1. Validate the upstream callback/notification at the gateway. Apply adapter-specific authentication, size limits, rate limits, and schema validation on the IP side.
+2. Map external fields to predeclared local dictionary tokens or independently renderable values.
+3. Emit one `0x23 WEB_PATCH_EX` per field, targeting the exact `(gateway_host_node_id, page_id, slot_id)`.
+4. Ensure the target page is still active and the slot is registered locally. The receiver enforces the host/page lease and template/slot checks.
+
+A `0x23` frame targets a page host, not a requesting sender. A shared gateway-hosted page is therefore visible to clients using that page. For a direct response, the requesting node must host its own inbox page and advertise it with `0x20 WEB_OPEN`; the gateway then routes the result to that node/page. Do not pretend the sender_id in `0x22` changes the target semantics of `0x23`.
+
+## 0x23 eight-byte rule
+
+Each `0x23` carries one independently renderable value of at most eight UTF-8 bytes. It has no chunk index, sequence number, or reassembly mechanism.
+
+- Prefer dictionary tokens that resolve locally to full labels, paragraphs, or status text.
+- Otherwise use separate slots for independent fields.
+- Never split a long value over repeated updates to the same slot and expect concatenation.
+- Out-of-order delivery is safe only when each patch independently sets its own slot.
+- Any future fragmentation/reassembly requires an explicit RFC amendment and new vectors.
+
+## Opcode semantics remain unchanged
+
+- `0x11 TABLE_PTR` remains an anchor-table spatial pointer. Do not repurpose it for generic SSE, MQTT, or telemetry events.
+- `0x23 WEB_PATCH_EX` is the generic host-attributed UI-state update for this bridge.
+- External protocols are not tunnelled over RP-13. Only translated actions, references, and bounded state updates cross the mesh.
+
+## Offline and plaintext behavior
+
+Offline nodes can render cached templates and the latest received state. Fresh external data requires a reachable gateway. RP-13 v1 is plaintext and unauthenticated; do not send secrets or sensitive data. HTTPS/TLS may protect gateway-to-service traffic, but it does not encrypt the RP-13 radio frames.
+
+## Implementation status
+
+`lweb13_gateway.py` implements the static route lookup, RFC-gated action dispatch, gateway-local single-flight correlation, and external-event-to-`0x23` frame mapping. It exposes adapter hooks; concrete production HTTP/MQTT/CoAP clients, callback server deployment, credentials, and live broker/service connections remain to be wired and tested separately.
