@@ -83,35 +83,6 @@ The proposed uptime-based tie-break is not authoritative. Uptime resets on reboo
 
 A local directory cache SHOULD expire entries after a configurable lease (for example, several missed beacon intervals), sanitize slug and slot bytes before JSON/HTML rendering, and expose only entries observed over the local radio. Directory entries are observations, not verified identities or proof of reachability.
 
-## 11. Gateway Translator and Internet Bridging (Informative Architecture; Normative Frame Constraints)
-
-A Gateway Translator is an application-layer adapter on a node that has an available upstream connection. It may fetch HTTPS pages, APIs, search results, feeds, or other remote resources and publish a reduced local representation through LWeb13. The gateway is a compressing reverse proxy, not a transparent browser proxy: remote HTML, CSS, JavaScript, images, cookies, and arbitrary page execution are not transported to offline nodes.
-
-The gateway performs expensive work before transmission:
-- Fetch remote resources over the gateway's own IP connection.
-- Extract bounded fields, normalize text, map common values to precompiled local dictionary tokens, and select a locally installed template (tpl_id).
-- Publish or refresh a directory page with 0x20 WEB_OPEN.
-- Receive locally declared 0x22 WEB_ACTION requests and perform only the action registered for that page/button.
-- Return results as independent 0x23 WEB_PATCH_EX updates to predeclared slots.
-
-### 11.1 Request and response flow
-
-A typical search/feed page may use tpl_id=0x10 where that template is preinstalled locally. A gateway may advertise a page using 0x20 WEB_OPEN; the six-byte slug is a short local route key, not a URL. A user query is entered into a local input slot and the locally declared Fetch button emits 0x22 WEB_ACTION. The gateway validates the page, sender context, button ID, and bounded arguments before making an upstream request. The gateway then returns independently renderable result fields using 0x23 WEB_PATCH_EX.
-
-The example page_id=1, tpl_id=0x10, slug web and button ID 1 are deployment conventions, not globally assigned identifiers. Templates, slot IDs, button IDs, dictionary tables, and token meanings MUST be provisioned consistently by the deployment.
-
-### 11.2 Eight-byte slot rule
-
-Every 0x23 update carries at most eight value bytes and targets exactly one (node_id, page_id, slot_id). Each update MUST be sufficient to update its own slot without relying on arrival order or prior fragments. For example, a template may reserve slot 2 for a short headline token, slot 3 for a status value, and slot 4 for a summary token. The receiver resolves dictionary tokens locally. A long paragraph MUST NOT be split across repeated patches to one slot under the current protocol because there is no chunk index or reassembly state.
-
-Gateways SHOULD prefer precompiled dictionary tokens and short enumerated values over raw text. A token can resolve to a complete locally stored label, status, or paragraph. Gateways SHOULD use separate slots for independent fields and MUST stay within the slot/action definitions installed for the template. Unknown tokens or unsupported template/slot combinations MUST NOT cause arbitrary HTML execution; slot content is data rendered through the local template.
-
-### 11.3 Offline behavior and transport
-
-An offline node can browse cached templates and previously received directory/state information without upstream internet access. Only the gateway needs connectivity to fetch new remote information. Requests made while no gateway is reachable may be queued only if the application explicitly defines that behavior; the wire protocol does not guarantee delivery, acknowledgements, or eventual completion.
-
-Gateway output may be carried over the existing 13-byte frame transports, including local UDP/WebSocket development transports or LoRa where the deployment's radio profile permits. A gateway MUST NOT enlarge the v1 frame, overload registered fields, or treat ordinary IP payloads as RP-13 frames. The gateway is responsible for upstream rate limits, response filtering, stale-result policy, and preventing remote content from becoming executable markup on receiving nodes.
-
 ## 10. Receiver State Engine & Admission Pipeline (Normative)
 
 Because v1.0 frames are stateless, unauthenticated 13-byte datagrams, receiver implementations MUST treat local memory (`peer_table`, `ANCHOR_TABLE`, `framebuffer`, and `web_directory`) as protected state. A received frame MAY mutate local state ONLY after clearing three sequential admission gates: **Identity**, **Prerequisites**, and **Lease**.
@@ -148,3 +119,32 @@ Conformant receiver state engines SHOULD classify every processed frame into one
 | `DROP_OUT_OF_BOUNDS` | `anchor_idx >= N` or `row_y >= FB_HEIGHT` | No |
 | `DROP_EXPIRED_LEASE` | A previously established target peer or directory lease expired prior to arrival | No |
 
+
+## 11. Gateway Translator and Internet Bridging (Informative Architecture; Normative Frame Constraints)
+
+A Gateway Translator is an application-layer adapter on a node that has an available upstream connection. It may fetch HTTPS pages, APIs, search results, feeds, or other remote resources and publish a reduced local representation through LWeb13. The gateway is a compressing reverse proxy, not a transparent browser proxy: remote HTML, CSS, JavaScript, images, cookies, and arbitrary page execution are not transported to offline nodes.
+
+The gateway performs expensive work before transmission:
+- Fetch remote resources over the gateway's own IP connection.
+- Extract bounded fields, normalize text, map common values to precompiled local dictionary tokens, and select a locally installed template (tpl_id).
+- Publish or refresh a directory page with 0x20 WEB_OPEN.
+- Receive locally declared 0x22 WEB_ACTION requests and perform only the action registered for that page/button.
+- Return results as independent 0x23 WEB_PATCH_EX updates to predeclared slots.
+
+### 11.1 Request and response flow
+
+A typical search/feed page may use tpl_id=0x10 where that template is preinstalled locally. A gateway may advertise a page using 0x20 WEB_OPEN; the six-byte slug is a short local route key, not a URL. A user query is entered into a local input slot and the locally declared Fetch button emits 0x22 WEB_ACTION. The gateway validates the page, sender context, button ID, and bounded arguments before making an upstream request. The gateway then returns independently renderable result fields using 0x23 WEB_PATCH_EX.
+
+The example page_id=1, tpl_id=0x10, slug web and button ID 1 are deployment conventions, not globally assigned identifiers. Templates, slot IDs, button IDs, dictionary tables, and token meanings MUST be provisioned consistently by the deployment.
+
+### 11.2 Eight-byte slot rule
+
+Every 0x23 update carries at most eight value bytes and targets exactly one (node_id, page_id, slot_id). Each update MUST be sufficient to update its own slot without relying on arrival order or prior fragments. For example, a template may reserve slot 2 for a short headline token, slot 3 for a status value, and slot 4 for a summary token. The receiver resolves dictionary tokens locally. A long paragraph MUST NOT be split across repeated patches to one slot under the current protocol because there is no chunk index or reassembly state.
+
+Gateways SHOULD prefer precompiled dictionary tokens and short enumerated values over raw text. A token can resolve to a complete locally stored label, status, or paragraph. Gateways SHOULD use separate slots for independent fields and MUST stay within the slot/action definitions installed for the template. Unknown tokens or unsupported template/slot combinations MUST NOT cause arbitrary HTML execution; slot content is data rendered through the local template.
+
+### 11.3 Offline behavior and transport
+
+An offline node can browse cached templates and previously received directory/state information without upstream internet access. Only the gateway needs connectivity to fetch new remote information. Requests made while no gateway is reachable may be queued only if the application explicitly defines that behavior; the wire protocol does not guarantee delivery, acknowledgements, or eventual completion.
+
+Gateway output may be carried over the existing 13-byte frame transports, including local UDP/WebSocket development transports or LoRa where the deployment's radio profile permits. A gateway MUST NOT enlarge the v1 frame, overload registered fields, or treat ordinary IP payloads as RP-13 frames. The gateway is responsible for upstream rate limits, response filtering, stale-result policy, and preventing remote content from becoming executable markup on receiving nodes.
