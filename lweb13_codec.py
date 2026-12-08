@@ -1,65 +1,63 @@
-"""Minimal LWeb13 v1 frame codec skeleton.
+"""LWeb13 v1 reverse-pointer codec.
 
-This is a web-overlay profile, not the RP13 spatial codec.
-Frames are plaintext and exactly 13 bytes.
+No text payloads. A frame resolves against a receiver-side symbol table.
+Exactly 13 bytes, big-endian, plaintext.
 """
 from dataclasses import dataclass
+import struct
 
 FRAME_LEN = 13
-MAX_OPCODE = 0x0F
-
-BEACON = 0x0
-WEB_OPEN = 0x1
-WEB_PATCH = 0x2
-WEB_ACTION = 0x3
-FAX_DELTA = 0x4
+MODE_REVERSE_POINTER = 0x2
 
 
 @dataclass(frozen=True)
-class Frame:
-    opcode: int
-    node_label: int
-    ref_a: int
-    ref_b: int
-    payload: bytes
+class ReversePointer:
+    node: int
+    rev_ptr: int
+    dx: int
+    dy: int
+    state_id: int
+    aux: bytes = b"\x00" * 4
 
 
-def encode(frame: Frame) -> bytes:
-    if not 0 <= frame.opcode <= MAX_OPCODE:
-        raise ValueError("opcode must fit in 4 bits")
-    if not 0 <= frame.node_label <= 0x0F:
-        raise ValueError("node_label must fit in 4 bits")
-    if not 0 <= frame.ref_a <= 0xFF or not 0 <= frame.ref_b <= 0xFF:
-        raise ValueError("references must fit in 8 bits")
-    if len(frame.payload) != 10:
-        raise ValueError("LWeb13 payload must be exactly 10 bytes")
-    return bytes(((frame.opcode << 4) | frame.node_label,
-                  frame.ref_a, frame.ref_b)) + frame.payload
+def encode_pointer(frame: ReversePointer) -> bytes:
+    if not 0 <= frame.node <= 15:
+        raise ValueError("node label must fit four bits")
+    if not 0 <= frame.rev_ptr <= 65535 or not 0 <= frame.state_id <= 65535:
+        raise ValueError("pointer and state_id must fit u16")
+    if not -32768 <= frame.dx <= 32767 or not -32768 <= frame.dy <= 32767:
+        raise ValueError("dx and dy must fit i16")
+    if len(frame.aux) != 4:
+        raise ValueError("aux must be exactly four bytes")
+    return struct.pack("!B H h h H 4s",
+                       (MODE_REVERSE_POINTER << 4) | frame.node,
+                       frame.rev_ptr, frame.dx, frame.dy,
+                       frame.state_id, frame.aux)
 
 
-def decode(raw: bytes) -> Frame:
-    if len(raw) != FRAME_LEN:
-        raise ValueError(f"expected {FRAME_LEN} bytes, got {len(raw)}")
-    header = raw[0]
-    return Frame(
-        opcode=(header >> 4) & 0x0F,
-        node_label=header & 0x0F,
-        ref_a=raw[1],
-        ref_b=raw[2],
-        payload=raw[3:13],
-    )
+def decode_pointer(packet: bytes) -> ReversePointer:
+    if len(packet) != FRAME_LEN:
+        raise ValueError(f"expected exactly {FRAME_LEN} bytes")
+    header, rev_ptr, dx, dy, state_id, aux = struct.unpack("!B H h h H 4s", packet)
+    if header >> 4 != MODE_REVERSE_POINTER:
+        raise ValueError("not an LWeb13 reverse-pointer frame")
+    return ReversePointer(header & 0x0F, rev_ptr, dx, dy, state_id, aux)
 
 
-def make_patch(node_label: int, page_id: int, slot_id: int,
-               chunk_index: int, data: bytes) -> bytes:
-    """Create one patch chunk: index + valid length + up to 8 data bytes.
-
-    One message may be in flight per (sender, page, slot) in this minimal
-    profile. UTF-8 decoding happens only after all chunks are assembled.
-    """
-    if not 0 <= chunk_index <= 0xFF:
-        raise ValueError("chunk_index must fit in one byte")
-    if len(data) > 8:
-        raise ValueError("patch data must be at most 8 bytes")
-    payload = bytes((chunk_index, len(data))) + data.ljust(8, b"\\x00")
-    return encode(Frame(WEB_PATCH, node_label, page_id, slot_id, payload))
+def resolve_pointer(packet: bytes, symbols: dict[int, dict]) -> dict:
+    frame = decode_pointer(packet)
+    symbol = symbols.get(frame.rev_ptr)
+    if symbol is None:
+        raise ValueError(f"unknown reverse pointer {frame.rev_ptr}")
+    allowed = symbol.get("states")
+    if allowed is not None and frame.state_id not in allowed:
+        raise ValueError(f"state {frame.state_id} is invalid for pointer {frame.rev_ptr}")
+    return {
+        "node": frame.node,
+        "rev_ptr": frame.rev_ptr,
+        "symbol": symbol,
+        "dx": frame.dx,
+        "dy": frame.dy,
+        "state_id": frame.state_id,
+        "aux": frame.aux,
+    }
