@@ -145,22 +145,6 @@ The 0x22 layout contains no unique request identifier. A gateway MAY generate an
 
 A 0x23 update targets the hosting (node_id, page_id), not the 0x22 sender_id. A shared gateway-hosted page therefore receives shared updates. A direct requester-specific response requires a separately advertised inbox page hosted by that requester; the gateway can then target that exact inbox host/page.
 
-### 11.6 Local atom dictionary profile (Informative architecture; normative encoding when enabled)
-
-A deployment MAY provision a compact local atom dictionary before nodes go offline. Dictionary contents are not transmitted over RP-13. Dictionary IDs and meanings are deployment-local and MUST be installed consistently on every receiver using the corresponding template.
-
-The canonical binary dictionary file uses:
-- Header: ASCII magic `RP13ATOM` (8 bytes), format_version u16 big-endian (=1), entry_count u16 big-endian.
-- Each entry, sorted by atom_id: atom_id u16 big-endian (1..65535), utf8_length u8 (1..255), followed by exactly that many strict UTF-8 bytes.
-- Atom ID 0 is reserved as sequence padding. Duplicate IDs, invalid UTF-8, zero-length entries, truncation, and trailing bytes MUST be rejected.
-- A deployment SHOULD distribute a SHA-256 digest of the complete canonical binary file through its provisioning/configuration channel. The digest is local metadata and MUST NOT be substituted for the anchor-table `table_hash` field.
-
-A locally installed template MAY declare an individual slot encoding as `atom-seq-u16x4`. For that slot only, the eight value bytes of 0x23 are four consecutive big-endian u16 atom IDs. One to four nonzero IDs are permitted; zero terminates the sequence and all following IDs MUST also be zero. The receiver concatenates the referenced UTF-8 atom strings in order and renders the result as data. This permits four 16-bit references in the existing eight-byte value field without adding a marker or changing the 13-byte frame.
-
-The slot encoding is selected by the locally installed template, not guessed from payload bytes. Slots not declared as `atom-seq-u16x4` retain their existing bounded UTF-8 interpretation. A missing dictionary, unknown atom ID, or incompatible local template/dictionary mapping MUST fail closed as a local prerequisite error; it MUST NOT execute markup or code. Atom IDs are not globally meaningful and MUST NOT be interpreted without the matching provisioned dictionary.
-
-This profile does not change the 0x23 offsets, host/page/slot target, lease rules, or frame size. A gateway SHOULD compile phrases and common state labels into atoms before transmission. Four atom references can represent a phrase or state composition, but only when the receiver has the same dictionary and the target template declares the atom-sequence slot encoding.
-
 ### 11.1 Request and response flow
 
 A typical search/feed page may use tpl_id=0x10 where that template is preinstalled locally. A gateway may advertise a page using 0x20 WEB_OPEN; the six-byte slug is a short local route key, not a URL. A user query is entered into a local input slot and the locally declared Fetch button emits 0x22 WEB_ACTION. The gateway validates the page, sender context, button ID, and bounded arguments before making an upstream request. The gateway then returns independently renderable result fields using 0x23 WEB_PATCH_EX.
@@ -178,3 +162,26 @@ Gateways SHOULD prefer precompiled dictionary tokens and short enumerated values
 An offline node can browse cached templates and previously received directory/state information without upstream internet access. Only the gateway needs connectivity to fetch new remote information. Requests made while no gateway is reachable may be queued only if the application explicitly defines that behavior; the wire protocol does not guarantee delivery, acknowledgements, or eventual completion.
 
 Gateway output may be carried over the existing 13-byte frame transports, including local UDP/WebSocket development transports or LoRa where the deployment's radio profile permits. A gateway MUST NOT enlarge the v1 frame, overload registered fields, or treat ordinary IP payloads as RP-13 frames. The gateway is responsible for upstream rate limits, response filtering, stale-result policy, and preventing remote content from becoming executable markup on receiving nodes.
+
+## 12. Compact Runtime Profiles
+
+### 12.3 Versioned 0x23 atom payload and RPAT dictionary
+
+This optional profile changes only the interpretation of the existing eight-byte value field in 0x23 WEB_PATCH_EX. It does not change the 13-byte frame, opcode, offsets, host/page/slot target, or lease behavior.
+
+A receiver MUST select the slot encoding from its locally installed template. For a slot configured as `atom-sentinel-v1`:
+- If value byte 0 is `0xFF`, the payload is atom mode: byte 0 sentinel; byte 1 dictionary version; bytes 2..3 atom_0 u16 big-endian; bytes 4..5 atom_1 u16 big-endian; bytes 6..7 atom_2 u16 big-endian.
+- Atom ID 0 is padding. One to three nonzero atom IDs are allowed. Once a zero ID occurs, all later IDs MUST be zero. At least one atom ID MUST be nonzero.
+- The dictionary version MUST exactly match the locally installed dictionary version. Unknown IDs, noncanonical padding, or a version mismatch MUST fail as a local prerequisite mismatch; partial expansion MUST NOT be rendered.
+- If byte 0 is not `0xFF`, the eight bytes retain the bounded, zero-padded UTF-8 interpretation. The non-sentinel payload MUST be valid UTF-8 after removing bytes from the first zero byte onward. Existing valid UTF-8 literal payloads are unchanged.
+
+The canonical `atoms.bin` format is:
+- 12-byte header: magic `RPAT` (4 bytes), dict_version u8 (nonzero), reserved u8 (MUST be zero), entry_count u16 big-endian, dict_crc32 u32 big-endian.
+- Offset table: exactly entry_count records, each offset u16 big-endian and length u16 big-endian. Atom IDs are dense and assigned by table order starting at 1; ID 0 is reserved for padding. Offsets are relative to the string pool.
+- String pool: concatenated strict UTF-8 atom strings, each nonempty. Entries MUST be packed in ID order without gaps or overlap. Pool size and each offset/length MUST fit u16.
+- dict_crc32 is CRC-32/ISO-HDLC (IEEE) over the complete offset table followed by the complete string pool, excluding the 12-byte header.
+
+A compiler MUST produce deterministic IDs from deterministic input order and MUST reject invalid entries. A receiver MUST validate magic, version, reserved byte, CRC, table bounds, UTF-8, dense offsets, and absence of trailing/unindexed pool data before accepting the dictionary. The dictionary is provisioned out-of-band; its version is a compact compatibility guard, not a globally unique identity. Deployments SHOULD distribute a SHA-256 digest through their provisioning channel to distinguish dictionaries that reuse a version number.
+
+The atom sentinel is interpreted only for template slots explicitly configured as `atom-sentinel-v1`. For ordinary UTF-8 slots, `0xFF` is invalid UTF-8 and MUST be rejected as malformed slot content, not interpreted as atom mode. Atom expansion produces data for the local template; it MUST NOT execute markup, scripts, or code.
+
