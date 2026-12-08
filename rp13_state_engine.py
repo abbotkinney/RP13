@@ -1,8 +1,4 @@
-"""RP-13 receiver admission engine.
-
-The wire remains a fixed 13-byte frame. This module applies identity,
-prerequisite, and lease gates before mutating receiver-local state.
-"""
+"""Deterministic RP-13 receiver admission engine (RFC0001 Section 10)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -12,25 +8,19 @@ from typing import Any
 import rp13_codec as codec
 
 
-class ApplyReason(str, Enum):
+class ApplyResult(str, Enum):
     APPLIED = "APPLIED"
+    DROP_MALFORMED = "DROP_MALFORMED"
     DROP_BAD_ID = "DROP_BAD_ID"
-    DROP_HASH_MISMATCH = "DROP_HASH_MISMATCH"
     DROP_AMBIGUOUS_HOST = "DROP_AMBIGUOUS_HOST"
-    DROP_EXPIRED_LEASE = "DROP_EXPIRED_LEASE"
+    DROP_PREREQ_MISMATCH = "DROP_PREREQ_MISMATCH"
     DROP_OUT_OF_BOUNDS = "DROP_OUT_OF_BOUNDS"
-    DROP_MISSING_CONTEXT = "DROP_MISSING_CONTEXT"
-    DROP_MISSING_PREREQUISITE = "DROP_MISSING_PREREQUISITE"
-    DROP_UNKNOWN_TEMPLATE = "DROP_UNKNOWN_TEMPLATE"
-    DROP_UNKNOWN_SLOT = "DROP_UNKNOWN_SLOT"
-    DROP_UNKNOWN_ACTION = "DROP_UNKNOWN_ACTION"
-    DROP_INVALID_FRAME = "DROP_INVALID_FRAME"
-    DROP_UNSUPPORTED_OPCODE = "DROP_UNSUPPORTED_OPCODE"
+    DROP_EXPIRED_LEASE = "DROP_EXPIRED_LEASE"
 
 
 @dataclass(frozen=True)
-class ApplyResult:
-    reason: ApplyReason
+class ApplyOutcome:
+    reason: ApplyResult
     opcode: int | None = None
     node_id: int | None = None
     page_id: int | None = None
@@ -40,13 +30,13 @@ class ApplyResult:
 
     @property
     def applied(self) -> bool:
-        return self.reason is ApplyReason.APPLIED
+        return self.reason is ApplyResult.APPLIED
 
 
 @dataclass
 class PeerLease:
     node_id: int
-    table_hash: int | None
+    table_hash: int
     expires_at_ms: int
     last_keyframe: dict | None = None
 
@@ -67,7 +57,9 @@ class Template:
 
 
 class StateEngine:
-    """Deterministic admission gate; peer_id is required for identity-less frames."""
+    """Stateful receiver. Call apply() with a platform monotonic timestamp in ms."""
+
+    FB_HEIGHT = 60
 
     def __init__(self, anchors_bin: bytes, peer_lease_ms: int = 45_000,
                  page_lease_ms: int = 60_000):
@@ -89,6 +81,7 @@ class StateEngine:
         self.fax: dict[int, bytearray] = {}
         self.gps: dict[int, tuple[int, int, int]] = {}
         self.counters: dict[str, int] = {}
+        self._expired_peers: set[int] = set()
 
     @staticmethod
     def _valid_node(node: int) -> bool:
@@ -110,138 +103,176 @@ class StateEngine:
         self.fax[int(peer_id)] = bytearray(baseline)
 
     def expire(self, now_ms: int) -> dict[str, list]:
-        """Purge leases at the exact expiry boundary; return removed identities."""
+        """Purge at the exact expiry boundary before any attribution/counting."""
         stale_peers = [n for n, p in self.peers.items() if now_ms >= p.expires_at_ms]
         stale_pages = [k for k, p in self.pages.items() if now_ms >= p.expires_at_ms]
         for node in stale_peers:
             del self.peers[node]
+            self._expired_peers.add(node)
             self.fax.pop(node, None)
         for key in stale_pages:
             del self.pages[key]
         return {"peers": stale_peers, "pages": stale_pages}
 
-    def _result(self, reason: ApplyReason, op: int | None = None, **kwargs) -> ApplyResult:
-        key = reason.value
-        self.counters[key] = self.counters.get(key, 0) + 1
-        return ApplyResult(reason=reason, opcode=op, **kwargs)
+    def _result(self, reason: ApplyResult, op: int | None = None, **kwargs) -> ApplyOutcome:
+        self.counters[reason.value] = self.counters.get(reason.value, 0) + 1
+        return ApplyOutcome(reason=reason, opcode=op, **kwargs)
 
-    def apply(self, frame: bytes, now_ms: int, peer_id: int | None = None) -> ApplyResult:
-        self.expire(now_ms)
-        decoded = codec.decode(frame, strict=False)
+    def apply(self, frame: bytes, now_ms: int, peer_id: int | None = None) -> ApplyOutcome:
+        # Frame Validation precedes all state-dependent gates.
+        if not isinstance(frame, (bytes, bytearray)) or len(frame) != codec.FRAME_SIZE:
+            return self._result(ApplyResult.DROP_MALFORMED)
+        decoded = codec.decode(bytes(frame), strict=False)
         if decoded is None:
-            return self._result(ApplyReason.DROP_INVALID_FRAME)
+            return self._result(ApplyResult.DROP_MALFORMED)
         op = decoded["opcode"]
 
+        # Expiry purge is required before directory host counts / attribution.
+        self.expire(now_ms)
+
+        # Gate 1 — Identity and attribution.
+        explicit_node = decoded.get("node_id")
+        if explicit_node is not None and not self._valid_node(explicit_node):
+            return self._result(ApplyResult.DROP_BAD_ID, op, node_id=explicit_node)
+
+        if op in (codec.OP_WEB_OPEN, codec.OP_WEB_PATCH, codec.OP_WEB_ACTION,
+                  codec.OP_WEB_PATCH_EX):
+            page = decoded["page_id"]
+            if page == 0:
+                return self._result(ApplyResult.DROP_BAD_ID, op, page_id=page)
+            if op in (codec.OP_WEB_PATCH, codec.OP_WEB_PATCH_EX) and decoded["slot_id"] == 0:
+                return self._result(ApplyResult.DROP_BAD_ID, op, page_id=page,
+                                    slot_id=decoded["slot_id"])
+            if op == codec.OP_WEB_ACTION and decoded["btn_id"] == 0:
+                return self._result(ApplyResult.DROP_BAD_ID, op, page_id=page)
+
+        bound_peer = None
+        if op in (codec.OP_TABLE_PTR, codec.OP_FAX_DELTA):
+            if peer_id is None or not self._valid_node(int(peer_id)):
+                return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op)
+            bound_peer = self.peers.get(int(peer_id))
+            if bound_peer is None:
+                if int(peer_id) in self._expired_peers:
+                    return self._result(ApplyResult.DROP_EXPIRED_LEASE, op,
+                                        node_id=int(peer_id))
+                return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op)
+
+        page_entry = None
+        if op in (codec.OP_WEB_PATCH, codec.OP_WEB_ACTION):
+            matches = [p for p in self.pages.values() if p.page_id == page]
+            if len(matches) != 1:
+                return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op, page_id=page)
+            page_entry = matches[0]
+        elif op == codec.OP_WEB_PATCH_EX:
+            page_entry = self.pages.get((decoded["node_id"], page))
+
+        # Gate 2 — Prerequisites and bounds.
+        if op == codec.OP_TABLE_PTR:
+            if bound_peer.table_hash == 0 or bound_peer.table_hash != self.anchor_hash:
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                    node_id=bound_peer.node_id)
+            idx = decoded["anchor_idx"]
+            if idx >= len(self.anchors):
+                return self._result(ApplyResult.DROP_OUT_OF_BOUNDS, op,
+                                    node_id=bound_peer.node_id)
+        elif op == codec.OP_FAX_DELTA:
+            if self.fax.get(bound_peer.node_id) is None:
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                    node_id=bound_peer.node_id,
+                                    detail="FAX baseline not installed")
+            if decoded["row_y"] >= self.FB_HEIGHT:
+                return self._result(ApplyResult.DROP_OUT_OF_BOUNDS, op,
+                                    node_id=bound_peer.node_id)
+        elif op in (codec.OP_WEB_PATCH, codec.OP_WEB_PATCH_EX, codec.OP_WEB_ACTION):
+            if page_entry is None:
+                return self._result(ApplyResult.DROP_EXPIRED_LEASE, op,
+                                    node_id=explicit_node, page_id=page)
+            template = self.templates.get(page_entry.template_id)
+            if template is None:
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                    node_id=page_entry.node_id, page_id=page,
+                                    detail="template prerequisite unavailable")
+            if op in (codec.OP_WEB_PATCH, codec.OP_WEB_PATCH_EX):
+                if decoded["slot_id"] not in template.slots:
+                    return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=decoded["slot_id"],
+                                        detail="slot not registered by template")
+            elif decoded["btn_id"] not in template.actions:
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                    node_id=page_entry.node_id, page_id=page,
+                                    detail="action not registered by template")
+
+        # Gate 3 — Lease validation and mutation. Only establishment frames renew.
         if op == codec.OP_HELLO:
             node = decoded["node_id"]
-            if not self._valid_node(node):
-                return self._result(ApplyReason.DROP_BAD_ID, op, node_id=node)
             self.peers[node] = PeerLease(node, decoded["table_hash"],
                                          now_ms + self.peer_lease_ms)
-            return self._result(ApplyReason.APPLIED, op, node_id=node,
+            self._expired_peers.discard(node)
+            return self._result(ApplyResult.APPLIED, op, node_id=node,
                                 value={"table_match": decoded["table_hash"] == self.anchor_hash})
 
         if op == codec.OP_KEYFRAME:
             node = decoded["node_id"]
-            if not self._valid_node(node):
-                return self._result(ApplyReason.DROP_BAD_ID, op, node_id=node)
-            current = self.peers.get(node)
-            table_hash = current.table_hash if current else None
-            self.peers[node] = PeerLease(node, table_hash,
-                                         now_ms + self.peer_lease_ms,
+            previous = self.peers.get(node)
+            table_hash = previous.table_hash if previous else 0
+            self.peers[node] = PeerLease(node, table_hash, now_ms + self.peer_lease_ms,
                                          last_keyframe=decoded)
+            self._expired_peers.discard(node)
             point = (decoded["lat_e7"], decoded["lon_e7"], decoded["tick"])
             self.gps[node] = point
-            return self._result(ApplyReason.APPLIED, op, node_id=node, value=point)
-
-        if op in (codec.OP_TABLE_PTR, codec.OP_FAX_DELTA):
-            if peer_id is None or not self._valid_node(int(peer_id)):
-                return self._result(ApplyReason.DROP_MISSING_CONTEXT, op)
-            peer = self.peers.get(int(peer_id))
-            if peer is None:
-                return self._result(ApplyReason.DROP_EXPIRED_LEASE, op, node_id=int(peer_id))
-            if op == codec.OP_TABLE_PTR:
-                if peer.table_hash != self.anchor_hash:
-                    return self._result(ApplyReason.DROP_HASH_MISMATCH, op, node_id=peer.node_id)
-                idx = decoded["anchor_idx"]
-                if idx >= len(self.anchors):
-                    return self._result(ApplyReason.DROP_OUT_OF_BOUNDS, op, node_id=peer.node_id)
-                lat, lon = self.anchors[idx]
-                lat += decoded["dy_i16"]
-                lon += decoded["dx_i16"]
-                if not -900000000 <= lat <= 900000000 or not -1800000000 <= lon <= 1800000000:
-                    return self._result(ApplyReason.DROP_OUT_OF_BOUNDS, op, node_id=peer.node_id)
-                peer.expires_at_ms = now_ms + self.peer_lease_ms
-                point = (lat, lon, decoded["state_id"])
-                self.gps[peer.node_id] = point
-                return self._result(ApplyReason.APPLIED, op, node_id=peer.node_id, value=point)
-            baseline = self.fax.get(peer.node_id)
-            if baseline is None:
-                return self._result(ApplyReason.DROP_MISSING_PREREQUISITE, op, node_id=peer.node_id,
-                                    detail="FAX baseline not installed")
-            row = decoded["row_y"]
-            if row >= 60:
-                return self._result(ApplyReason.DROP_OUT_OF_BOUNDS, op, node_id=peer.node_id)
-            start = row * 10
-            for i, byte in enumerate(decoded["xor_mask"]):
-                baseline[start + i] ^= byte
-            peer.expires_at_ms = now_ms + self.peer_lease_ms
-            return self._result(ApplyReason.APPLIED, op, node_id=peer.node_id, value=bytes(baseline))
+            return self._result(ApplyResult.APPLIED, op, node_id=node, value=point)
 
         if op == codec.OP_WEB_OPEN:
-            node, page, tpl = decoded["node_id"], decoded["page_id"], decoded["tpl_id"]
-            if not self._valid_node(node) or page == 0:
-                return self._result(ApplyReason.DROP_BAD_ID, op, node_id=node, page_id=page)
-            if tpl not in self.templates:
-                return self._result(ApplyReason.DROP_UNKNOWN_TEMPLATE, op, node_id=node, page_id=page)
-            key = (node, page)
-            self.pages[key] = PageLease(node, page, tpl, now_ms + self.page_lease_ms)
-            return self._result(ApplyReason.APPLIED, op, node_id=node, page_id=page)
+            node, page, template_id = decoded["node_id"], decoded["page_id"], decoded["tpl_id"]
+            if template_id not in self.templates:
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                    node_id=node, page_id=page,
+                                    detail="template not installed")
+            self.pages[(node, page)] = PageLease(node, page, template_id,
+                                                 now_ms + self.page_lease_ms)
+            return self._result(ApplyResult.APPLIED, op, node_id=node, page_id=page)
 
-        if op in (codec.OP_WEB_PATCH_EX, codec.OP_WEB_PATCH):
-            if op == codec.OP_WEB_PATCH_EX:
-                node, page, slot = decoded["node_id"], decoded["page_id"], decoded["slot_id"]
-                if not self._valid_node(node) or page == 0 or slot == 0:
-                    return self._result(ApplyReason.DROP_BAD_ID, op, node_id=node, page_id=page, slot_id=slot)
-                entry = self.pages.get((node, page))
-            else:
-                page, slot = decoded["page_id"], decoded["slot_id"]
-                if page == 0 or slot == 0:
-                    return self._result(ApplyReason.DROP_BAD_ID, op, page_id=page, slot_id=slot)
-                matches = [p for p in self.pages.values() if p.page_id == page]
-                if len(matches) != 1:
-                    return self._result(ApplyReason.DROP_AMBIGUOUS_HOST, op, page_id=page, slot_id=slot)
-                entry = matches[0]
-                node = entry.node_id
-            if entry is None:
-                return self._result(ApplyReason.DROP_EXPIRED_LEASE, op, node_id=node, page_id=page, slot_id=slot)
-            template = self.templates.get(entry.template_id)
-            if template is None or slot not in template.slots:
-                return self._result(ApplyReason.DROP_UNKNOWN_SLOT, op, node_id=node, page_id=page, slot_id=slot)
+        if op == codec.OP_TABLE_PTR:
+            lat, lon = self.anchors[decoded["anchor_idx"]]
+            lat += decoded["dy_i16"]
+            lon += decoded["dx_i16"]
+            if not -900000000 <= lat <= 900000000 or not -1800000000 <= lon <= 1800000000:
+                return self._result(ApplyResult.DROP_OUT_OF_BOUNDS, op,
+                                    node_id=bound_peer.node_id)
+            point = (lat, lon, decoded["state_id"])
+            self.gps[bound_peer.node_id] = point
+            return self._result(ApplyResult.APPLIED, op, node_id=bound_peer.node_id,
+                                value=point)
+
+        if op == codec.OP_FAX_DELTA:
+            baseline = self.fax[bound_peer.node_id]
+            start = decoded["row_y"] * 10
+            for i, byte in enumerate(decoded["xor_mask"]):
+                baseline[start + i] ^= byte
+            return self._result(ApplyResult.APPLIED, op, node_id=bound_peer.node_id,
+                                value=bytes(baseline))
+
+        if op in (codec.OP_WEB_PATCH, codec.OP_WEB_PATCH_EX):
+            # 0x23 renews the page lease; legacy 0x21 is a non-renewing delta.
             raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
             try:
                 value = raw.decode("utf-8", errors="strict")
             except UnicodeDecodeError:
-                return self._result(ApplyReason.DROP_OUT_OF_BOUNDS, op, node_id=node, page_id=page,
-                                    slot_id=slot, detail="invalid UTF-8 fragment")
-            entry.slots[slot] = value
-            entry.expires_at_ms = now_ms + self.page_lease_ms
-            return self._result(ApplyReason.APPLIED, op, node_id=node, page_id=page,
-                                slot_id=slot, value=value)
+                return self._result(ApplyResult.DROP_MALFORMED, op,
+                                    node_id=page_entry.node_id, page_id=page,
+                                    slot_id=decoded["slot_id"], detail="invalid UTF-8")
+            page_entry.slots[decoded["slot_id"]] = value
+            if op == codec.OP_WEB_PATCH_EX:
+                page_entry.expires_at_ms = now_ms + self.page_lease_ms
+            return self._result(ApplyResult.APPLIED, op, node_id=page_entry.node_id,
+                                page_id=page, slot_id=decoded["slot_id"], value=value)
 
         if op == codec.OP_WEB_ACTION:
-            page, action = decoded["page_id"], decoded["btn_id"]
-            if page == 0 or action == 0:
-                return self._result(ApplyReason.DROP_BAD_ID, op, page_id=page)
-            matches = [p for p in self.pages.values() if p.page_id == page]
-            if len(matches) != 1:
-                return self._result(ApplyReason.DROP_AMBIGUOUS_HOST, op, page_id=page)
-            entry = matches[0]
-            template = self.templates.get(entry.template_id)
-            if template is None or action not in template.actions:
-                return self._result(ApplyReason.DROP_UNKNOWN_ACTION, op, node_id=entry.node_id, page_id=page)
-            return self._result(ApplyReason.APPLIED, op, node_id=entry.node_id, page_id=page,
-                                value={"action_id": action, "sender_id": decoded["sender_id"],
+            return self._result(ApplyResult.APPLIED, op, node_id=page_entry.node_id,
+                                page_id=page,
+                                value={"action_id": decoded["btn_id"],
+                                       "sender_id": decoded["sender_id"],
                                        "args": decoded["arg_bytes"]})
 
-        return self._result(ApplyReason.DROP_UNSUPPORTED_OPCODE, op)
+        return self._result(ApplyResult.DROP_MALFORMED, op)
