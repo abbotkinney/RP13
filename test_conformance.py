@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Golden-vector and Postel receiver fuzzer for RFC0001-DRAFT."""
-import json, random, unittest
+import json, random, struct, unittest
 from pathlib import Path
 import rp13_codec as codec
 from rp13_dump import decode_rp13
@@ -34,6 +34,16 @@ class Conformance(unittest.TestCase):
                 if "slug_short" in exp: self.assertEqual(got["slug_short"],exp["slug_short"])
                 if "utf8_text" in exp: self.assertEqual(got["utf8_bytes"].rstrip(bytes([0])).decode(),exp["utf8_text"])
                 if "arg_ascii" in exp: self.assertEqual(got["arg_bytes"].rstrip(bytes([0])).decode(),exp["arg_ascii"])
+    def test_web_patch_ex_wire_contract(self):
+        raw = bytes.fromhex("230007010236384620332d3466")
+        self.assertEqual(len(raw), 13)
+        ver_op, node_id, page_id, slot_id, txt = struct.unpack("!BHBB8s", raw)
+        self.assertEqual((ver_op >> 6) & 0x03, 0)
+        self.assertEqual(ver_op & 0x3F, 0x23)
+        self.assertEqual((node_id, page_id, slot_id), (7, 1, 2))
+        self.assertEqual(txt.rstrip(b"\\x00").decode("utf-8"), "68F 3-4f")
+        self.assertEqual(codec.pack_web_patch_ex(7, 1, 2, "68F 3-4f"), raw)
+
     def test_exact_encoder_round_trip(self):
         for v in self.data["vectors"]:
             raw=bytes.fromhex(v["hex"])
