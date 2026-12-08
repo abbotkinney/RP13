@@ -71,6 +71,110 @@ class Conformance(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         dictionary.decode_slot(payload)
 
+    def test_state_engine_admission_vectors(self):
+        import rp13_codec as c
+        from rp13_state_engine import ApplyResult, StateEngine
+
+        anchors = c.pack_anchor(340000000, -1184000000)
+        for vector in self.data.get("admission_vectors", []):
+            with self.subTest(vector=vector["name"]):
+                engine = StateEngine(
+                    anchors,
+                    peer_lease_ms=vector.get("peer_lease_ms", 45000),
+                    page_lease_ms=vector.get("page_lease_ms", 60000),
+                )
+                engine.register_template(1, slots={1, 2}, actions={1})
+                now = vector["initial_now_ms"]
+                local_hash = engine.anchor_hash
+
+                def build(spec):
+                    op = spec["op"]
+                    if op == "HELLO":
+                        value = spec["table_hash"]
+                        if value == "$LOCAL_CRC32":
+                            value = local_hash
+                        elif value == "$LOCAL_CRC32_XOR_1":
+                            value = local_hash ^ 1
+                        return c.pack_hello(spec["node_id"], 0, value, 1)
+                    if op == "WEB_OPEN":
+                        return c.pack_web_open(spec["page_id"], spec["template_id"],
+                                               spec["node_id"], 0, 0, "node")
+                    if op == "WEB_PATCH":
+                        return c.pack_web_patch(spec["page_id"], spec["slot_id"],
+                                                spec.get("chunk_idx", 0), spec.get("value", ""))
+                    if op == "WEB_PATCH_EX":
+                        return c.pack_web_patch_ex(spec["node_id"], spec["page_id"],
+                                                   spec["slot_id"], spec.get("value", ""))
+                    if op == "WEB_ACTION":
+                        return c.pack_web_action(spec["page_id"], spec["btn_id"],
+                                                 spec["sender_id"])
+                    if op == "TABLE_PTR":
+                        return c.pack_table_ptr(spec["anchor_idx"], 0, 0, 1)
+                    raise AssertionError("unknown vector operation: " + op)
+
+                for setup in vector["setup"]:
+                    setup_result = engine.apply(
+                        build(setup), setup.get("at_ms", now),
+                        peer_id=setup.get("peer_id"))
+                    self.assertEqual(setup_result.reason, ApplyResult.APPLIED,
+                                     "invalid setup in " + vector["name"])
+                now += vector.get("advance_ms", 0)
+                frame = vector["frame"]
+                actual = engine.apply(build(frame), now, peer_id=frame.get("peer_id"))
+                self.assertEqual(actual.reason.value, vector["expected"])
+
+    def test_state_engine_digest_vectors(self):
+        import rp13_codec as c
+        from rp13_state_engine import StateEngine
+
+        for vector in self.data.get("state_digest_vectors", []):
+            with self.subTest(vector=vector["name"]):
+                engine = StateEngine(
+                    bytes.fromhex(vector["anchors_hex"]),
+                    peer_lease_ms=vector["peer_lease_ms"],
+                    page_lease_ms=vector["page_lease_ms"],
+                )
+                for template in vector["templates"]:
+                    engine.register_template(
+                        template["template_id"], slots=template["slots"],
+                        actions=template["actions"])
+                for item in vector["frames"]:
+                    actual = engine.apply(bytes.fromhex(item["hex"]), item["at_ms"])
+                    self.assertEqual(actual.reason.value, item["expected"])
+                self.assertEqual(engine.state_digest(), vector["expected_state"])
+
+    def test_atom_vectors_through_state_engine_and_atomic_state(self):
+        import rp13_codec as c
+        from atom_dictionary import AtomDictionary
+        from rp13_state_engine import ApplyResult, StateEngine
+
+        for vector in self.data.get("atom_payload_vectors", []):
+            with self.subTest(vector=vector["name"]):
+                engine = StateEngine(c.pack_anchor(340000000, -1184000000))
+                dictionary, _ = AtomDictionary.compile(
+                    vector["dictionary"], version=vector["dictionary_version"])
+                engine.register_dictionary("fixture-dict", dictionary)
+                engine.register_template(
+                    1, slots={1}, actions=set(),
+                    slot_encodings={1: "atom-sentinel-v1"},
+                    dictionary_id="fixture-dict")
+                opened = engine.apply(c.pack_web_open(1, 1, 7, 0, 0, "atoms"), 1000)
+                self.assertEqual(opened.reason, ApplyResult.APPLIED)
+                before = engine.state_digest()
+                payload = bytes.fromhex(vector["payload_hex"])
+                frame = c.encode(c.OP_WEB_PATCH_EX,
+                                 (7).to_bytes(2, "big") + bytes((1, 1)) + payload)
+                actual = engine.apply(frame, 1010)
+                self.assertEqual(actual.reason.value, vector["expected"])
+                after = engine.state_digest()
+                if vector["expected"] == "APPLIED":
+                    self.assertEqual(
+                        after["web_directory"][0]["slots"]["1"],
+                        vector["expected_text"])
+                else:
+                    self.assertEqual(after, before,
+                                     "rejected atom patch mutated receiver state")
+
     def test_web_patch_ex_wire_contract(self):
         raw = bytes.fromhex("230007010236384620332d3466")
         self.assertEqual(len(raw), 13)
