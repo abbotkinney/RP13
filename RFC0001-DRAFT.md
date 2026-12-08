@@ -131,6 +131,20 @@ The gateway performs expensive work before transmission:
 - Receive locally declared 0x22 WEB_ACTION requests and perform only the action registered for that page/button.
 - Return results as independent 0x23 WEB_PATCH_EX updates to predeclared slots.
 
+### 11.4 External protocol adapters and static routing
+
+A deployment MAY configure a gateway-local static route table keyed by (host_node_id, page_id, btn_id). The host component is required: page_id is not globally unique. A route maps the resolved action to an external adapter and destination, such as an HTTPS webhook/REST endpoint, MQTT topic, CoAP resource, SSE/WebSocket subscription, RSS feed, or ActivityPub source. These are gateway-side IP protocols only; their URLs, credentials, topics, headers, JSON bodies, and transport handshakes MUST NOT be placed in RP-13 frames.
+
+The gateway MUST first pass each 0x22 frame through the Section 10 admission rules and resolve its unique active page host and locally registered button. Only then may it consult the static route table. The eight arg_bytes are bounded opaque input and MUST be validated against the route's local argument schema before external dispatch.
+
+External notifications MAY be translated into one or more independent 0x23 updates. MQTT topic changes, CoAP responses/OBSERVE notifications, webhook callbacks, SSE/WebSocket events, and normalized feed entries can update predeclared page slots. 0x11 TABLE_PTR retains its anchor-table spatial semantics and MUST NOT be repurposed as a generic event or telemetry opcode.
+
+### 11.5 Asynchronous callback correlation
+
+The 0x22 layout contains no unique request identifier. A gateway MAY generate an external correlation token and retain it in gateway-local pending state, but MUST NOT claim that token is carried by RP-13 v1. Concurrent requests sharing the same (sender_id, host_node_id, page_id, btn_id) cannot be uniquely distinguished from v1 frame contents alone. A conforming gateway SHOULD enforce single-flight for that tuple or use an application-defined serialization policy. Concurrent disambiguation on the wire requires an explicit RFC amendment and conformance vectors.
+
+A 0x23 update targets the hosting (node_id, page_id), not the 0x22 sender_id. A shared gateway-hosted page therefore receives shared updates. A direct requester-specific response requires a separately advertised inbox page hosted by that requester; the gateway can then target that exact inbox host/page.
+
 ### 11.1 Request and response flow
 
 A typical search/feed page may use tpl_id=0x10 where that template is preinstalled locally. A gateway may advertise a page using 0x20 WEB_OPEN; the six-byte slug is a short local route key, not a URL. A user query is entered into a local input slot and the locally declared Fetch button emits 0x22 WEB_ACTION. The gateway validates the page, sender context, button ID, and bounded arguments before making an upstream request. The gateway then returns independently renderable result fields using 0x23 WEB_PATCH_EX.
