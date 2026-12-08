@@ -179,5 +179,33 @@
       "frame": "TABLE_PTR(peer=7,anchor_idx=ANCHOR_COUNT)",
       "expected": "DROP_OUT_OF_BOUNDS"
     }
-  ]
+  ],
+  "runtime_invariants": {
+    "clock_ms": {
+      "python": "time.monotonic_ns() // 1000000",
+      "browser": "performance.now()",
+      "esp32": "esp_timer_get_time() / 1000",
+      "rule": "Inject monotonic now_ms into the state engine; never use wall-clock time for leases."
+    },
+    "multibyte_endianness": {
+      "wire": "big-endian",
+      "python": "int.from_bytes(buf, 'big') / struct.unpack('>...')",
+      "browser": "DataView.getUint16/getInt16/getUint32(offset, false); false means big-endian",
+      "esp32": "Explicit byte shifts in read_be16/read_be32; avoid host-dependent casts."
+    },
+    "crc32": {
+      "algorithm": "CRC-32/ISO-HDLC (IEEE 802.3), reflected polynomial 0xEDB88320",
+      "python": "zlib.crc32(data) & 0xFFFFFFFF",
+      "browser": "IEEE CRC-32 lookup table",
+      "esp32": "esp_rom_crc32_le; verify seed/final-XOR convention against check vector",
+      "check_input_ascii": "123456789",
+      "check_result_hex": "CBF43926"
+    },
+    "bounds": {
+      "rule": "Validate before indexing; no integer wraparound is permitted.",
+      "python": "Explicit integer range checks",
+      "browser": "Explicit range checks before Uint16/Int16 conversion",
+      "esp32": "Fixed-size arrays and explicit bounds checks (for example MAX_ANCHORS)"
+    }
+  }
 }
