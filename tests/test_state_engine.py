@@ -1,67 +1,121 @@
 import unittest
 
 import rp13_codec as c
-from rp13_state_engine import ApplyReason, StateEngine
+from rp13_state_engine import ApplyResult, StateEngine
 
 
 class StateEngineAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.now = 1000
         self.engine = StateEngine(c.pack_anchor(340000000, -1184000000),
-                                  peer_lease_ms=45000, page_lease_ms=60000)
+                                  peer_lease_ms=100, page_lease_ms=200)
         self.engine.register_template(1, slots={1, 2}, actions={1})
 
     def apply_(self, frame, peer_id=None):
         return self.engine.apply(frame, self.now, peer_id=peer_id)
 
-    def test_mismatched_anchor_hash_blocks_table_ptr_but_keyframe_fallback_works(self):
-        self.apply_(c.pack_hello(7, 0, 0x12345678, 1))
-        rejected = self.apply_(c.pack_table_ptr(0, 0, 0, 1), peer_id=7)
-        self.assertEqual(rejected.reason, ApplyReason.DROP_HASH_MISMATCH)
-        gps = self.apply_(c.pack_keyframe(7, 340000000, -1184000000, 2))
-        self.assertEqual(gps.reason, ApplyReason.APPLIED)
-        self.assertEqual(self.engine.gps[7][:2], (340000000, -1184000000))
+    def test_all_rejections_use_seven_canonical_outcomes(self):
+        allowed = {item.value for item in ApplyResult}
+        self.assertEqual(allowed, {
+            "APPLIED", "DROP_MALFORMED", "DROP_BAD_ID", "DROP_AMBIGUOUS_HOST",
+            "DROP_PREREQ_MISMATCH", "DROP_OUT_OF_BOUNDS", "DROP_EXPIRED_LEASE"
+        })
 
-    def test_same_page_two_hosts_exact_patch_and_legacy_quarantine(self):
-        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
-        self.apply_(c.pack_web_open(1, 1, 42, 0, 0, "node42"))
-        exact = self.apply_(c.pack_web_patch_ex(42, 1, 2, "VENICE"))
-        self.assertEqual(exact.reason, ApplyReason.APPLIED)
-        self.assertEqual(self.engine.pages[(42, 1)].slots[2], "VENICE")
-        self.assertNotIn(2, self.engine.pages[(7, 1)].slots)
-        legacy = self.apply_(c.pack_web_patch(1, 1, 0, "x"))
-        self.assertEqual(legacy.reason, ApplyReason.DROP_AMBIGUOUS_HOST)
+    def test_frame_validation_precedes_state_expiry(self):
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
+        self.now += 101
+        result = self.engine.apply(b"bad", self.now, peer_id=7)
+        self.assertEqual(result.reason, ApplyResult.DROP_MALFORMED)
 
-    def test_expiry_purges_peer_and_page_and_releases_legacy_page_ownership(self):
-        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
-        self.apply_(c.pack_web_open(1, 1, 42, 0, 0, "node42"))
-        self.now += 60000
-        removed = self.engine.expire(self.now)
-        self.assertEqual(set(removed["pages"]), {(7, 1), (42, 1)})
-        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
-        accepted = self.apply_(c.pack_web_patch(1, 1, 0, "ok"))
-        self.assertEqual(accepted.reason, ApplyReason.APPLIED)
-        self.assertEqual(self.engine.pages[(7, 1)].slots[1], "ok")
-
-    def test_reserved_node_ids_are_rejected(self):
+    def test_zero_and_reserved_ids_and_web_identifiers(self):
         for node in (0, 0xFFFF):
             frame = bytes([c.OP_HELLO]) + node.to_bytes(2, "big") + bytes(10)
-            self.assertEqual(self.apply_(frame).reason, ApplyReason.DROP_BAD_ID)
+            self.assertEqual(self.apply_(frame).reason, ApplyResult.DROP_BAD_ID)
+        self.assertEqual(self.apply_(c.pack_web_patch(0, 1, 0, "x")).reason,
+                         ApplyResult.DROP_BAD_ID)
+        self.assertEqual(self.apply_(c.pack_web_patch(1, 0, 0, "x")).reason,
+                         ApplyResult.DROP_BAD_ID)
 
-    def test_identityless_frames_need_live_peer_context(self):
-        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 0), peer_id=7).reason,
-                         ApplyReason.DROP_EXPIRED_LEASE)
-        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
-        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 0)).reason,
-                         ApplyReason.DROP_MISSING_CONTEXT)
+    def test_table_hash_zero_and_mismatch_are_prerequisite_failures(self):
+        self.apply_(c.pack_hello(7, 0, 0, 1))
+        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
+                         ApplyResult.DROP_PREREQ_MISMATCH)
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash ^ 1, 2))
+        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
+                         ApplyResult.DROP_PREREQ_MISMATCH)
 
-    def test_fax_requires_peer_and_baseline(self):
+    def test_anchor_index_equal_to_table_length_is_out_of_bounds(self):
         self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
-        self.assertEqual(self.apply_(c.pack_fax_delta(0, bytes(10)), peer_id=7).reason,
-                         ApplyReason.DROP_MISSING_PREREQUISITE)
+        self.assertEqual(self.apply_(c.pack_table_ptr(1, 0, 0, 1), 7).reason,
+                         ApplyResult.DROP_OUT_OF_BOUNDS)
+
+    def test_table_ptr_after_peer_ttl_is_expired_and_does_not_renew(self):
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
+        expiry = self.engine.peers[7].expires_at_ms
+        self.now = expiry
+        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
+                         ApplyResult.DROP_EXPIRED_LEASE)
+        self.assertNotIn(7, self.engine.peers)
+
+    def test_table_ptr_does_not_renew_peer_lease(self):
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
+        expiry = self.engine.peers[7].expires_at_ms
+        self.now += 10
+        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
+                         ApplyResult.APPLIED)
+        self.assertEqual(self.engine.peers[7].expires_at_ms, expiry)
+
+    def test_legacy_patch_collision_is_ambiguous(self):
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        self.apply_(c.pack_web_open(1, 1, 42, 0, 0, "node42"))
+        self.assertEqual(self.apply_(c.pack_web_patch(1, 1, 0, "x")).reason,
+                         ApplyResult.DROP_AMBIGUOUS_HOST)
+
+    def test_expired_legacy_patch_host_is_purged_before_count(self):
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        self.apply_(c.pack_web_open(1, 1, 42, 0, 0, "node42"))
+        self.now += 201
+        self.assertEqual(self.apply_(c.pack_web_patch(1, 1, 0, "x")).reason,
+                         ApplyResult.DROP_AMBIGUOUS_HOST)
+
+    def test_patch_ex_updates_exact_host_and_renews_page_lease(self):
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        self.apply_(c.pack_web_open(1, 1, 42, 0, 0, "node42"))
+        old_expiry = self.engine.pages[(42, 1)].expires_at_ms
+        self.now += 10
+        result = self.apply_(c.pack_web_patch_ex(42, 1, 2, "VENICE"))
+        self.assertEqual(result.reason, ApplyResult.APPLIED)
+        self.assertEqual(self.engine.pages[(42, 1)].slots[2], "VENICE")
+        self.assertNotIn(2, self.engine.pages[(7, 1)].slots)
+        self.assertGreater(self.engine.pages[(42, 1)].expires_at_ms, old_expiry)
+
+    def test_legacy_patch_does_not_renew_page_lease(self):
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        expiry = self.engine.pages[(7, 1)].expires_at_ms
+        self.now += 10
+        self.assertEqual(self.apply_(c.pack_web_patch(1, 1, 0, "x")).reason,
+                         ApplyResult.APPLIED)
+        self.assertEqual(self.engine.pages[(7, 1)].expires_at_ms, expiry)
+
+    def test_fax_prerequisite_bounds_and_no_renewal(self):
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
+        self.assertEqual(self.apply_(c.pack_fax_delta(0, bytes(10)), 7).reason,
+                         ApplyResult.DROP_PREREQ_MISMATCH)
         self.engine.install_fax_baseline(7, bytes(600))
-        self.assertEqual(self.apply_(c.pack_fax_delta(60, bytes(10)), peer_id=7).reason,
-                         ApplyReason.DROP_OUT_OF_BOUNDS)
+        expiry = self.engine.peers[7].expires_at_ms
+        self.assertEqual(self.apply_(c.pack_fax_delta(60, bytes(10)), 7).reason,
+                         ApplyResult.DROP_OUT_OF_BOUNDS)
+        self.assertEqual(self.apply_(c.pack_fax_delta(0, bytes(10)), 7).reason,
+                         ApplyResult.APPLIED)
+        self.assertEqual(self.engine.peers[7].expires_at_ms, expiry)
+
+    def test_missing_peer_binding_is_ambiguous_but_known_expired_peer_is_expired(self):
+        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
+                         ApplyResult.DROP_AMBIGUOUS_HOST)
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
+        self.now += 101
+        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
+                         ApplyResult.DROP_EXPIRED_LEASE)
 
 
 if __name__ == "__main__":
