@@ -109,6 +109,39 @@ class StateEngineAdmissionTests(unittest.TestCase):
                          ApplyResult.APPLIED)
         self.assertEqual(self.engine.peers[7].expires_at_ms, expiry)
 
+    def test_expired_page_is_distinguished_from_ambiguous_legacy_patch(self):
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        self.now += 201
+        # Legacy 0x21 has zero active hosts: Gate 1 ambiguity takes precedence.
+        self.assertEqual(self.apply_(c.pack_web_patch(1, 1, 0, "x")).reason,
+                         ApplyResult.DROP_AMBIGUOUS_HOST)
+        # Host-attributed 0x23 identifies the expired directory target.
+        self.assertEqual(self.apply_(c.pack_web_patch_ex(7, 1, 1, "x")).reason,
+                         ApplyResult.DROP_EXPIRED_LEASE)
+
+    def test_web_action_sender_id_and_active_page_lease(self):
+        self.assertEqual(self.apply_(c.pack_web_action(1, 1, 0)).reason,
+                         ApplyResult.DROP_BAD_ID)
+        self.assertEqual(self.apply_(c.pack_web_action(1, 1, 0xFFFF)).reason,
+                         ApplyResult.DROP_BAD_ID)
+        self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
+                         ApplyResult.DROP_EXPIRED_LEASE)
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
+                         ApplyResult.APPLIED)
+        self.now += 201
+        self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
+                         ApplyResult.DROP_EXPIRED_LEASE)
+
+    def test_state_digest_is_stable_and_contains_applied_state(self):
+        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
+        self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
+        self.apply_(c.pack_web_patch_ex(7, 1, 2, "VENICE"))
+        digest = self.engine.state_digest()
+        self.assertEqual(digest["peer_table"][0]["node_id"], 7)
+        self.assertEqual(digest["web_directory"][0]["slots"], {"2": "VENICE"})
+        self.assertEqual(digest, self.engine.state_digest())
+
     def test_missing_peer_binding_is_ambiguous_but_known_expired_peer_is_expired(self):
         self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
                          ApplyResult.DROP_AMBIGUOUS_HOST)
