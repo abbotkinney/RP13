@@ -82,3 +82,40 @@ The proposed uptime-based tie-break is not authoritative. Uptime resets on reboo
 **Legacy WEB_PATCH attribution rule:** WEB_PATCH (0x21) carries no node_id. A receiver MAY apply it only when exactly one active directory host advertises that page_id. With zero matches or more than one match, it MUST mark the patch unassociated/ambiguous or drop it; it MUST NOT mutate every matching host.\n\n**Host-attributed WEB_PATCH_EX:** New implementations SHOULD use 0x23, which explicitly carries (node_id, page_id, slot_id). This resolves cross-host page_id ambiguity without changing ver=0, frame length, or the existing 0x21 layout and vectors. Legacy receivers that do not recognize 0x23 will ignore it as an unknown opcode; upgraded receivers can interoperate with legacy senders under the single-host rule.
 
 A local directory cache SHOULD expire entries after a configurable lease (for example, several missed beacon intervals), sanitize slug and slot bytes before JSON/HTML rendering, and expose only entries observed over the local radio. Directory entries are observations, not verified identities or proof of reachability.
+
+## 10. Receiver State Engine & Admission Pipeline (Normative)
+
+Because v1.0 frames are stateless, unauthenticated 13-byte datagrams, receiver implementations MUST treat local memory (`peer_table`, `ANCHOR_TABLE`, `framebuffer`, and `web_directory`) as protected state. A received frame MAY mutate local state ONLY after clearing three sequential admission gates: **Identity**, **Prerequisites**, and **Lease**.
+
+### 10.1 The Three-Gate Admission Rule
+
+1. **Gate 1 — Identity & Unambiguous Attribution:**
+   - Reserved node IDs (`0x0000` and `0xFFFF`) MUST be rejected.
+   - Frames carrying explicit host IDs (`0x01 HELLO_BEACON`, `0x10 KEYFRAME_GPS`, `0x20 WEB_OPEN`, `0x23 WEB_PATCH_EX`) bind directly to `node_id`.
+   - `0x21 WEB_PATCH` (which omits `node_id`) MUST pass Gate 1 ONLY when **exactly one** non-expired `(node_id, page_id)` directory record exists for `page_id`. With `0` or `>1` matching hosts, the receiver MUST reject the frame as ambiguous.
+   - Frames without an inline `node_id` (`0x11 TABLE_PTR`, `0x12 FAX_DELTA`) MUST pass Gate 1 ONLY when bound to an unambiguous active peer/link context.
+
+2. **Gate 2 — Prerequisite & Bounds Verification:**
+   - `0x11 TABLE_PTR` MUST be rejected unless the bound peer has an active `0x01 HELLO_BEACON` lease whose `table_hash` equals the receiver's local `CRC-32(anchors.bin)` (`table_hash != 0`) AND `anchor_idx < len(ANCHOR_TABLE)`.
+   - `0x12 FAX_DELTA` MUST be rejected unless `row_y < FB_HEIGHT` and an active framebuffer baseline exists for that peer context.
+   - `0x20`, `0x21`, `0x22`, and `0x23` MUST be rejected if `page_id == 0` or (for patches/actions) `slot_id == 0` / `btn_id == 0`.
+
+3. **Gate 3 — Lease Creation, Renewal & Expiry:**
+   - State-establishing frames (`0x01`, `0x10`, `0x20`, `0x23`) MUST create or renew a monotonic lease timestamp (`expires_at = now + TTL_MS`, e.g., `45,000 ms` for peer beacons and `60,000 ms` for directory entries).
+   - State-mutating delta frames (`0x11`, `0x12`, `0x21`) MUST NOT create new peer or directory records and MUST be rejected if the target lease has already expired.
+   - Receivers MUST purge expired peer and directory leases prior to serving `/directory.json`, evaluating Gate 1 host counts, or rendering UI views.
+
+### 10.2 Canonical `ApplyResult` Invariants
+
+Conformant receiver state engines SHOULD classify every processed frame into one of the following deterministic outcomes for diagnostics and conformance testing:
+
+| Outcome Code | Meaning | Mutates State? |
+| :--- | :--- | :--- |
+| `APPLIED` | Frame cleared Frame Validation + Gates 1, 2, and 3 | **Yes** |
+| `DROP_MALFORMED` | `len != 13`, `ver != 0`, or unknown opcode | No |
+| `DROP_BAD_ID` | Reserved `node_id` (`0x0000`/`0xFFFF`) or zero `page_id`/`slot_id` | No |
+| `DROP_AMBIGUOUS_HOST` | `0x21` matched `0` or `>1` active hosts, or `0x11`/`0x12` lacked peer binding | No |
+| `DROP_PREREQ_MISMATCH` | `table_hash` mismatch on `0x11` or missing baseline on `0x12` | No |
+| `DROP_OUT_OF_BOUNDS` | `anchor_idx >= N` or `row_y >= FB_HEIGHT` | No |
+| `DROP_EXPIRED_LEASE` | Target peer or directory lease expired prior to arrival | No |
+
