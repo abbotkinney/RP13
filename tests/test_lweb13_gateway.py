@@ -1,8 +1,9 @@
 import unittest
+from pathlib import Path
 
 import rp13_codec as c
 from rp13_state_engine import ApplyResult, StateEngine
-from lweb13_gateway import GatewayRouter, Route
+from lweb13_gateway import GatewayRouter, Route, load_route_map
 
 
 class GatewayRouterTests(unittest.TestCase):
@@ -57,6 +58,12 @@ class GatewayRouterTests(unittest.TestCase):
     def test_long_field_is_rejected_instead_of_implicitly_fragmented(self):
         with self.assertRaisesRegex(ValueError, "eight UTF-8 bytes"):
             self.router.event_frames("weather", {"headline": "This is too long"})
+
+    def test_example_route_map_loads_as_static_routes(self):
+        routes = load_route_map(Path(__file__).resolve().parents[1] / "gateway_routes.example.json")
+        self.assertEqual(len(routes), 2)
+        self.assertEqual(routes[0].protocol, "webhook")
+        self.assertEqual((routes[0].host_node_id, routes[0].page_id, routes[0].btn_id), (7, 2, 1))
 
     def test_expired_or_missing_page_cannot_receive_callback(self):
         self.engine.expire(61000)
