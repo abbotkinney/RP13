@@ -21,6 +21,10 @@ The result is an `ApplyResult` with explicit `ApplyReason` values including `APP
 
 CRC-32 is a mismatch/corruption check, not authentication. RP-13 v1 remains plaintext and unauthenticated. The engine is a software reference; it does not certify RF operation or imply that ESP32 firmware has been brought to feature parity.
 
+## Frozen Python authority
+
+The executable RP-13 v1 reference is frozen as documented in [`PYTHON_REFERENCE_AUTHORITY.md`](PYTHON_REFERENCE_AUTHORITY.md). Python codec, receiver state engine, and shared vectors define the behavior that browser and firmware ports must match. Do not start a downstream port by changing the Python contract for convenience; protocol changes require an RFC update, a golden vector, and a passing Python gate first.
+
 ## Verification
 
 Run:
