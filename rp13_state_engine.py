@@ -83,6 +83,7 @@ class StateEngine:
         self.gps: dict[int, tuple[int, int, int]] = {}
         self.counters: dict[str, int] = {}
         self._expired_peers: set[int] = set()
+        self._expired_pages: set[tuple[int, int]] = set()
 
     @staticmethod
     def _valid_node(node: int) -> bool:
@@ -113,11 +114,38 @@ class StateEngine:
             self.fax.pop(node, None)
         for key in stale_pages:
             del self.pages[key]
+            self._expired_pages.add(key)
         return {"peers": stale_peers, "pages": stale_pages}
 
     def _result(self, reason: ApplyResult, op: int | None = None, **kwargs) -> ApplyOutcome:
         self.counters[reason.value] = self.counters.get(reason.value, 0) + 1
         return ApplyOutcome(reason=reason, opcode=op, **kwargs)
+
+    def state_digest(self) -> dict:
+        """Return a deterministic, JSON-safe snapshot for conformance vectors."""
+        return {
+            "peer_table": [
+                {"node_id": p.node_id, "table_hash": p.table_hash,
+                 "expires_at_ms": p.expires_at_ms,
+                 "hello_expires_at_ms": p.hello_expires_at_ms}
+                for p in sorted(self.peers.values(), key=lambda item: item.node_id)
+            ],
+            "web_directory": [
+                {"node_id": p.node_id, "page_id": p.page_id,
+                 "template_id": p.template_id, "expires_at_ms": p.expires_at_ms,
+                 "slots": {str(k): v for k, v in sorted(p.slots.items())}}
+                for p in sorted(self.pages.values(), key=lambda item: (item.node_id, item.page_id))
+            ],
+            "framebuffer": [
+                {"node_id": node, "hex": bytes(buf).hex()}
+                for node, buf in sorted(self.fax.items())
+            ],
+            "gps": [
+                {"node_id": node, "lat_e7": point[0], "lon_e7": point[1],
+                 "state_id": point[2]}
+                for node, point in sorted(self.gps.items())
+            ],
+        }
 
     def apply(self, frame: bytes, now_ms: int, peer_id: int | None = None) -> ApplyOutcome:
         # Frame Validation precedes all state-dependent gates.
@@ -135,6 +163,10 @@ class StateEngine:
         explicit_node = decoded.get("node_id")
         if explicit_node is not None and not self._valid_node(explicit_node):
             return self._result(ApplyResult.DROP_BAD_ID, op, node_id=explicit_node)
+
+        if op == codec.OP_WEB_ACTION and decoded["sender_id"] in (0, 0xFFFF):
+            return self._result(ApplyResult.DROP_BAD_ID, op,
+                                node_id=decoded["sender_id"], page_id=decoded["page_id"])
 
         if op in (codec.OP_WEB_OPEN, codec.OP_WEB_PATCH, codec.OP_WEB_ACTION,
                   codec.OP_WEB_PATCH_EX):
@@ -166,6 +198,9 @@ class StateEngine:
             page_entry = matches[0]
         elif op == codec.OP_WEB_PATCH_EX:
             page_entry = self.pages.get((decoded["node_id"], page))
+            if page_entry is None and (decoded["node_id"], page) in self._expired_pages:
+                return self._result(ApplyResult.DROP_EXPIRED_LEASE, op,
+                                    node_id=decoded["node_id"], page_id=page)
 
         # Gate 2 — Prerequisites and bounds.
         if op == codec.OP_TABLE_PTR:
@@ -236,6 +271,7 @@ class StateEngine:
                                     detail="template not installed")
             self.pages[(node, page)] = PageLease(node, page, template_id,
                                                  now_ms + self.page_lease_ms)
+            self._expired_pages.discard((node, page))
             return self._result(ApplyResult.APPLIED, op, node_id=node, page_id=page)
 
         if op == codec.OP_TABLE_PTR:
