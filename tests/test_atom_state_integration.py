@@ -1,48 +1,45 @@
 import unittest
-
 import rp13_codec as codec
 from atom_dictionary import AtomDictionary
 from rp13_state_engine import ApplyResult, StateEngine
 
-
 class AtomStateIntegrationTests(unittest.TestCase):
-    def test_web_patch_ex_resolves_four_local_atoms_without_wire_change(self):
-        dictionary = AtomDictionary.from_mapping({
-            1: "RAIN", 2: "ING", 3: "OVER", 4: "VENICE"
-        })
+    def test_atom_and_literal_0x23_slots(self):
         engine = StateEngine(codec.pack_anchor(340000000, -1184000000))
-        engine.register_dictionary("weather-v1", dictionary)
-        engine.register_template(
-            7, slots={3}, actions=set(),
-            slot_encodings={3: "atom-seq-u16x4"},
-            dictionary_id="weather-v1"
-        )
-        self.assertEqual(
-            engine.apply(codec.pack_web_open(1, 7, 42, 0, 0, "weather"), 1000).reason,
-            ApplyResult.APPLIED
-        )
-        payload = dictionary.encode_refs([1, 2, 3, 4])
+        dictionary, _ = AtomDictionary.compile(["RAIN", "TODAY"], version=3)
+        engine.register_dictionary("weather-v3", dictionary)
+        engine.register_template(1, slots={1, 2},
+            slot_encodings={1: "atom-sentinel-v1"}, dictionary_id="weather-v3")
+        self.assertEqual(engine.apply(codec.pack_web_open(1, 1, 7, 0, 0, "weather"), 1000).reason,
+                         ApplyResult.APPLIED)
+
+        payload = dictionary.encode_slot(["RAIN", "TODAY"])
         frame = codec.encode(codec.OP_WEB_PATCH_EX,
-                             (42).to_bytes(2, "big") + bytes((1, 3)) + payload)
-        self.assertEqual(len(frame), 13)
+            (7).to_bytes(2, "big") + bytes((1, 1)) + payload)
         result = engine.apply(frame, 1010)
         self.assertEqual(result.reason, ApplyResult.APPLIED)
-        self.assertEqual(engine.pages[(42, 1)].slots[3], "RAININGOVERVENICE")
+        self.assertEqual(result.value, "RAIN TODAY")
 
-    def test_missing_or_incompatible_dictionary_fails_closed(self):
-        dictionary = AtomDictionary.from_mapping({1: "OK"})
-        engine = StateEngine(codec.pack_anchor(340000000, -1184000000))
-        engine.register_template(
-            1, slots={1}, actions=set(),
-            slot_encodings={1: "atom-seq-u16x4"}, dictionary_id="missing"
-        )
-        engine.apply(codec.pack_web_open(1, 1, 7, 0, 0, "page"), 1000)
-        payload = (1).to_bytes(2, "big") + bytes(6)
+        literal = b"OK" + bytes(6)
         frame = codec.encode(codec.OP_WEB_PATCH_EX,
-                             (7).to_bytes(2, "big") + bytes((1, 1)) + payload)
-        self.assertEqual(engine.apply(frame, 1001).reason,
-                         ApplyResult.DROP_PREREQ_MISMATCH)
+            (7).to_bytes(2, "big") + bytes((1, 2)) + literal)
+        result = engine.apply(frame, 1020)
+        self.assertEqual(result.reason, ApplyResult.APPLIED)
+        self.assertEqual(result.value, "OK")
 
+    def test_atom_version_mismatch_fails_closed(self):
+        engine = StateEngine(codec.pack_anchor(340000000, -1184000000))
+        dictionary, _ = AtomDictionary.compile(["RAIN"], version=2)
+        engine.register_dictionary("weather-v2", dictionary)
+        engine.register_template(1, slots={1},
+            slot_encodings={1: "atom-sentinel-v1"}, dictionary_id="weather-v2")
+        engine.apply(codec.pack_web_open(1, 1, 7, 0, 0, "weather"), 1000)
+        payload = bytes.fromhex("ff01000100000000")
+        frame = codec.encode(codec.OP_WEB_PATCH_EX,
+            (7).to_bytes(2, "big") + bytes((1, 1)) + payload)
+        result = engine.apply(frame, 1010)
+        self.assertEqual(result.reason, ApplyResult.DROP_PREREQ_MISMATCH)
+        self.assertNotIn(1, engine.pages[(7, 1)].slots)
 
 if __name__ == "__main__":
     unittest.main()
