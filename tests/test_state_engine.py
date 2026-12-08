@@ -45,12 +45,8 @@ class StateEngineAdmissionTests(unittest.TestCase):
 
     def test_reserved_node_ids_are_rejected(self):
         for node in (0, 0xFFFF):
-            result = self.apply_(c.pack_hello(node, 0, self.engine.anchor_hash, 0)) if node == 0 else None
-            if node == 0:
-                self.assertEqual(result.reason, ApplyReason.DROP_BAD_ID)
-        # Build the reserved ID directly because the public packer rejects it.
-        frame = bytes([c.OP_HELLO]) + bytes([0xff, 0xff]) + bytes(10)
-        self.assertEqual(self.apply_(frame).reason, ApplyReason.DROP_BAD_ID)
+            frame = bytes([c.OP_HELLO]) + node.to_bytes(2, "big") + bytes(10)
+            self.assertEqual(self.apply_(frame).reason, ApplyReason.DROP_BAD_ID)
 
     def test_identityless_frames_need_live_peer_context(self):
         self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 0), peer_id=7).reason,
