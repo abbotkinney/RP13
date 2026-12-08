@@ -44,5 +44,5 @@ class AtomDictionaryTests(unittest.TestCase):
             AtomDictionary.from_bytes(self.dictionary.to_bytes()[:-1])
 
 
-if __ __name__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
