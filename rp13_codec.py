@@ -38,7 +38,9 @@ def decode(frame:bytes,strict:bool=True):
     elif op==OP_FAX_DELTA:
         d.update(row_y=int.from_bytes(b[0:2],"big"),xor_mask=b[2:12])
     elif op==OP_WEB_OPEN:
-        d.update(page_id=b[0],tpl_id=b[1],node_id=int.from_bytes(b[2:4],"big"),theme=b[4],flags=b[5],slug_short=b[6:12].rstrip(b"\\0").decode("ascii","strict"))
+        try: slug=b[6:12].rstrip(bytes([0])).decode("ascii")
+        except UnicodeDecodeError: return None
+        d.update(page_id=b[0],tpl_id=b[1],node_id=int.from_bytes(b[2:4],"big"),theme=b[4],flags=b[5],slug_short=slug)
     elif op==OP_WEB_PATCH:
         d.update(page_id=b[0],slot_id=b[1],chunk_idx=b[2],utf8_bytes=b[3:12])
     elif op==OP_WEB_ACTION:
