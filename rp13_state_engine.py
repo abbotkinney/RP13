@@ -38,6 +38,7 @@ class PeerLease:
     node_id: int
     table_hash: int
     expires_at_ms: int
+    hello_expires_at_ms: int | None = None
     last_keyframe: dict | None = None
 
 
@@ -168,7 +169,8 @@ class StateEngine:
 
         # Gate 2 — Prerequisites and bounds.
         if op == codec.OP_TABLE_PTR:
-            if bound_peer.table_hash == 0 or bound_peer.table_hash != self.anchor_hash:
+            if (bound_peer.hello_expires_at_ms is None or now_ms >= bound_peer.hello_expires_at_ms
+                    or bound_peer.table_hash == 0 or bound_peer.table_hash != self.anchor_hash):
                 return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                     node_id=bound_peer.node_id)
             idx = decoded["anchor_idx"]
@@ -207,7 +209,8 @@ class StateEngine:
         if op == codec.OP_HELLO:
             node = decoded["node_id"]
             self.peers[node] = PeerLease(node, decoded["table_hash"],
-                                         now_ms + self.peer_lease_ms)
+                                         now_ms + self.peer_lease_ms,
+                                         hello_expires_at_ms=now_ms + self.peer_lease_ms)
             self._expired_peers.discard(node)
             return self._result(ApplyResult.APPLIED, op, node_id=node,
                                 value={"table_match": decoded["table_hash"] == self.anchor_hash})
@@ -216,7 +219,9 @@ class StateEngine:
             node = decoded["node_id"]
             previous = self.peers.get(node)
             table_hash = previous.table_hash if previous else 0
+            hello_expiry = previous.hello_expires_at_ms if previous else None
             self.peers[node] = PeerLease(node, table_hash, now_ms + self.peer_lease_ms,
+                                         hello_expires_at_ms=hello_expiry,
                                          last_keyframe=decoded)
             self._expired_peers.discard(node)
             point = (decoded["lat_e7"], decoded["lon_e7"], decoded["tick"])
