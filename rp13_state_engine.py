@@ -218,7 +218,7 @@ class StateEngine:
             template = self.templates.get(entry.template_id)
             if template is None or slot not in template.slots:
                 return self._result(ApplyReason.DROP_UNKNOWN_SLOT, op, node_id=node, page_id=page, slot_id=slot)
-            raw = decoded["utf8_bytes"].split(b"\\x00", 1)[0]
+            raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
             try:
                 value = raw.decode("utf-8", errors="strict")
             except UnicodeDecodeError:
