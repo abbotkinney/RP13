@@ -185,3 +185,66 @@ A compiler MUST produce deterministic IDs from deterministic input order and MUS
 
 The atom sentinel is interpreted only for template slots explicitly configured as `atom-sentinel-v1`. For ordinary UTF-8 slots, `0xFF` is invalid UTF-8 and MUST be rejected as malformed slot content, not interpreted as atom mode. Atom expansion produces data for the local template; it MUST NOT execute markup, scripts, or code.
 
+## 13. Protocol evolution and RFC change control
+
+This section defines how this specification and the RP-13 protocol evolve. An implementation MUST follow this section when proposing or adopting a wire-contract change.
+
+### 13.1 Authority and required artifacts
+
+RFC0001-DRAFT.md is the normative protocol authority. Implementations, examples, gateway configuration, and tests are subordinate to it. The conformance artifacts have the following roles:
+
+1. This RFC defines the normative wire format, state transitions, rejection behavior, and compatibility requirements.
+2. `vectors.json` defines language-independent input/output examples derived from this RFC. It MUST NOT introduce behavior absent from this RFC.
+3. The Python receiver is the executable reference implementation used to test the RFC against the vectors.
+4. JavaScript, C, ESP32, browser, and other ports MUST conform to the RFC and shared vectors.
+5. Unit tests and firmware builds verify implementations; a passing test MUST NOT legitimize behavior that conflicts with the RFC.
+
+When a discrepancy is found, the RFC MUST be resolved first. The vectors and implementations MUST then be updated to match the resolved normative text.
+
+### 13.2 Change classes
+
+Every proposed change MUST be classified before implementation:
+
+- **Editorial:** wording, examples, or clarifications that do not change observable wire behavior, state transitions, or acceptance/rejection rules.
+- **Compatible extension:** adds a separately identifiable opcode, optional profile, dictionary entry set, or capability without changing the meaning or layout of an existing frame. Existing receivers can continue to ignore or reject the unknown extension safely.
+- **Behavioral correction:** clarifies or corrects existing behavior. If any conforming receiver could accept, reject, parse, or apply a frame differently after the change, it is a protocol change and MUST include updated vectors and a compatibility analysis.
+- **Breaking change:** changes an existing field's meaning, frame length/layout, mandatory receiver behavior, or state semantics such that old and new implementations can disagree. It MUST NOT be silently introduced under the existing wire version.
+
+### 13.3 Wire-version and opcode rules
+
+The current RP-13 v1 frame remains exactly 13 octets with version bits `00`. A compatible extension MUST preserve all existing opcode layouts and meanings. It SHOULD use an unassigned opcode or an explicitly selected local profile and MUST define how an older receiver behaves when it encounters the extension.
+
+An assigned opcode or field MUST NOT be repurposed merely because an implementation does not currently use it. Reserved opcode values remain reserved until assigned by an RFC amendment. In particular, 0x11 TABLE_PTR retains its spatial anchor-table pointer meaning.
+
+The version-bit value `01` is reserved for the separately specified RP-13E encrypted profile described in Section 2; it MUST NOT be reused as a general-purpose breaking-version marker. Values `10` and `11` remain reserved. Any future incompatible wire generation requires an explicit version assignment and complete framing/transition specification before implementation. Until that specification exists, v1 receivers continue to discard nonzero-version frames.
+
+### 13.4 Compatibility and rollout requirements
+
+Every proposal MUST state:
+- whether old senders can communicate with new receivers;
+- whether new senders can communicate with old receivers;
+- what an old receiver does with the new frame/profile;
+- whether mixed-version deployments are safe;
+- what provisioning or dictionary/template update is required;
+- whether a gateway must translate between profiles;
+- whether rollback to the previous implementation remains possible.
+
+Optional profiles MUST be selected through an explicit, locally provisioned or protocol-advertised capability. A sender MUST NOT assume that a peer supports an optional profile merely because the sender supports it. Where the existing beacon or opcode does not carry enough information to negotiate a profile, the RFC amendment MUST specify an out-of-band provisioning rule or define a new negotiation mechanism; implementations MUST NOT invent one.
+
+### 13.5 Required amendment sequence
+
+A protocol change is not ready for adoption until the following sequence is complete:
+
+1. Open a change proposal describing the problem, intended behavior, alternatives, and change class.
+2. Amend this RFC first, including exact byte offsets, integer endianness, bounds, reserved values, sender/receiver behavior, malformed-input behavior, and compatibility/rollout rules.
+3. Add or update shared vectors in `vectors.json` for valid frames, boundary cases, malformed frames, unknown/reserved values, and state outcomes. Include cross-language vectors where relevant.
+4. Update the Python reference implementation to satisfy the RFC and vectors.
+5. Update every maintained port (including JavaScript and C/ESP32) to the same contract.
+6. Run the full conformance suite and all relevant firmware builds. Record failures; do not waive a mismatch by changing only a test expectation.
+7. Update the changelog and publish the RFC revision with its commit identifier and compatibility statement.
+
+The change MUST remain marked draft/proposed until its required artifacts and verification are complete. A code change alone does not amend the protocol. A merged RFC amendment without matching vectors and implementation conformance is not a completed protocol release.
+
+### 13.6 Revision identifiers
+
+Each published amendment MUST record the RFC revision, date, change summary, affected opcodes/profiles, compatibility class, and conformance commit. The document filename and RFC number remain stable for compatible amendments to this experimental specification. A separately numbered RFC or explicitly assigned wire generation SHOULD be used when the scope becomes a distinct protocol generation or the existing document can no longer describe the compatibility boundary clearly.
