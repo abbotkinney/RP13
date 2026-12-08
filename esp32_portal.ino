@@ -12,6 +12,7 @@
 #include <WiFiUdp.h>
 #include <ESPAsyncWebServer.h>
 #include <RadioLib.h>
+#include <SPI.h>
 #include <string.h>
 #include "rp13.h"
 
@@ -19,10 +20,92 @@
 #define RP13_OP_WEB_PATCH_EX 0x23u
 #endif
 
-#define LORA_NSS 8
-#define LORA_DIO1 14
-#define LORA_RST 12
-#define LORA_BUSY 13
+// Board selection is supplied by platformio.ini. Per-pin fallbacks keep the
+// sketch usable in Arduino IDE for the Heltec WiFi LoRa 32 V3.
+#if defined(BOARD_XIAO_S3_B2B)
+  #ifndef LORA_NSS
+    #define LORA_NSS 41
+  #endif
+  #ifndef LORA_DIO1
+    #define LORA_DIO1 39
+  #endif
+  #ifndef LORA_RST
+    #define LORA_RST 42
+  #endif
+  #ifndef LORA_BUSY
+    #define LORA_BUSY 40
+  #endif
+  #ifndef LORA_SCK
+    #define LORA_SCK 7
+  #endif
+  #ifndef LORA_MISO
+    #define LORA_MISO 8
+  #endif
+  #ifndef LORA_MOSI
+    #define LORA_MOSI 9
+  #endif
+  #define RP13_XIAO_EXTERNAL_RF_SWITCH 1
+#elif defined(BOARD_HELTEC_V3)
+  #ifndef LORA_NSS
+    #define LORA_NSS 8
+  #endif
+  #ifndef LORA_DIO1
+    #define LORA_DIO1 14
+  #endif
+  #ifndef LORA_RST
+    #define LORA_RST 12
+  #endif
+  #ifndef LORA_BUSY
+    #define LORA_BUSY 13
+  #endif
+  #ifndef LORA_SCK
+    #define LORA_SCK 9
+  #endif
+  #ifndef LORA_MISO
+    #define LORA_MISO 11
+  #endif
+  #ifndef LORA_MOSI
+    #define LORA_MOSI 10
+  #endif
+  #define RP13_HELTEC_DIO2_RF_SWITCH 1
+#else
+  // Arduino IDE fallback: Heltec WiFi LoRa 32 V3 pinout.
+  #ifndef LORA_NSS
+    #define LORA_NSS 8
+  #endif
+  #ifndef LORA_DIO1
+    #define LORA_DIO1 14
+  #endif
+  #ifndef LORA_RST
+    #define LORA_RST 12
+  #endif
+  #ifndef LORA_BUSY
+    #define LORA_BUSY 13
+  #endif
+  #ifndef LORA_SCK
+    #define LORA_SCK 9
+  #endif
+  #ifndef LORA_MISO
+    #define LORA_MISO 11
+  #endif
+  #ifndef LORA_MOSI
+    #define LORA_MOSI 10
+  #endif
+  #define RP13_HELTEC_DIO2_RF_SWITCH 1
+#endif
+
+#if defined(RP13_XIAO_EXTERNAL_RF_SWITCH)
+// Wio-SX1262 B2B RF_SW is a single external input: HIGH in RX, LOW in TX.
+static const uint32_t xiaoRfSwitchPins[Module::RFSWITCH_MAX_PINS] = {
+  38, RADIOLIB_NC, RADIOLIB_NC, RADIOLIB_NC, RADIOLIB_NC
+};
+static const Module::RfSwitchMode_t xiaoRfSwitchTable[] = {
+  {Module::MODE_IDLE, {LOW, LOW, LOW, LOW, LOW}},
+  {Module::MODE_RX,   {HIGH, LOW, LOW, LOW, LOW}},
+  {Module::MODE_TX,   {LOW, LOW, LOW, LOW, LOW}},
+  Module::END_OF_MODE_TABLE
+};
+#endif
 
 constexpr float PHY_FREQ_MHZ = 915.0f;
 constexpr float PHY_BW_KHZ = 500.0f;
@@ -382,6 +465,30 @@ void onWsEvent(AsyncWebSocket *serverPtr, AsyncWebSocketClient *client,
   ws.binaryAll(data, RP13_MTU);
 }
 
+void initLoRaRadio() {
+  SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
+#if defined(RP13_XIAO_EXTERNAL_RF_SWITCH)
+  radio.setRfSwitchTable(xiaoRfSwitchPins, xiaoRfSwitchTable);
+#endif
+  const int state = radio.begin(
+    PHY_FREQ_MHZ, PHY_BW_KHZ, PHY_SF, PHY_CR, PHY_SYNC_WORD, PHY_POWER_DBM
+  );
+  if (state == RADIOLIB_ERR_NONE) {
+#if defined(RP13_HELTEC_DIO2_RF_SWITCH)
+    const int rfState = radio.setDio2AsRfSwitch(true);
+    if (rfState != RADIOLIB_ERR_NONE) {
+      Serial.printf("DIO2 RF switch setup failed: %d\n", rfState);
+      return;
+    }
+#endif
+    radio.setDio1Action(onDio1);
+    radioReady = true;
+    startRx();
+  } else {
+    Serial.printf("Radio init failed: %d\n", state);
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   randomSeed((uint32_t)esp_random());
@@ -411,9 +518,7 @@ void setup() {
   });
   server.onNotFound([](AsyncWebServerRequest *r){r->redirect("http://192.168.4.1/");});
   server.begin();
-  const int state=radio.begin(PHY_FREQ_MHZ,PHY_BW_KHZ,PHY_SF,PHY_CR,PHY_SYNC_WORD,PHY_POWER_DBM);
-  if(state==RADIOLIB_ERR_NONE){radio.setDio1Action(onDio1);radioReady=true;startRx();}
-  else Serial.printf("Radio init failed: %d\n",state);
+  initLoRaRadio();
 }
 
 void loop() {
