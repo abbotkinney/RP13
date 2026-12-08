@@ -70,7 +70,7 @@ def _u32(value: int) -> bytes:
 def _fixed_bytes(value: bytes, size: int) -> bytes:
     if not isinstance(value, bytes):
         raise TypeError("value must be bytes")
-    return value[:size].ljust(size, b"\\x00")
+    return value[:size].ljust(size, b"\x00")
 
 def pack_hello(node_id: int, caps_mask: int, table_hash: int, uptime_s: int) -> bytes:
     if node_id in (0, 0xFFFF):
@@ -94,7 +94,7 @@ def pack_fax_delta(row_y: int, xor_mask: bytes) -> bytes:
 def pack_web_open(page_id: int, tpl_id: int, node_id: int, theme: int, flags: int, slug: str) -> bytes:
     if not slug.isascii():
         raise ValueError("slug_short must be ASCII")
-    body = bytes((page_id, tpl_id)) + _u16(node_id) + bytes((theme, flags)) + slug.encode("ascii")[:6].ljust(6, b"\\x00")
+    body = bytes((page_id, tpl_id)) + _u16(node_id) + bytes((theme, flags)) + slug.encode("ascii")[:6].ljust(6, b"\x00")
     return encode(OP_WEB_OPEN, body)
 
 def pack_web_patch(page_id: int, slot_id: int, chunk_idx: int, value: bytes | str) -> bytes:
