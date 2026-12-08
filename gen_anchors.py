@@ -18,10 +18,10 @@ def build_anchor_grid(min_lat, max_lat, min_lon, max_lon, step_m=STEP_METERS):
     dlon = step_m / (111320.0 * math.cos(mid))
     lats, lons = [], []
     n = 0
-    while min_lat + n*dlat <= max_lat + dlat*1e-9:
+    while min_lat + n*dlat <= max_lat + dlat:
         lats.append(min_lat + n*dlat); n += 1
     n = 0
-    while min_lon + n*dlon <= max_lon + dlon*1e-9:
+    while min_lon + n*dlon <= max_lon + dlon:
         lons.append(min_lon + n*dlon); n += 1
     anchors = []
     for r, lat in enumerate(lats):
