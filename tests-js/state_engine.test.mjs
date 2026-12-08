@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {StateEngine,OP,crc32,decodeFrame} from "../rp13_state_engine.js";
+import {StateEngine,OP,crc32} from "../rp13_state_engine.js";
 const vectors=JSON.parse(fs.readFileSync(new URL("../vectors.json",import.meta.url),"utf8"));
 const anchor=(lat,lon)=>{const b=new Uint8Array(8),v=new DataView(b.buffer);v.setInt32(0,lat,false);v.setInt32(4,lon,false);return b;};
 const cat=(...xs)=>{const b=new Uint8Array(xs.reduce((n,x)=>n+x.length,0));let o=0;for(const x of xs){b.set(x,o);o+=x.length;}return b;};
 const u16=n=>new Uint8Array([n>>8,n&255]);
 function frame(op,body){return cat(new Uint8Array([op]),body);}
 const hello=(id,hash)=>frame(OP.HELLO,cat(u16(id),u16(0),new Uint8Array([hash>>>24,(hash>>>16)&255,(hash>>>8)&255,hash&255]),new Uint8Array(4)));
-const open=(page,tpl,node)=>frame(OP.WEB_OPEN,cat(new Uint8Array([page,tpl]),u16(node),new Uint8Array([0,0]),new TextEncoder().encode("node").slice(0,6).reduce((a,x)=>{a.push(x);return a;},[]).length?new Uint8Array([110,111,100,101,0,0]):new Uint8Array(6)));
+const open=(page,tpl,node)=>frame(OP.WEB_OPEN,cat(new Uint8Array([page,tpl]),u16(node),new Uint8Array([0,0,110,111,100,101,0,0])));
 const patchEx=(node,page,slot,value)=>{const raw=new TextEncoder().encode(value),body=new Uint8Array(12);body.set(u16(node));body[2]=page;body[3]=slot;body.set(raw.slice(0,8),4);return frame(OP.WEB_PATCH_EX,body);};
 function build(spec,hash){switch(spec.op){
  case "HELLO":return hello(spec.node_id,spec.table_hash==="$LOCAL_CRC32"?hash:spec.table_hash==="$LOCAL_CRC32_XOR_1"?(hash^1)>>>0:spec.table_hash);
