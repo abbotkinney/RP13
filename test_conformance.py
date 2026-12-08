@@ -3,6 +3,7 @@
 import json, random, unittest
 from pathlib import Path
 import rp13_codec as codec
+from rp13_dump import decode_rp13
 ROOT=Path(__file__).resolve().parent
 class Conformance(unittest.TestCase):
     @classmethod
@@ -14,6 +15,11 @@ class Conformance(unittest.TestCase):
                 raw=bytes.fromhex(v["hex"])
                 self.assertEqual(len(raw),13 if v["expected"].get("action")!="DROP" else 13)
                 got=codec.decode(raw,strict=False)
+                # The human-readable dissector must also tolerate every
+                # canonical vector, including reserved-version frames.
+                rendered=decode_rp13(raw)
+                self.assertIsInstance(rendered,str)
+                self.assertTrue(rendered)
                 exp=v["expected"]
                 if exp.get("action")=="DROP":
                     self.assertIsNone(got); continue
@@ -46,6 +52,17 @@ class Conformance(unittest.TestCase):
             elif packet[0]>>6!=0 or (packet[0]&0x3f) not in codec.KNOWN_OPS: self.assertIsNone(result)
             elif result is not None: accepted+=1
         self.assertGreater(accepted,0)
+    def test_postels_law_dissector_fuzzer(self):
+        rng=random.Random(0xD155EC7)
+        for _ in range(2000):
+            n=rng.choice([0,1,5,12,13,14,19,24,32])
+            packet=bytes(rng.getrandbits(8) for _ in range(n))
+            try:
+                rendered=decode_rp13(packet)
+            except Exception as exc:
+                self.fail(f"dissector crashed on fuzz input: {exc!r}")
+            self.assertIsInstance(rendered,str)
+
     def test_bad_lengths_strict_encoder_and_decoder(self):
         for n in (0,1,12,14,19,255):
             self.assertIsNone(codec.decode(bytes(n),strict=False))
