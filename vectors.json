@@ -255,5 +255,54 @@
     ],
     "ordering": "Arrays are sorted by node_id; web_directory is sorted by (node_id,page_id); slot keys are decimal strings in ascending numeric order.",
     "encoding": "JSON-safe values only; framebuffer bytes are lowercase hex."
-  }
+  },
+  "state_digest_vectors": [
+    {
+      "name": "web_open_then_host_patch_ex",
+      "anchors_hex": "1442c1c0b9e4e000",
+      "now_ms": 1000,
+      "peer_lease_ms": 45000,
+      "page_lease_ms": 60000,
+      "templates": [
+        {
+          "template_id": 1,
+          "slots": [
+            1,
+            2
+          ],
+          "actions": [
+            1
+          ]
+        }
+      ],
+      "frames": [
+        {
+          "hex": "200101000700006e6f6465370000",
+          "expected": "APPLIED",
+          "at_ms": 1000
+        },
+        {
+          "hex": "230007010256454e4943450000",
+          "expected": "APPLIED",
+          "at_ms": 1010
+        }
+      ],
+      "expected_state": {
+        "peer_table": [],
+        "web_directory": [
+          {
+            "node_id": 7,
+            "page_id": 1,
+            "template_id": 1,
+            "expires_at_ms": 61010,
+            "slots": {
+              "2": "VENICE"
+            }
+          }
+        ],
+        "framebuffer": [],
+        "gps": []
+      }
+    }
+  ]
 }
