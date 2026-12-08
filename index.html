@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RP13 Live Viewer</title>
+<style>
+body{background:#0d1117;color:#c9d1d9;font:14px monospace;margin:20px}.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}canvas{width:480px;height:360px;border:2px solid #30363d;image-rendering:pixelated;background:#000}.panel{background:#161b22;padding:14px;border:1px solid #30363d;border-radius:6px;min-width:290px}button{background:#238636;color:white;border:0;padding:9px;margin:4px;cursor:pointer}button.alt{background:#1f6feb}button.stop{background:#da3633}pre{background:#010409;padding:8px;overflow-wrap:anywhere}
+</style></head><body>
+<h2>RP13 — Reverse-Pointer 13</h2><p>13-byte binary frame viewer, simulator, WebSocket and WebSerial receiver.</p>
+<div class="row"><div><canvas id="screen" width="80" height="60"></canvas><div>
+<button id="start">▶ Run simulator</button><button id="stop" class="stop">■ Stop</button>
+<button id="ws" class="alt">Connect WebSocket</button><button id="serial" class="alt">Connect USB Serial</button>
+</div></div><div class="panel"><div>Status: <span id="status">Ready</span></div><div>Packets: <span id="count">0</span> | Bytes/s: <span id="bps">0</span></div><div>GPS: <span id="gps">—</span></div><div>Pointer/state: <span id="ptr">—</span></div><div>Last frame:</div><pre id="hex">—</pre></div></div>
+<script>
+const ANCHOR_TABLE=[{lat:339500000,lon:-1185000000,name:"Demo anchor"}];
+const W=80,H=60,N=10,fb=Array.from({length:H},()=>new Uint8Array(N));
+const canvas=document.querySelector("#screen"),ctx=canvas.getContext("2d"),img=ctx.createImageData(W,H);
+let count=0,bytes=0,timer=null,reader=null,serialPort=null,ws=null;
+function render(){for(let y=0;y<H;y++)for(let x=0;x<W;x++){const on=(fb[y][x>>3]>>(7-(x&7)))&1,i=(y*W+x)*4;img.data[i]=on?60:10;img.data[i+1]=on?235:10;img.data[i+2]=on?130:15;img.data[i+3]=255;}ctx.putImageData(img,0,0);}
+setInterval(()=>{document.querySelector("#bps").textContent=bytes;bytes=0;},1000);
+function ingest(data){const u=data instanceof Uint8Array?data:new Uint8Array(data);if(u.length!==13)return;const v=new DataView(u.buffer,u.byteOffset,13),mode=u[0]>>4,node=u[0]&15,ptr=v.getUint16(1,false);count++;bytes+=13;document.querySelector("#count").textContent=count;document.querySelector("#hex").textContent=[...u].map(x=>x.toString(16).padStart(2,"0")).join(" ");
+if(mode===1){document.querySelector("#gps").textContent=(v.getInt32(3,false)/1e7).toFixed(6)+", "+(v.getInt32(7,false)/1e7).toFixed(6)+" keyframe";}
+else if(mode===2){if(ptr>=ANCHOR_TABLE.length){document.querySelector("#ptr").textContent="Invalid anchor "+ptr;return;}const a=ANCHOR_TABLE[ptr],dx=v.getInt16(3,false),dy=v.getInt16(5,false),state=v.getUint16(7,false);document.querySelector("#gps").textContent=((a.lat+dy)/1e7).toFixed(6)+", "+((a.lon+dx)/1e7).toFixed(6);document.querySelector("#ptr").textContent="Node "+node+" / anchor "+ptr+" / state "+state;}
+else if(mode===3){if(ptr>=H)return;for(let i=0;i<N;i++)fb[ptr][i]^=u[3+i];render();}}
+let tick=0;function start(){stop();document.querySelector("#status").textContent="Simulator running";timer=setInterval(()=>{tick++;if(tick%20===0){const p=new Uint8Array(13),v=new DataView(p.buffer);p[0]=0x21;v.setUint16(1,0);v.setInt16(3,Math.round(Math.sin(tick/20)*300));v.setInt16(5,Math.round(Math.cos(tick/20)*300));v.setUint16(7,tick&65535);ingest(p);return;}const y=tick%H,p=new Uint8Array(13),next=new Uint8Array(10);p[0]=0x31;new DataView(p.buffer).setUint16(1,y);const x=Math.floor((Math.sin(tick/8+y/6)+1)*35);next[x>>3]|=1<<(7-(x&7));for(let i=0;i<10;i++)p[i+3]=fb[y][i]^next[i];ingest(p);},25);}
+function stop(){if(timer)clearInterval(timer);timer=null;}
+document.querySelector("#start").onclick=start;document.querySelector("#stop").onclick=()=>{stop();document.querySelector("#status").textContent="Stopped";};
+document.querySelector("#ws").onclick=()=>{stop();ws=new WebSocket("ws://localhost:8765");ws.binaryType="arraybuffer";ws.onopen=()=>document.querySelector("#status").textContent="WebSocket connected";ws.onmessage=e=>ingest(e.data);ws.onclose=()=>document.querySelector("#status").textContent="WebSocket closed";ws.onerror=()=>document.querySelector("#status").textContent="WebSocket error";};
+document.querySelector("#serial").onclick=async()=>{if(!("serial" in navigator)){alert("WebSerial requires a supported Chromium browser and a secure context (localhost is allowed).");return;}try{stop();serialPort=await navigator.serial.requestPort();await serialPort.open({baudRate:115200});reader=serialPort.readable.getReader();document.querySelector("#status").textContent="USB serial connected";let pending=new Uint8Array(0);while(true){const {value,done}=await reader.read();if(done)break;const merged=new Uint8Array(pending.length+value.length);merged.set(pending);merged.set(value,pending.length);let off=0;while(merged.length-off>=13){ingest(merged.slice(off,off+13));off+=13;}pending=merged.slice(off);}}catch(e){document.querySelector("#status").textContent="Serial: "+e.message;}};
+</script></body></html>
