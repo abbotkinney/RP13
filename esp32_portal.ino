@@ -302,16 +302,18 @@ void serviceRadio(uint32_t now) {
         else { ++statDrops; activeTxValid = false; startRx(); }
       }
       break;
-    case RadioState::TX:
+    case RadioState::TX: {
       if (!irq) break;
       radioIrq = IRQ_NONE;
       radio.finishTransmit();
       // RadioLib's packet time-on-air estimate is preferable to wall-clock
       // elapsed time. This conservative guard charges at least 1 ms.
-      const uint32_t toaMs = (uint32_t)radio.getTimeOnAir(RP13_MTU);\n      airtimeUsedMs += toaMs ? toaMs : 1u;
+      const uint32_t toaMs = (uint32_t)radio.getTimeOnAir(RP13_MTU);
+      airtimeUsedMs += toaMs ? toaMs : 1u;
       ++statTxOk; activeTxValid = false;
       startRx();
       break;
+    }
   }
 }
 
