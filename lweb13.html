@@ -74,7 +74,8 @@ function receive(data){
   }else if(op===OP.WEB_ACTION){
     $("status").textContent="WEB_ACTION · registered action";
     $("detail").textContent="Action "+result.value.action_id+" from node "+result.value.sender_id+" on page "+result.page_id;
-    if(result.value.action_id===2)$("board").textContent="OPEN";\n    if(result.value.action_id===3)$("board").textContent="HIDDEN";
+    if(result.value.action_id===2)$("board").textContent="OPEN";
+    if(result.value.action_id===3)$("board").textContent="HIDDEN";
   }else{
     $("status").textContent="Applied RP-13 opcode 0x"+op.toString(16).padStart(2,"0");
     $("detail").textContent=JSON.stringify(engine.stateDigest());
