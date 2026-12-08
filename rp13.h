@@ -15,6 +15,7 @@
 #define RP13_OP_WEB_OPEN 0x20u
 #define RP13_OP_WEB_PATCH 0x21u
 #define RP13_OP_WEB_ACTION 0x22u
+#define RP13_OP_WEB_PATCH_EX 0x23u /* Host-attributed LWeb13 DOM patch */
 #define RP13_CAP_GPS (1u<<0)
 #define RP13_CAP_TABLE (1u<<1)
 #define RP13_CAP_FAX (1u<<2)
@@ -29,6 +30,7 @@ typedef struct { uint8_t ver_op; uint8_t row_y_be[2]; uint8_t xor_mask[10]; } rp
 typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t tpl_id; uint8_t node_id_be[2]; uint8_t theme; uint8_t flags; uint8_t slug_short[6]; } rp13_web_open_t;
 typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t slot_id; uint8_t chunk_idx; uint8_t utf8_bytes[9]; } rp13_web_patch_t;
 typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t btn_id; uint8_t sender_id_be[2]; uint8_t arg_bytes[8]; } rp13_web_action_t;
+typedef struct { uint8_t ver_op; uint8_t node_id_be[2]; uint8_t page_id; uint8_t slot_id; uint8_t utf8_bytes[8]; } rp13_web_patch_ex_t;
 #pragma pack(pop)
 #if defined(__cplusplus)
 static_assert(sizeof(rp13_frame_t)==13,"frame size");
@@ -39,6 +41,7 @@ static_assert(sizeof(rp13_fax_delta_t)==13,"fax size");
 static_assert(sizeof(rp13_web_open_t)==13,"web open size");
 static_assert(sizeof(rp13_web_patch_t)==13,"web patch size");
 static_assert(sizeof(rp13_web_action_t)==13,"web action size");
+static_assert(sizeof(rp13_web_patch_ex_t)==13,"web patch ex size");
 #endif
 static inline uint8_t rp13_make_ver_op(uint8_t ver,uint8_t op){return (uint8_t)(((ver&3u)<<6)|(op&0x3fu));}
 static inline uint8_t rp13_get_ver(uint8_t b){return (uint8_t)((b&RP13_VER_MASK)>>6);}
