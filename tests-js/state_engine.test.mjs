@@ -13,7 +13,8 @@ function compileAtoms(phrases,version=1){
  const blob=new Uint8Array(12+body.length);blob.set([0x52,0x50,0x41,0x54,version,0,phrases.length>>8,phrases.length&255]);
  const out=new DataView(blob.buffer);out.setUint32(8,crc32(body),false);blob.set(body,12);return blob;
 }
-\nconst cat=(...xs)=>{const b=new Uint8Array(xs.reduce((n,x)=>n+x.length,0));let o=0;for(const x of xs){b.set(x,o);o+=x.length;}return b;};
+
+const cat=(...xs)=>{const b=new Uint8Array(xs.reduce((n,x)=>n+x.length,0));let o=0;for(const x of xs){b.set(x,o);o+=x.length;}return b;};
 const u16=n=>new Uint8Array([n>>8,n&255]);
 function frame(op,body){return cat(new Uint8Array([op]),body);}
 const hello=(id,hash)=>frame(OP.HELLO,cat(u16(id),u16(0),new Uint8Array([hash>>>24,(hash>>>16)&255,(hash>>>8)&255,hash&255]),new Uint8Array(4)));
