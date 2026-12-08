@@ -142,5 +142,42 @@
         "action": "DROP"
       }
     }
+  ],
+  "admission_vectors": [
+    {
+      "name": "legacy_patch_two_active_hosts",
+      "setup": [
+        "WEB_OPEN(node=7,page=1,template=1)",
+        "WEB_OPEN(node=42,page=1,template=1)"
+      ],
+      "frame": "WEB_PATCH(page=1,slot=1,value=x)",
+      "now_ms": 1001,
+      "expected": "DROP_AMBIGUOUS_HOST"
+    },
+    {
+      "name": "table_ptr_one_ms_after_peer_ttl",
+      "setup": [
+        "HELLO(node=7,table_hash=LOCAL_CRC32)"
+      ],
+      "frame": "TABLE_PTR(peer=7,anchor_idx=0)",
+      "advance_ms": 45001,
+      "expected": "DROP_EXPIRED_LEASE"
+    },
+    {
+      "name": "table_ptr_mismatched_table_hash",
+      "setup": [
+        "HELLO(node=7,table_hash=LOCAL_CRC32_XOR_1)"
+      ],
+      "frame": "TABLE_PTR(peer=7,anchor_idx=0)",
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "table_ptr_anchor_index_equal_anchor_count",
+      "setup": [
+        "HELLO(node=7,table_hash=LOCAL_CRC32)"
+      ],
+      "frame": "TABLE_PTR(peer=7,anchor_idx=ANCHOR_COUNT)",
+      "expected": "DROP_OUT_OF_BOUNDS"
+    }
   ]
 }
