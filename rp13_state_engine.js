@@ -95,11 +95,20 @@ export class StateEngine {
     this.peers=new Map();this.pages=new Map();this.templates=new Map();this.fax=new Map();this.gps=new Map();
     this.counters=new Map();this.expiredPeers=new Set();this.expiredPages=new Set();
   }
-  registerDictionary(id,dictionary) {\n    if(typeof id!=="string"||!id)throw Error("dictionary_id must be a non-empty string");\n    if(!(dictionary instanceof AtomDictionary))throw Error("dictionary must be an AtomDictionary");\n    this.dictionaries.set(id,dictionary);\n  }\n  registerTemplate(id,slots=[],actions=[],{slotEncodings={},dictionaryId=null}={}) {
+  registerDictionary(id,dictionary) {
+    if(typeof id!=="string"||!id)throw Error("dictionary_id must be a non-empty string");
+    if(!(dictionary instanceof AtomDictionary))throw Error("dictionary must be an AtomDictionary");
+    this.dictionaries.set(id,dictionary);
+  }
+  registerTemplate(id,slots=[],actions=[],{slotEncodings={},dictionaryId=null}={}) {
     if(!Number.isInteger(id)||id<0||id>255)throw Error("template_id must fit u8");
     const s=new Set([...slots].map(Number)),a=new Set([...actions].map(Number));
     if([...s,...a].some(x=>!Number.isInteger(x)||x<1||x>255))throw Error("slot/action IDs must be in 1..255");
-    const encodings=new Map(Object.entries(slotEncodings).map(([k,v])=>[Number(k),String(v)]));\n    if([...encodings.keys()].some(k=>!s.has(k)))throw Error("slot_encodings may only name registered slots");\n    if([...encodings.values()].some(v=>!["utf8","atom-sentinel-v1"].includes(v)))throw Error("unsupported slot encoding");\n    if([...encodings.values()].includes("atom-sentinel-v1")&&!dictionaryId)throw Error("atom slots require dictionary_id");\n    this.templates.set(id,{slots:s,actions:a,slotEncodings:encodings,dictionaryId});
+    const encodings=new Map(Object.entries(slotEncodings).map(([k,v])=>[Number(k),String(v)]));
+    if([...encodings.keys()].some(k=>!s.has(k)))throw Error("slot_encodings may only name registered slots");
+    if([...encodings.values()].some(v=>!["utf8","atom-sentinel-v1"].includes(v)))throw Error("unsupported slot encoding");
+    if([...encodings.values()].includes("atom-sentinel-v1")&&!dictionaryId)throw Error("atom slots require dictionary_id");
+    this.templates.set(id,{slots:s,actions:a,slotEncodings:encodings,dictionaryId});
   }
   installFaxBaseline(peerId,baseline) {
     if(!validNode(peerId))throw Error("peer_id must be a non-reserved node ID");
