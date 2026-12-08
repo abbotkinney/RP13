@@ -257,7 +257,7 @@ void serviceRadio(uint32_t now) {
         uint8_t rx[RP13_MTU];
         if (len == RP13_MTU && radio.readData(rx, RP13_MTU) == RADIOLIB_ERR_NONE)
           acceptFrame(rx, now, true);
-        else if (len > 0) radio.readData(nullptr, 0);
+
         radio.startReceive();
       } else if (airtimeUsedMs < TX_BUDGET_MS && dequeueTx(activeTx)) {
         activeTxValid = true; cadAttempts = 0;
@@ -292,7 +292,7 @@ void serviceRadio(uint32_t now) {
         uint8_t rx[RP13_MTU];
         if (len == RP13_MTU && radio.readData(rx, RP13_MTU) == RADIOLIB_ERR_NONE)
           acceptFrame(rx, now, true);
-        else if (len > 0) radio.readData(nullptr, 0);
+
         radio.startReceive();
         // Resume CAD only after the backoff deadline; retain queued active frame.
       }
@@ -309,7 +309,7 @@ void serviceRadio(uint32_t now) {
       // RadioLib's packet time-on-air estimate is preferable to wall-clock
       // elapsed time. This conservative guard charges at least 1 ms.
       const uint32_t toaMs = (uint32_t)radio.getTimeOnAir(RP13_MTU);
-      airtimeUsedMs += toaMs ? toaMs : 1u;
+      airtimeUsedMs += toaMs ? ((toaMs + 999u) / 1000u) : 1u;
       ++statTxOk; activeTxValid = false;
       startRx();
       break;
