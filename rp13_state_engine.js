@@ -19,14 +19,14 @@ export function decodeFrame(input) {
   if(!(input instanceof Uint8Array)||input.length!==FRAME_SIZE)return null;
   const b=input, ver=b[0]>>>6, opcode=b[0]&63;
   if(ver!==0||![...Object.values(OP)].includes(opcode))return null;
-  const d={version:ver,opcode};
+  const d={version:ver,opcode,body:b.slice(1)};
   if(opcode===OP.HELLO) Object.assign(d,{node_id:u16(b,1),caps_mask:u16(b,3),table_hash:u32(b,5),uptime_s:u32(b,9)});
   else if(opcode===OP.KEYFRAME){Object.assign(d,{node_id:u16(b,1),lat_e7:i32(b,3),lon_e7:i32(b,7),tick:u16(b,11)});
     if(d.lat_e7 < -900000000||d.lat_e7>900000000||d.lon_e7 < -1800000000||d.lon_e7>1800000000)return null;}
   else if(opcode===OP.TABLE_PTR)Object.assign(d,{anchor_idx:u16(b,1),dx_i16:i16(b,3),dy_i16:i16(b,5),state_id:u16(b,7),aux:b.slice(9,13)});
   else if(opcode===OP.FAX_DELTA)Object.assign(d,{row_y:u16(b,1),xor_mask:b.slice(3,13)});
   else if(opcode===OP.WEB_OPEN){const slugBytes=b.slice(7,13);if(slugBytes.some(x=>x>0x7f))return null;
-    let end=slugBytes.indexOf(0);if(end<0)end=6;
+    let end=slugBytes.length;while(end>0&&slugBytes[end-1]===0)end--;
     Object.assign(d,{page_id:b[1],tpl_id:b[2],node_id:u16(b,3),theme:b[5],flags:b[6],slug_short:new TextDecoder().decode(slugBytes.slice(0,end))});}
   else if(opcode===OP.WEB_PATCH)Object.assign(d,{page_id:b[1],slot_id:b[2],chunk_idx:b[3],utf8_bytes:b.slice(4,13)});
   else if(opcode===OP.WEB_ACTION)Object.assign(d,{page_id:b[1],btn_id:b[2],sender_id:u16(b,3),arg_bytes:b.slice(5,13)});
@@ -137,7 +137,7 @@ export class StateEngine {
     if(op===OP.FAX_DELTA){const fb=this.fax.get(boundPeer.node_id),start=d.row_y*10;for(let i=0;i<10;i++)fb[start+i]^=d.xor_mask[i];
       return this.result("APPLIED",op,{node_id:boundPeer.node_id,value:fb.slice()});}
     if(op===OP.WEB_PATCH||op===OP.WEB_PATCH_EX){const raw=d.utf8_bytes,zero=raw.indexOf(0),payload=raw.slice(0,zero<0?raw.length:zero);let value;
-      try{value=new TextDecoder("utf-8",{fatal:true}).decode(payload);}catch{return this.result("DROP_MALFORMED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"invalid UTF-8"});}
+      try{value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(payload);}catch{return this.result("DROP_MALFORMED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"invalid UTF-8"});}
       pageEntry.slots.set(d.slot_id,value);if(op===OP.WEB_PATCH_EX)pageEntry.expires_at_ms=nowMs+this.pageLeaseMs;
       return this.result("APPLIED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,value});}
     if(op===OP.WEB_ACTION)return this.result("APPLIED",op,{node_id:pageEntry.node_id,page_id:d.page_id,value:{action_id:d.btn_id,sender_id:d.sender_id,args:d.arg_bytes}});
