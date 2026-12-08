@@ -52,6 +52,10 @@ class Conformance(unittest.TestCase):
         for case in cases:
             with self.subTest(vector=case["name"]):
                 self.assertIn(case["expected"], expected)
+                self.assertIsInstance(case["frame"], dict)
+                self.assertIn("op", case["frame"])
+                self.assertIsInstance(case["setup"], list)
+                self.assertTrue(all(isinstance(item, dict) for item in case["setup"]))
 
     def test_web_patch_ex_wire_contract(self):
         raw = bytes.fromhex("230007010236384620332d3466")
