@@ -1,11 +1,9 @@
-name: RP13 and LWeb13 tests
-
+name: RP13 and LWeb13 conformance
 on:
   push:
     branches: [main, lweb13-v1-open-join]
   pull_request:
   workflow_dispatch:
-
 jobs:
   protocol-tests:
     runs-on: ubuntu-latest
@@ -14,9 +12,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile protocol sources
+      - name: Compile Python sources
         run: python -m compileall -q .
-      - name: Run protocol tests
+      - name: Golden vectors and Postel fuzzer
+        run: python test_conformance.py
+      - name: Unit tests
         run: python -m unittest discover -s tests -v
-      - name: Generate anchor artifacts
+      - name: Generate canonical anchors and CRC-32
         run: python gen_anchors.py
