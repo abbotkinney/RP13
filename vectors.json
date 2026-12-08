@@ -332,6 +332,38 @@
       "expected": "DROP_EXPIRED_LEASE"
     }
   ],
+  "atom_payload_vectors": [
+    {
+      "name": "three_atom_sentinel",
+      "dictionary_version": 1,
+      "dictionary": ["RAIN", "ING", "TODAY"],
+      "payload_hex": "ff01000100020003",
+      "expected_text": "RAIN ING TODAY",
+      "expected": "APPLIED"
+    },
+    {
+      "name": "legacy_literal_utf8",
+      "dictionary_version": 1,
+      "dictionary": ["RAIN", "ING", "TODAY"],
+      "payload_hex": "56454e4943450000",
+      "expected_text": "VENICE",
+      "expected": "APPLIED"
+    },
+    {
+      "name": "dictionary_version_mismatch",
+      "dictionary_version": 2,
+      "dictionary": ["RAIN"],
+      "payload_hex": "ff01000100000000",
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "unknown_atom_id",
+      "dictionary_version": 1,
+      "dictionary": ["RAIN"],
+      "payload_hex": "ff01000200000000",
+      "expected": "DROP_PREREQ_MISMATCH"
+    }
+  ],
   "runtime_invariants": {
     "clock_ms": {
       "python": "time.monotonic_ns() // 1000000",
