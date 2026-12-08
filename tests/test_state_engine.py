@@ -63,8 +63,10 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
         expiry = self.engine.peers[7].expires_at_ms
         self.now += 10
-        self.assertEqual(self.apply_(c.pack_table_ptr(0, 0, 0, 1), 7).reason,
-                         ApplyResult.APPLIED)
+        result = self.engine.apply_frame(
+            c.pack_table_ptr(0, 0, 0, 1), self.now, peer_ctx={"node_id": 7}
+        )
+        self.assertEqual(result.reason, ApplyResult.APPLIED)
         self.assertEqual(self.engine.peers[7].expires_at_ms, expiry)
 
     def test_legacy_patch_collision_is_ambiguous(self):
