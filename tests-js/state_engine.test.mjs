@@ -1,10 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {StateEngine,OP,crc32} from "../rp13_state_engine.js";
+import {StateEngine,OP,crc32,AtomDictionary} from "../rp13_state_engine.js";
 const vectors=JSON.parse(fs.readFileSync(new URL("../vectors.json",import.meta.url),"utf8"));
 const anchor=(lat,lon)=>{const b=new Uint8Array(8),v=new DataView(b.buffer);v.setInt32(0,lat,false);v.setInt32(4,lon,false);return b;};
-const cat=(...xs)=>{const b=new Uint8Array(xs.reduce((n,x)=>n+x.length,0));let o=0;for(const x of xs){b.set(x,o);o+=x.length;}return b;};
+
+function compileAtoms(phrases,version=1){
+ const encoder=new TextEncoder(),parts=phrases.map(x=>encoder.encode(x));
+ const poolLength=parts.reduce((n,x)=>n+x.length,0),body=new Uint8Array(phrases.length*4+poolLength);
+ const dv=new DataView(body.buffer);let offset=0,at=phrases.length*4;
+ parts.forEach((part,i)=>{dv.setUint16(i*4,offset,false);dv.setUint16(i*4+2,part.length,false);body.set(part,at);at+=part.length;offset+=part.length;});
+ const blob=new Uint8Array(12+body.length);blob.set([0x52,0x50,0x41,0x54,version,0,phrases.length>>8,phrases.length&255]);
+ const out=new DataView(blob.buffer);out.setUint32(8,crc32(body),false);blob.set(body,12);return blob;
+}
+\nconst cat=(...xs)=>{const b=new Uint8Array(xs.reduce((n,x)=>n+x.length,0));let o=0;for(const x of xs){b.set(x,o);o+=x.length;}return b;};
 const u16=n=>new Uint8Array([n>>8,n&255]);
 function frame(op,body){return cat(new Uint8Array([op]),body);}
 const hello=(id,hash)=>frame(OP.HELLO,cat(u16(id),u16(0),new Uint8Array([hash>>>24,(hash>>>16)&255,(hash>>>8)&255,hash&255]),new Uint8Array(4)));
@@ -44,4 +53,26 @@ test("identityless pointer requires peer context and expires exactly at TTL",()=
  const a=anchor(1,2),e=new StateEngine(a,{peerLeaseMs:100});const h=e.apply(hello(7,crc32(a)),1000);assert.equal(h.reason,"APPLIED");
  const ptr=frame(OP.TABLE_PTR,new Uint8Array(12));assert.equal(e.apply(ptr,1001).reason,"DROP_AMBIGUOUS_HOST");
  assert.equal(e.apply(ptr,1100,7).reason,"DROP_EXPIRED_LEASE");
+});
+
+test("shared atom payload vectors decode and reject mismatches",()=>{
+ for(const v of vectors.atom_payload_vectors){
+  const dictionary=AtomDictionary.fromBytes(compileAtoms(v.dictionary,v.dictionary_version===2?2:1));
+  const payload=Uint8Array.from(Buffer.from(v.payload_hex,"hex"));
+  if(v.expected==="APPLIED")assert.equal(dictionary.decodeSlot(payload),v.expected_text,v.name);
+  else assert.throws(()=>dictionary.decodeSlot(payload),v.name);
+ }
+});
+test("template-scoped atom slots update state; failures do not mutate it",()=>{
+ const e=new StateEngine(anchor(1,2));const dict=AtomDictionary.fromBytes(compileAtoms(["RAIN","ING","TODAY"]));
+ e.registerDictionary("weather-v1",dict);
+ e.registerTemplate(1,[1,2],[1],{slotEncodings:{1:"atom-sentinel-v1"},dictionaryId:"weather-v1"});
+ assert.equal(e.apply(open(1,1,7),1000).reason,"APPLIED");
+ const makePatch=payload=>{const body=new Uint8Array(12);body.set(u16(7));body[2]=1;body[3]=1;body.set(payload,4);return frame(OP.WEB_PATCH_EX,body);};
+ const valid=Uint8Array.from(Buffer.from("ff01000100020003","hex"));
+ assert.equal(e.apply(makePatch(valid),1010).value,"RAIN ING TODAY");
+ const before=e.stateDigest().web_directory[0].slots["1"];
+ assert.equal(e.apply(makePatch(Uint8Array.from(Buffer.from("ff02000100000000","hex"))),1020).reason,"DROP_PREREQ_MISMATCH");
+ assert.equal(e.apply(makePatch(Uint8Array.from(Buffer.from("ff01000400000000","hex"))),1030).reason,"DROP_PREREQ_MISMATCH");
+ assert.equal(e.stateDigest().web_directory[0].slots["1"],before);
 });
