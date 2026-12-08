@@ -36,7 +36,7 @@ Opcode ranges: 0x00..0x0F Core Mesh & Discovery; 0x10..0x1F RP-13 Spatial & Scan
 
 **0x21 WEB_PATCH** — byte 1 page_id; byte 2 slot_id; byte 3 chunk_idx; bytes 4..12 utf8_bytes[9]. This legacy-compatible field is a bounded slot-value fragment, not a chat channel. Implementations prioritizing pointer-only operation SHOULD reserve slot values as compact dictionary tokens and MUST NOT use it for free-form conversation. Render as text, never HTML.
 
-**0x22 WEB_ACTION** — byte 1 page_id; byte 2 btn_id; bytes 3..4 sender_id u16; bytes 5..12 arg_bytes[8]. Action IDs and arguments are locally declared; do not interpret arbitrary bytes as executable code.\n\n**0x23 WEB_PATCH_EX** — bytes 1..2 host node_id u16 (1..65534); byte 3 page_id u8 (1..255); byte 4 slot_id u8 (1..255); bytes 5..12 utf8_bytes[8], a zero-padded bounded UTF-8 fragment or compact local dictionary token. The composite target is exactly (node_id, page_id, slot_id). This opcode retains version 0 and the 13-byte frame size. Receivers MUST apply the patch only to the matching (node_id, page_id) directory entry. A fragment longer than eight bytes requires multiple explicitly specified chunks; implementations MUST NOT overload slot_id with an undocumented chunk encoding. The current opcode has no chunk index; use bounded fragments or a future explicitly versioned extension for chunked values.
+**0x22 WEB_ACTION** — byte 1 page_id; byte 2 btn_id; bytes 3..4 sender_id u16; bytes 5..12 arg_bytes[8]. Action IDs and arguments are locally declared; do not interpret arbitrary bytes as executable code.\n\n**0x23 WEB_PATCH_EX** — bytes 1..2 host node_id u16 (1..65534); byte 3 page_id u8 (1..255); byte 4 slot_id u8 (1..255); bytes 5..12 utf8_bytes[8], an independently renderable, zero-padded UTF-8 value of at most eight bytes or a compact local dictionary token. The composite target is exactly (node_id, page_id, slot_id). This opcode retains version 0 and the 13-byte frame size. Receivers MUST apply the patch only to the matching (node_id, page_id) directory entry and locally registered slot. The opcode has no chunk index, sequence number, or reassembly semantics. Receivers MUST NOT concatenate repeated updates to the same slot as an implied multi-packet value. Longer content MUST be represented using local dictionary/template tokens or independently meaningful values in separate slots. Any future fragmentation/reassembly mechanism requires an explicit RFC amendment and conformance vectors; it MUST NOT be inferred from this opcode.
 
 ## 4. Canonical anchor-table hash
 
@@ -82,6 +82,35 @@ The proposed uptime-based tie-break is not authoritative. Uptime resets on reboo
 **Legacy WEB_PATCH attribution rule:** WEB_PATCH (0x21) carries no node_id. A receiver MAY apply it only when exactly one active directory host advertises that page_id. With zero matches or more than one match, it MUST mark the patch unassociated/ambiguous or drop it; it MUST NOT mutate every matching host.\n\n**Host-attributed WEB_PATCH_EX:** New implementations SHOULD use 0x23, which explicitly carries (node_id, page_id, slot_id). This resolves cross-host page_id ambiguity without changing ver=0, frame length, or the existing 0x21 layout and vectors. Legacy receivers that do not recognize 0x23 will ignore it as an unknown opcode; upgraded receivers can interoperate with legacy senders under the single-host rule.
 
 A local directory cache SHOULD expire entries after a configurable lease (for example, several missed beacon intervals), sanitize slug and slot bytes before JSON/HTML rendering, and expose only entries observed over the local radio. Directory entries are observations, not verified identities or proof of reachability.
+
+## 11. Gateway Translator and Internet Bridging (Informative Architecture; Normative Frame Constraints)
+
+A Gateway Translator is an application-layer adapter on a node that has an available upstream connection. It may fetch HTTPS pages, APIs, search results, feeds, or other remote resources and publish a reduced local representation through LWeb13. The gateway is a compressing reverse proxy, not a transparent browser proxy: remote HTML, CSS, JavaScript, images, cookies, and arbitrary page execution are not transported to offline nodes.
+
+The gateway performs expensive work before transmission:
+- Fetch remote resources over the gateway's own IP connection.
+- Extract bounded fields, normalize text, map common values to precompiled local dictionary tokens, and select a locally installed template (tpl_id).
+- Publish or refresh a directory page with 0x20 WEB_OPEN.
+- Receive locally declared 0x22 WEB_ACTION requests and perform only the action registered for that page/button.
+- Return results as independent 0x23 WEB_PATCH_EX updates to predeclared slots.
+
+### 11.1 Request and response flow
+
+A typical search/feed page may use tpl_id=0x10 where that template is preinstalled locally. A gateway may advertise a page using 0x20 WEB_OPEN; the six-byte slug is a short local route key, not a URL. A user query is entered into a local input slot and the locally declared Fetch button emits 0x22 WEB_ACTION. The gateway validates the page, sender context, button ID, and bounded arguments before making an upstream request. The gateway then returns independently renderable result fields using 0x23 WEB_PATCH_EX.
+
+The example page_id=1, tpl_id=0x10, slug web and button ID 1 are deployment conventions, not globally assigned identifiers. Templates, slot IDs, button IDs, dictionary tables, and token meanings MUST be provisioned consistently by the deployment.
+
+### 11.2 Eight-byte slot rule
+
+Every 0x23 update carries at most eight value bytes and targets exactly one (node_id, page_id, slot_id). Each update MUST be sufficient to update its own slot without relying on arrival order or prior fragments. For example, a template may reserve slot 2 for a short headline token, slot 3 for a status value, and slot 4 for a summary token. The receiver resolves dictionary tokens locally. A long paragraph MUST NOT be split across repeated patches to one slot under the current protocol because there is no chunk index or reassembly state.
+
+Gateways SHOULD prefer precompiled dictionary tokens and short enumerated values over raw text. A token can resolve to a complete locally stored label, status, or paragraph. Gateways SHOULD use separate slots for independent fields and MUST stay within the slot/action definitions installed for the template. Unknown tokens or unsupported template/slot combinations MUST NOT cause arbitrary HTML execution; slot content is data rendered through the local template.
+
+### 11.3 Offline behavior and transport
+
+An offline node can browse cached templates and previously received directory/state information without upstream internet access. Only the gateway needs connectivity to fetch new remote information. Requests made while no gateway is reachable may be queued only if the application explicitly defines that behavior; the wire protocol does not guarantee delivery, acknowledgements, or eventual completion.
+
+Gateway output may be carried over the existing 13-byte frame transports, including local UDP/WebSocket development transports or LoRa where the deployment's radio profile permits. A gateway MUST NOT enlarge the v1 frame, overload registered fields, or treat ordinary IP payloads as RP-13 frames. The gateway is responsible for upstream rate limits, response filtering, stale-result policy, and preventing remote content from becoming executable markup on receiving nodes.
 
 ## 10. Receiver State Engine & Admission Pipeline (Normative)
 
