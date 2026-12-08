@@ -10,7 +10,7 @@ import socket
 
 import websockets
 
-from lweb13_codec import decode_pointer, resolve_pointer
+from lweb13_codec import ReversePointer, encode_pointer, resolve_pointer
 
 # Shared symbol table. Browser ships the matching table in lweb13.html.
 SYMBOLS = {
@@ -70,6 +70,22 @@ async def ws_handler(ws):
         print("Web client left")
 
 
+async def demo_state_loop():
+    """Emit binary state pointers; no text is put on the wire."""
+    tick = 0
+    while True:
+        tick += 1
+        updates = (
+            ReversePointer(0, 2, 0, 0, 1),  # NETWORK_STATUS = ONLINE
+            ReversePointer(0, 3, 0, 0, 0, bytes((2 + (tick % 4), 0, 0, 0))),
+            ReversePointer(0, 6, 0, 0, 1),  # SURF_CONDITIONS = GOOD
+        )
+        for update in updates:
+            UDP_TRANSPORT.sendto(encode_pointer(update), ("127.0.0.1", 9150))
+            await asyncio.sleep(0.08)
+        await asyncio.sleep(2.0)
+
+
 async def main(args):
     global UDP_TRANSPORT
     loop = asyncio.get_running_loop()
@@ -80,8 +96,13 @@ async def main(args):
     print("LWeb13 bus ready: UDP 127.0.0.1:9150 | WebSocket 127.0.0.1:8765")
     print("Plaintext prototype. Do not expose to an untrusted network.")
     try:
-        async with websockets.serve(ws_handler, "127.0.0.1", 8765, max_size=13):
-            await asyncio.Future()
+        async with websockets.serve(ws_handler, "127.0.0.1", args.ws_port, max_size=13):
+            print(f"WebSocket listening on 127.0.0.1:{args.ws_port}")
+            state_task = asyncio.create_task(demo_state_loop())
+            try:
+                await asyncio.Future()
+            finally:
+                state_task.cancel()
     finally:
         transport.close()
 
