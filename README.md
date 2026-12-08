@@ -9,7 +9,7 @@ Experimental fixed-length 13-byte binary protocol for receiver-side lookup table
 - `rp13_codec.py`: strict reverse-pointer encoder and receiver-side resolver.
 - `tests/test_reverse_pointer.py`: repeatable round-trip and rejection tests.
 - `gen_anchors.py`: geographic anchor-grid generator.
-- Running `gen_anchors.py` creates `anchors.rs`, `anchors.py`, `anchors.js`, `anchors.bin`, and `anchors.json`.
+- `anchors.js` is the committed browser-side shared anchor table (1,590 entries, 30 × 53); rerun `python3 gen_anchors.py` after changing the geographic grid to regenerate `anchors.rs`, `anchors.py`, `anchors.js`, `anchors.bin`, and `anchors.json`.
 - `rp13_lora_bridge.ino`: ESP32 USB serial ↔ LoRa bridge starter.
 - `index.html`: standalone viewer and simulator.
 - `live_bridge.py`: webcam/synthetic scanline source with WebSocket, UDP, and optional serial output.
@@ -22,9 +22,9 @@ python3 -m unittest discover -s tests -v
 python3 gen_anchors.py
 ```
 
-The test creates a shared anchor grid, encodes known coordinates as a 13-byte reverse-pointer frame, decodes it using the receiver's anchor table, and asserts the reconstructed E7 coordinates exactly match the source. It also checks all four configured map corners and rejects malformed frames, unknown pointers, wrong modes, and i16 overflow.
+The test creates a shared anchor grid, encodes known coordinates as a 13-byte reverse-pointer frame, decodes it using the receiver's anchor table, and asserts the reconstructed E7 coordinates exactly match the source. The browser viewer loads the same generated `anchors.js` table and resolves live mode-0x2 frames against it. It also checks all four configured map corners and rejects malformed frames, unknown pointers, wrong modes, and i16 overflow.
 
 ## Quick start
-Run `python3 gen_anchors.py` to generate matching anchor artifacts. Start the viewer with `python3 -m http.server 8080`, open `http://localhost:8080`, and click **Run simulator**. For the Python bridge install `websockets`, `pyserial`, and optionally `opencv-python`; run `python3 live_bridge.py` or add `--serial /dev/ttyUSB0`.
+Open the [live browser viewer](https://raw.githack.com/abbotkinney/RP13/main/index.html) (the CDN preview may show a one-time confirmation page). Click **Run local simulator** to watch the browser create and resolve real 13-byte reverse-pointer frames against all 1,590 generated anchors. To connect a live local bridge, install `websockets`, `pyserial`, and optionally `opencv-python`; run `python3 live_bridge.py --simulate`, then click **Connect live bridge** in the viewer. The bridge emits reverse-pointer GPS references plus XOR scanline updates over WebSocket, UDP broadcast, and optional USB serial.
 
 **Prototype warning:** RP13 has no authentication, encryption, integrity check, acknowledgements, or retransmission. Do not send sensitive data. Configure LoRa pins and regional radio parameters for the exact board and comply with local spectrum rules. XOR video requires a shared baseline and can diverge after packet loss; periodic full-row refresh/resynchronization is needed. Both ends must use identical anchor tables and ordering.
