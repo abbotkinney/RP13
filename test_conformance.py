@@ -26,8 +26,8 @@ class Conformance(unittest.TestCase):
                 if "aux_hex" in exp: self.assertEqual(got["aux"].hex(),exp["aux_hex"])
                 if "xor_mask_hex" in exp: self.assertEqual(got["xor_mask"].hex(),exp["xor_mask_hex"])
                 if "slug_short" in exp: self.assertEqual(got["slug_short"],exp["slug_short"])
-                if "utf8_text" in exp: self.assertEqual(got["utf8_bytes"].rstrip(b"\\0").decode(),exp["utf8_text"])
-                if "arg_ascii" in exp: self.assertEqual(got["arg_bytes"].rstrip(b"\\0").decode(),exp["arg_ascii"])
+                if "utf8_text" in exp: self.assertEqual(got["utf8_bytes"].rstrip(bytes([0])).decode(),exp["utf8_text"])
+                if "arg_ascii" in exp: self.assertEqual(got["arg_bytes"].rstrip(bytes([0])).decode(),exp["arg_ascii"])
     def test_exact_encoder_round_trip(self):
         for v in self.data["vectors"]:
             raw=bytes.fromhex(v["hex"])
