@@ -1,45 +1,11 @@
 import unittest
-
-from lweb13_codec import (
-    ReversePointer, encode_pointer, decode_pointer, resolve_pointer
-)
-
-
-class ReversePointerTests(unittest.TestCase):
-    def test_round_trip(self):
-        original = ReversePointer(3, 513, -12, 27, 2, b"\x01\x02\x03\x04")
-        self.assertEqual(decode_pointer(encode_pointer(original)), original)
-
-    def test_exactly_13_bytes(self):
-        packet = encode_pointer(ReversePointer(1, 4, 0, 0, 1))
-        self.assertEqual(len(packet), 13)
-        with self.assertRaises(ValueError):
-            decode_pointer(packet[:-1])
-
-    def test_reject_wrong_mode(self):
-        packet = bytearray(encode_pointer(ReversePointer(1, 4, 0, 0, 1)))
-        packet[0] = 0x10
-        with self.assertRaises(ValueError):
-            decode_pointer(bytes(packet))
-
-    def test_resolves_shared_symbol_not_text(self):
-        symbols = {4: {"name": "NETWORK_STATUS", "states": {0, 1, 2, 3}}}
-        packet = encode_pointer(ReversePointer(1, 4, 0, 0, 2))
-        result = resolve_pointer(packet, symbols)
-        self.assertEqual(result["symbol"]["name"], "NETWORK_STATUS")
-        self.assertEqual(result["state_id"], 2)
-
-    def test_unknown_pointer_rejected(self):
-        packet = encode_pointer(ReversePointer(1, 99, 0, 0, 1))
-        with self.assertRaises(ValueError):
-            resolve_pointer(packet, {})
-
-    def test_unknown_state_rejected(self):
-        symbols = {4: {"name": "NETWORK_STATUS", "states": {0, 1, 2, 3}}}
-        packet = encode_pointer(ReversePointer(1, 4, 0, 0, 99))
-        with self.assertRaises(ValueError):
-            resolve_pointer(packet, symbols)
-
-
-if __name__ == "__main__":
-    unittest.main()
+import rp13_codec as c
+class LWeb13UnifiedTests(unittest.TestCase):
+ def test_web_action_layout(self):
+  body=bytes([1,10])+bytes.fromhex("0007")+b"OK_PING\0"
+  f=c.encode(c.OP_WEB_ACTION,body); d=c.decode(f)
+  self.assertEqual(d["sender_id"],7); self.assertEqual(d["btn_id"],10)
+ def test_web_open_layout(self):
+  body=bytes([1,1])+bytes.fromhex("0001")+bytes([2,0])+b"home\0\0"
+  d=c.decode(c.encode(c.OP_WEB_OPEN,body)); self.assertEqual(d["slug_short"],"home")
+if __name__=="__main__": unittest.main()
