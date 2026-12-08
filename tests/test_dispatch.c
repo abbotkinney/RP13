@@ -1,0 +1,35 @@
+#include <assert.h>
+#include <stdint.h>
+#include "rp13_dispatch.h"
+
+#define STUB(name, result_code) \
+rp13_apply_result_t name(rp13_state_t *s, const uint8_t f[13], uint64_t n, uint16_t c) { \
+    (void)s; (void)f; (void)n; (void)c; return result_code; \
+}
+STUB(rp13_drop_malformed, RP13_DROP_MALFORMED)
+STUB(rp13_op_hello, RP13_APPLIED)
+STUB(rp13_op_keyframe, RP13_APPLIED)
+STUB(rp13_op_table_ptr, RP13_APPLIED)
+STUB(rp13_op_fax_delta, RP13_APPLIED)
+STUB(rp13_op_web_open, RP13_APPLIED)
+STUB(rp13_op_web_patch, RP13_APPLIED)
+STUB(rp13_op_web_action, RP13_APPLIED)
+STUB(rp13_op_web_patch_ex, RP13_APPLIED)
+
+int main(void) {
+    uint8_t frame[13] = {0};
+    assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_DROP_MALFORMED);
+    frame[0] = 0x40;
+    assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_DROP_MALFORMED);
+    frame[0] = 0xFF;
+    assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_DROP_MALFORMED);
+    frame[0] = 0x01;
+    assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_APPLIED);
+    assert(rp13_apply_frame(0, frame, 12, 0, 0) == RP13_DROP_MALFORMED);
+    assert(rp13_apply_frame(0, 0, 13, 0, 0) == RP13_DROP_MALFORMED);
+    assert(rp13_valid_node_id(1) == 1);
+    assert(rp13_valid_node_id(0xFFFE) == 1);
+    assert(rp13_valid_node_id(0) == 0);
+    assert(rp13_valid_node_id(0xFFFF) == 0);
+    return 0;
+}
