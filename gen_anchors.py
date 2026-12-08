@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate RP13 anchor tables for Rust, Python, JavaScript and binary."""
-import json, math, struct
+import json, math, struct, zlib
 from pathlib import Path
 
 MIN_LAT, MAX_LAT = 33.9500, 34.0800
@@ -89,4 +89,4 @@ if __name__ == "__main__":
     grid,dlat,dlon,cols,rows = build_anchor_grid(MIN_LAT,MAX_LAT,MIN_LON,MAX_LON)
     if len(grid)>65536: raise SystemExit("anchor grid exceeds u16 pointer capacity")
     export(grid,dlat,dlon,cols,rows)
-    print(f"Generated {len(grid)} anchors ({len(grid)*8} binary bytes).")
+    raw = (OUT/"anchors.bin").read_bytes()\n    print(f"Generated {len(grid)} anchors ({len(raw)} binary bytes); CRC-32=0x{zlib.crc32(raw)&0xffffffff:08x}.")
