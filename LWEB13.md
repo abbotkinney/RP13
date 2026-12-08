@@ -1,96 +1,94 @@
-# LWeb13 — Open LoRa Web Protocol (v1 skeleton)
+# LWeb13 — Reverse-Pointer Web Bus (v1)
 
-Status: **proposal / interoperable skeleton**, not a finalized public standard.
+Status: runnable prototype specification; not yet a ratified standard.
 Branch: `lweb13-v1-open-join`
 
-LWeb13 is a tiny hypertext bus. Clients cache templates, CSS, icons, fonts, and page structure locally. The radio carries page references and small state updates—not HTML, JavaScript, or arbitrary web documents.
+## Core rule
 
-## 1. Wire contract
+**Nodes do not send each other text, HTML, URLs, or DOM fragments. They send reverse pointers.** Every participant holds the same versioned symbol table locally. A 13-byte frame identifies a symbol in that table and supplies a compact state/parameter update. The receiver resolves the pointer locally and updates its cached UI.
 
-- v1 web frame: exactly 13 bytes.
-- All fields are unsigned bytes unless stated otherwise.
-- Multi-byte integers are big-endian.
-- Byte 0: high nibble = opcode; low nibble = sender node ID (0–15).
-- Byte 1: page ID or operation-specific 8-bit reference.
-- Byte 2: slot ID, action ID, or operation-specific 8-bit reference.
-- Bytes 3–12: exactly 10 payload bytes.
-- No encryption in v1. No confidentiality or sender authentication is provided.
-- Receivers reject frames whose length is not exactly 13 bytes and ignore unknown opcodes.
+The page, layout, labels, icons, CSS, fonts, and action definitions are installed/cached locally. The wire carries no page markup and no arbitrary text.
 
-**Compatibility note:** This LWeb13 web overlay uses the same 13-byte frame size as RP13, but it does not redefine existing RP13 spatial frame semantics. A deployment must identify which profile/opcode registry it is using. Do not feed LWeb13 web frames to an RP13 spatial decoder or vice versa without an explicit profile dispatcher.
+## 1. Exact 13-byte frame
 
-### Opcode registry
+All v1 frames are exactly 13 bytes; multi-byte integers are network byte order (big-endian).
 
-| Opcode | Name | Byte 1 | Byte 2 | Bytes 3–12 |
-|---|---|---|---|---|
-| 0x0 | BEACON | node ID u16 | beacon subtype | caps u16 + template-set hash u32 + uptime u32 |
-| 0x1 | WEB_OPEN | page ID | template ID | theme u8 + flags u8 + revision u16 + slug/template key 6B |
-| 0x2 | WEB_PATCH | page ID | slot ID | chunk index u8 + chunk length u8 + up to 8 data bytes |
-| 0x3 | WEB_ACTION | page ID | action ID | client ID u16 + action args 8B |
-| 0x4 | FAX_DELTA | row index u8 | reserved (0) | XOR mask: 80 pixels, MSB-first |
-| 0x5–0xF | RESERVED | — | — | Ignore unless a future specification assigns them |
+| Bytes | Width | Field | Meaning |
+|---|---:|---|---|
+| 0 | 1 | header | high nibble = profile/mode; low nibble = sender label 0–15 |
+| 1–2 | 2 | rev_ptr | u16 index into the shared local symbol table |
+| 3–4 | 2 | dx | signed i16 parameter delta X; semantics defined by symbol |
+| 5–6 | 2 | dy | signed i16 parameter delta Y; semantics defined by symbol |
+| 7–8 | 2 | state_id | u16 enumerated state/action value |
+| 9–12 | 4 | aux | four opaque bytes; interpretation is symbol-specific |
 
-BEACON's 16-bit node ID is the stable network identity; the header nibble is a compact on-air sender label. A deployment must assign unique active 4-bit labels within the local collision domain. If more than 16 simultaneous senders are needed, v1 needs a separately specified extended sender-ID scheme; do not silently overload the nibble.
+For the initial web profile, header high nibble `0x2` means REVERSE_POINTER. This deliberately matches the existing RP13 reverse-pointer frame layout. A pointer is not a text offset: it is a reference into shared receiver-side state.
 
-### WEB_PATCH chunking
+### Symbol table
 
-The first payload byte is a chunk index (0–255), the second is the number of valid data bytes (0–8), and the remaining eight bytes carry data. The receiver assembles chunks by (sender, page, slot, message generation) and expires incomplete assemblies. Each chunk carries its own valid length, so zero padding is never interpreted as content or as a message terminator. A v1 implementation must define a maximum assembled length and timeout locally; recommended initial limits are 2,048 bytes and 10 seconds. UTF-8 may cross chunk boundaries, so decode only after complete assembly. A message generation/sequence identifier is not present in this minimal skeleton; implementations must permit only one in-flight message per (sender, page, slot), or add a separately negotiated extension before supporting concurrent messages.
+Each client installs a table with stable u16 indices. A record conceptually contains:
 
-## 2. Cached page model
+- `rev_ptr`: stable table index
+- `kind`: page, UI element, action, icon, status indicator, map feature, etc.
+- `template_id/page_id/slot_id`: local UI routing metadata
+- `state_dictionary`: meanings of allowed `state_id` values
+- `parameter_schema`: meaning/range/units for dx, dy and aux
+- `table_revision/hash`: compatibility identity
 
-Each client ships with a local template registry:
+Example local symbols (illustrative indices, not globally assigned):
 
-- `template_id` selects a locally installed layout.
-- `page_id` selects an instance of that template.
-- `slot_id` selects a named text/value/status slot in that page.
-- `action_id` selects a locally declared action handler.
-- Server packets may update declared slots; they must not inject HTML or script.
-- Render incoming text as text, never as HTML.
+| rev_ptr | Local symbol | state_id examples |
+|---:|---|---|
+| 1 | HOME_PAGE | 1=show, 2=hide |
+| 2 | NETWORK_STATUS | 0=unknown, 1=online, 2=offline, 3=degraded |
+| 3 | NODE_COUNT | state_id=display mode; aux contains numeric count |
+| 4 | COMMUNITY_BOARD | 1=show, 2=hide |
+| 5 | CHECK_IN_ACTION | 1=activate |
+| 6 | SURF_CONDITIONS | state_id=condition enum; aux contains quantized measurements |
 
-A client with an unknown template should show an “unsupported page/template” fallback and continue receiving other frame types.
+The receiver looks up `rev_ptr`, validates the state and parameters against that symbol's schema, then updates the local UI. It does not decode a message body.
 
-## 3. Join flow
+## 2. Reverse-pointer semantics
 
-1. Listen on the configured transport.
-2. Receive BEACON and record node ID, capabilities, template-set hash, and uptime.
-3. If the template-set hash matches, render WEB_OPEN using the cached template.
-4. If it differs, show a fallback or request the missing template over a higher-bandwidth local transport (Wi-Fi/USB). Do not assume LoRa can deliver the template.
-5. Apply WEB_PATCH only to known page/slot pairs.
-6. Send WEB_ACTION upstream when a user activates a declared control.
-7. Treat all received values and actions as untrusted; validate ranges and rate-limit actions.
+- Both ends must use the same symbol table revision and index ordering.
+- Unknown pointer: reject/ignore and increment an unknown-pointer counter.
+- Unknown state for a known pointer: reject/ignore.
+- `dx`, `dy`, and `aux` are binary parameters, not text.
+- A pointer may resolve to a page, component, state variable, or action handler.
+- User interaction sends a reverse pointer back upstream identifying the action symbol. No button label or text is transmitted.
+- A symbol table mismatch must be detected at join time; do not guess pointer meanings.
 
-## 4. Four implementation modules
+## 3. Open join / discovery
 
-- **Transport adapter:** moves byte buffers. LoRa, UDP broadcast, USB serial, and WebSocket adapters must preserve packet boundaries or provide an outer framing layer.
-- **Frame codec / dispatcher:** validates 13-byte length, extracts opcode/node label, rejects unknown opcodes, and dispatches by profile.
-- **World state:** peer table, template registry, pages/slots, pending patch assemblies, and optional RP13 anchor state.
-- **Transmit scheduler:** queues control/beacon and user actions ahead of best-effort patches/fax deltas; applies per-peer fairness and transport-specific airtime pacing.
+A separate BEACON announces the sender's stable node ID, capabilities, and 32-bit symbol-table hash. The beacon is a 13-byte control frame in the LWeb13 profile; its payload layout is defined in the implementation README and golden tests. A matching hash permits immediate pointer resolution. A mismatch means the node can still participate in any explicitly compatible profile, but it must not interpret unknown UI pointers. It can fetch a symbol pack over a higher-bandwidth local transport later; v1 does not transfer markup over LoRa.
 
-### Transport caveat
+The 4-bit header sender label is a short local collision-domain label, not the stable global node ID. Only 16 labels are available concurrently in one collision domain.
 
-A raw byte stream such as USB serial does **not** preserve 13-byte packet boundaries. It needs a sync/framing layer (for example, length + delimiter/escaping or a robust sync word) outside the 13-byte RF payload. UDP datagrams preserve boundaries. LoRa driver payload APIs generally preserve one application payload per radio packet, subject to the selected modem's actual payload and airtime limits.
+## 4. Modules
 
-The suggested 915 MHz settings are regional and hardware-dependent, not universal defaults. Configure frequency, bandwidth, spreading factor, coding rate, transmit power, duty-cycle/dwell-time limits, and antenna rules for the jurisdiction and radio module. A nominal 15 ms packet interval is not a general LoRa airtime guarantee.
+1. **Transport adapter:** packet-preserving UDP datagrams, LoRa application payloads, or an explicitly framed serial byte stream.
+2. **Pointer codec/router:** validates exact length, profile, pointer index, table revision, state, and parameter schema.
+3. **World/UI state:** peer table, symbol table, cached templates, component states, and optional RP13 spatial anchors.
+4. **Fair-share scheduler:** prioritizes join/control and user actions; rate-limits status updates and best-effort visual deltas.
 
-## 5. v2 / RP-13E reservation
+## 5. Prototype transports
 
-v1 is plaintext only. Do not set aside bits in byte 0 for an in-band v2 length change: v1's fixed 13-byte parser cannot safely infer a 19-byte frame from a 13-byte stream. RP-13E should be negotiated as a distinct transport/profile with an explicit frame length and version identifier outside the legacy 13-byte payload, or on a separately configured channel. v1 nodes must ignore unsupported profiles. No encryption implementation is included in this branch.
+- UDP loopback: one datagram equals one 13-byte frame.
+- WebSocket: one binary WebSocket message equals one 13-byte frame; the local bridge fans frames out to connected browser clients.
+- USB serial: a byte stream needs a sync/framing layer; fixed 13-byte reads alone cannot recover alignment after byte loss.
+- LoRa: one radio application payload per frame, subject to actual modem payload, airtime, duty-cycle/dwell-time, and regional rules.
 
-## 6. Non-goals and safety
+The prototype uses localhost only. It does not claim that a browser can directly transmit raw UDP; the local Python bridge adapts WebSocket messages to UDP datagrams and back.
 
-- No general-purpose HTML/JavaScript transfer.
-- No confidentiality, authentication, integrity, replay protection, or guaranteed delivery in v1.
-- No sensitive personal data or credentials in frames.
-- Open network actions can be spoofed; expose only harmless, rate-limited actions.
-- XOR fax deltas require a known baseline and periodic full-frame/keyframe resynchronization after packet loss.
+## 6. v2 reservation
 
-## 7. Implementation order
+v1 is plaintext and has no authentication, integrity, confidentiality, replay protection, or guaranteed delivery. RP-13E is reserved for v2 and must use a separately negotiated profile/length envelope; do not append bytes to the fixed 13-byte v1 frame and expect old parsers to infer a new length.
 
-1. Freeze opcode and field registry.
-2. Implement codec and golden test vectors in Python.
-3. Implement browser decoder/renderer using local templates and text-only slot updates.
-4. Implement UDP loopback transport and deterministic simulator.
-5. Add USB serial framing, then LoRa adapter.
-6. Add scheduler, packet-loss tests, template mismatch behavior, and interoperability vectors.
-7. Only then validate on physical radios and document regional radio settings.
+## 7. Prototype acceptance test
 
+- Two browser clients connect to the local bridge.
+- Both have identical local symbol tables.
+- A pointer frame updates the same locally rendered component in both clients.
+- Clicking a local control emits an action pointer (not text) and the bridge relays it.
+- Unknown pointers and invalid state IDs are rejected.
+- Packet counters and last-frame hex are visible.
