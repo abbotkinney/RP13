@@ -1,0 +1,22 @@
+name: RP13 tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  reverse-pointer-roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python sources
+        run: python -m py_compile gen_anchors.py rp13_codec.py tests/test_reverse_pointer.py
+      - name: Run reverse-pointer tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate anchor artifacts
+        run: python gen_anchors.py
