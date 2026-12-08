@@ -90,19 +90,19 @@ Because v1.0 frames are stateless, unauthenticated 13-byte datagrams, receiver i
 ### 10.1 The Three-Gate Admission Rule
 
 1. **Gate 1 — Identity & Unambiguous Attribution:**
-   - Reserved node IDs (`0x0000` and `0xFFFF`) MUST be rejected.
+   - Reserved node IDs (`0x0000` and `0xFFFF`) MUST be rejected wherever a node identity is carried, including `0x22 WEB_ACTION`'s `sender_id`.
    - Frames carrying explicit host IDs (`0x01 HELLO_BEACON`, `0x10 KEYFRAME_GPS`, `0x20 WEB_OPEN`, `0x23 WEB_PATCH_EX`) bind directly to `node_id`.
-   - `0x21 WEB_PATCH` (which omits `node_id`) MUST pass Gate 1 ONLY when **exactly one** non-expired `(node_id, page_id)` directory record exists for `page_id`. With `0` or `>1` matching hosts, the receiver MUST reject the frame as ambiguous.
+   - `0x21 WEB_PATCH` (which omits `node_id`) MUST pass Gate 1 ONLY when **exactly one** non-expired `(node_id, page_id)` directory record exists for `page_id`. With `0` or `>1` matching hosts, the receiver MUST reject the frame as ambiguous. Expired records MUST NOT contribute to this active-host count.
    - Frames without an inline `node_id` (`0x11 TABLE_PTR`, `0x12 FAX_DELTA`) MUST pass Gate 1 ONLY when bound to an unambiguous active peer/link context.
 
 2. **Gate 2 — Prerequisite & Bounds Verification:**
    - `0x11 TABLE_PTR` MUST be rejected unless the bound peer has an active `0x01 HELLO_BEACON` lease whose `table_hash` equals the receiver's local `CRC-32(anchors.bin)` (`table_hash != 0`) AND `anchor_idx < len(ANCHOR_TABLE)`.
    - `0x12 FAX_DELTA` MUST be rejected unless `row_y < FB_HEIGHT` and an active framebuffer baseline exists for that peer context.
-   - `0x20`, `0x21`, `0x22`, and `0x23` MUST be rejected if `page_id == 0` or (for patches/actions) `slot_id == 0` / `btn_id == 0`.
+   - `0x20`, `0x21`, `0x22`, and `0x23` MUST be rejected if `page_id == 0` or (for patches/actions) `slot_id == 0` / `btn_id == 0`. `0x22 WEB_ACTION` MUST also reject reserved `sender_id` values (`0x0000` and `0xFFFF`).
 
 3. **Gate 3 — Lease Creation, Renewal & Expiry:**
-   - State-establishing frames (`0x01`, `0x10`, `0x20`, `0x23`) MUST create or renew a monotonic lease timestamp (`expires_at = now + TTL_MS`, e.g., `45,000 ms` for peer beacons and `60,000 ms` for directory entries).
-   - State-mutating delta frames (`0x11`, `0x12`, `0x21`) MUST NOT create new peer or directory records and MUST be rejected if the target lease has already expired.
+   - State-establishing frames (`0x01`, `0x10`, `0x20`) MUST create or renew their peer/directory lease (`expires_at = now + TTL_MS`, e.g., `45,000 ms` for peer beacons and `60,000 ms` for directory entries). `0x23 WEB_PATCH_EX` MAY renew an existing `(node_id, page_id)` directory lease after resolving its locally registered template and slot, but MUST NOT create a new directory record because it carries no `tpl_id`; a page record is established by `0x20 WEB_OPEN`.
+   - State-mutating delta frames (`0x11`, `0x12`, `0x21`) MUST NOT create new peer or directory records and MUST be rejected if the target lease has already expired. `0x22 WEB_ACTION` MUST resolve exactly one active page directory record and a locally registered action; absent/expired page leases return `DROP_EXPIRED_LEASE`, while multiple active page owners return `DROP_AMBIGUOUS_HOST`. Actions do not renew the page lease.
    - Receivers MUST purge expired peer and directory leases prior to serving `/directory.json`, evaluating Gate 1 host counts, or rendering UI views.
 
 ### 10.2 Canonical `ApplyResult` Invariants
@@ -113,7 +113,7 @@ Conformant receiver state engines SHOULD classify every processed frame into one
 | :--- | :--- | :--- |
 | `APPLIED` | Frame cleared Frame Validation + Gates 1, 2, and 3 | **Yes** |
 | `DROP_MALFORMED` | `len != 13`, `ver != 0`, or unknown opcode | No |
-| `DROP_BAD_ID` | Reserved `node_id` (`0x0000`/`0xFFFF`) or zero `page_id`/`slot_id` | No |
+| `DROP_BAD_ID` | Reserved `node_id`/`sender_id` (`0x0000`/`0xFFFF`) or zero `page_id`/`slot_id`/`btn_id` | No |
 | `DROP_AMBIGUOUS_HOST` | `0x21` matched `0` or `>1` active hosts, or `0x11`/`0x12` lacked peer binding | No |
 | `DROP_PREREQ_MISMATCH` | `table_hash` mismatch on `0x11` or missing baseline on `0x12` | No |
 | `DROP_OUT_OF_BOUNDS` | `anchor_idx >= N` or `row_y >= FB_HEIGHT` | No |
