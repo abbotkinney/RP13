@@ -15,6 +15,8 @@
 #include <SPI.h>
 #include <string.h>
 #include "rp13.h"
+#include "rp13_atoms.h"
+#include "rp13_atoms_default.h"
 
 #ifndef RP13_OP_WEB_PATCH_EX
 #define RP13_OP_WEB_PATCH_EX 0x23u
@@ -167,11 +169,12 @@ struct LWebSite {
   uint16_t node_id;
   uint8_t page_id;
   char slug[7];
-  char slot1[10];
-  char slot2[10];
+  char slot1[64];
+  char slot2[64];
   uint32_t last_seen_ms;
 };
 LWebSite siteDir[MAX_SITES] = {};
+rp13_atom_dictionary_t atomDictionary = {};
 
 void expireStaleSites(uint32_t now) {
   for (size_t i = 0; i < MAX_SITES; ++i)
@@ -227,8 +230,16 @@ void indexWebFrame(const uint8_t *p, uint32_t now) {
     LWebSite *s = findSite(node, page);
     if (!s) return;
     s->last_seen_ms = now;
-    if (slot == 1) copySafeAscii(s->slot1, sizeof(s->slot1), p + 5, 8);
-    if (slot == 2) copySafeAscii(s->slot2, sizeof(s->slot2), p + 5, 8);
+    char decoded[64]; size_t decodedLen = 0;
+    // 0x23 atom expansion is template-local in full receivers; this portal's
+    // two demonstration slots use the provisioned default dictionary.
+    if (slot == 1 || slot == 2) {
+      if (rp13_atoms_decode_slot(&atomDictionary, p + 5,
+          RP13_ATOMS_DEFAULT_VERSION, decoded, sizeof(decoded), &decodedLen) != RP13_ATOM_OK)
+        return;
+      if (slot == 1) memcpy(s->slot1, decoded, decodedLen + 1u);
+      if (slot == 2) memcpy(s->slot2, decoded, decodedLen + 1u);
+    }
   } else if (op == RP13_OP_WEB_PATCH) {
     const uint8_t page = p[1], slot = p[2];
     LWebSite *match = nullptr;
@@ -492,6 +503,9 @@ void initLoRaRadio() {
 void setup() {
   Serial.begin(115200);
   randomSeed((uint32_t)esp_random());
+  const rp13_atom_result_t atomStatus = rp13_atoms_open(
+      &atomDictionary, RP13_ATOMS_DEFAULT_BIN, RP13_ATOMS_DEFAULT_SIZE);
+  if (atomStatus != RP13_ATOM_OK) Serial.printf("RP13 atom dictionary invalid: %u\\n", (unsigned)atomStatus);
   budgetStart = millis();
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255,255,255,0));
