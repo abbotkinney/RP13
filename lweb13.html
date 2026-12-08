@@ -1,76 +1,13 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LWeb13 — Reverse Pointer Browser</title>
-<style>
-:root{color-scheme:dark}body{background:#0b0f14;color:#e6edf3;font:14px ui-monospace,monospace;max-width:720px;margin:24px auto;padding:0 14px}
-.bar,.card{background:#161b22;border:1px solid #30363d;border-radius:9px;padding:14px;margin:10px 0}
-.bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.muted{color:#8b949e}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:12px;min-height:76px}
-.value{font-size:22px;color:#58a6ff;margin-top:9px}button{background:#238636;color:white;border:0;border-radius:6px;padding:10px 12px;margin:4px;cursor:pointer}
-button.alt{background:#1f6feb}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px;border-radius:6px}
-@media(max-width:480px){.grid{grid-template-columns:1fr}}
-</style></head><body>
-<h2>LWeb13 / RP-Web</h2>
-<p class="muted">Reverse pointers only. The shared local symbol table resolves every pointer. No chat, text payload, HTML, or URL is transmitted.</p>
-<div class="bar"><span id="conn">Disconnected</span><span>MTU 13B · RX <b id="rx">0</b> · TX <b id="tx">0</b></span></div>
-<div class="card"><b id="pageTitle">HOME_PAGE</b><div class="grid">
-<div class="tile">NETWORK_STATUS<div class="value" id="network">UNKNOWN</div></div>
-<div class="tile">NODE_COUNT<div class="value" id="nodes">—</div></div>
-<div class="tile">SURF_CONDITIONS<div class="value" id="surf">—</div></div>
-<div class="tile">COMMUNITY_BOARD<div class="value" id="board">HIDDEN</div></div>
-</div>
-<p><button onclick="sendPointer(5,1)">CHECK_IN_ACTION · pointer 5</button>
-<button class="alt" onclick="sendPointer(4,1)">OPEN_BOARD · pointer 4</button>
-<button class="alt" onclick="sendPointer(4,2)">CLOSE_BOARD · pointer 4</button></p>
-</div>
-<div class="card"><b>Last reverse-pointer frame</b><pre id="hex">—</pre><div class="muted" id="resolved">Waiting for pointer…</div></div>
-<div class="card"><b>Local symbol table</b><pre id="symbols"></pre></div>
-<script>
-const SYMBOLS={
-  1:{name:"HOME_PAGE",states:{1:"SHOW",2:"HIDE"}},
-  2:{name:"NETWORK_STATUS",states:{0:"UNKNOWN",1:"ONLINE",2:"OFFLINE",3:"DEGRADED"}},
-  3:{name:"NODE_COUNT",states:{0:"VALUE",1:"STALE"}},
-  4:{name:"COMMUNITY_BOARD",states:{1:"SHOW",2:"HIDE"}},
-  5:{name:"CHECK_IN_ACTION",states:{1:"ACTIVATE"}},
-  6:{name:"SURF_CONDITIONS",states:{0:"UNKNOWN",1:"GOOD",2:"FAIR",3:"POOR"}}
-};
-const $=id=>document.getElementById(id);$("symbols").textContent=Object.entries(SYMBOLS).map(([i,s])=>i+" → "+s.name+" ["+Object.entries(s.states).map(([k,v])=>k+":"+v).join(", ")+"]").join("\n");
-let ws,rx=0,tx=0;
-function encodePointer(ptr,state,dx=0,dy=0,aux=[0,0,0,0],node=1){
-  const b=new Uint8Array(13),v=new DataView(b.buffer);b[0]=(2<<4)|(node&15);v.setUint16(1,ptr,false);v.setInt16(3,dx,false);v.setInt16(5,dy,false);v.setUint16(7,state,false);b.set(aux,9);return b;
-}
-function decodePointer(b){
-  if(!(b instanceof Uint8Array)||b.length!==13)throw Error("frame must be 13 bytes");
-  if((b[0]>>4)!==2)throw Error("not a reverse-pointer frame");
-  const v=new DataView(b.buffer,b.byteOffset,13),ptr=v.getUint16(1,false),state=v.getUint16(7,false),symbol=SYMBOLS[ptr];
-  if(!symbol)throw Error("unknown reverse pointer "+ptr);
-  if(!(state in symbol.states))throw Error("invalid state "+state+" for "+symbol.name);
-  return {node:b[0]&15,ptr,state,dx:v.getInt16(3,false),dy:v.getInt16(5,false),aux:b.slice(9,13),symbol};
-}
-function apply(b){
-  const p=decodePointer(b);rx++;$("rx").textContent=rx;
-  $("hex").textContent=Array.from(b,x=>x.toString(16).padStart(2,"0")).join(" ");
-  $("resolved").textContent="node "+p.node+" → rev_ptr "+p.ptr+" / "+p.symbol.name+" / "+p.symbol.states[p.state]+" · dx="+p.dx+" dy="+p.dy+" aux="+Array.from(p.aux).join(".");
-  switch(p.ptr){
-    case 1:$("pageTitle").style.display=p.state===1?"block":"none";break;
-    case 2:$("network").textContent=p.symbol.states[p.state];break;
-    case 3:$("nodes").textContent=p.aux[0];break;
-    case 4:$("board").textContent=p.state===1?"OPEN":"HIDDEN";break;
-    case 6:$("surf").textContent=p.symbol.states[p.state];break;
-    case 5:$("resolved").textContent+=" · CHECK-IN ACTION POINTER RECEIVED";break;
-  }
-}
-function sendPointer(ptr,state,aux=[0,0,0,0]){
-  if(!ws||ws.readyState!==WebSocket.OPEN){$("conn").textContent="Connect to local bridge first";return;}
-  const frame=encodePointer(ptr,state,0,0,aux);ws.send(frame);tx++;$("tx").textContent=tx;
-  $("hex").textContent="TX "+Array.from(frame,x=>x.toString(16).padStart(2,"0")).join(" ");
-}
-function connect(){
-  ws=new WebSocket("ws://127.0.0.1:8765");ws.binaryType="arraybuffer";
-  ws.onopen=()=>{$("conn").textContent="Connected · local pointer bus";};
-  ws.onclose=()=>{$("conn").textContent="Disconnected";};
-  ws.onerror=()=>{$("conn").textContent="Bridge unavailable · start lweb13_bus.py";};
-  ws.onmessage=e=>{try{apply(new Uint8Array(e.data));}catch(err){$("resolved").textContent="REJECTED: "+err.message;}};
-}
-connect();
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LWeb13 Reverse-Pointer Browser</title><style>body{background:#0b0f14;color:#e6edf3;font:14px monospace;max-width:720px;margin:24px auto;padding:0 14px}.card{background:#161b22;border:1px solid #30363d;border-radius:9px;padding:14px;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.tile{background:#0d1117;padding:12px;border:1px solid #30363d;border-radius:8px}.value{font-size:22px;color:#58a6ff;margin-top:8px}button{background:#238636;color:white;border:0;border-radius:6px;padding:10px;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}.muted{color:#8b949e}</style></head><body><h2>LWeb13 / RP-Web</h2><p class="muted">Cached local templates and symbol table. Network frames carry 13-byte binary references/actions; no chat interface.</p><div class="card"><span id="status">Connecting…</span> · RX <b id="rx">0</b> · TX <b id="tx">0</b><div class="grid"><div class="tile">NETWORK_STATUS<div id="network" class="value">UNKNOWN</div></div><div class="tile">NODE_COUNT<div id="nodes" class="value">—</div></div><div class="tile">SURF_CONDITIONS<div id="surf" class="value">—</div></div><div class="tile">COMMUNITY_BOARD<div id="board" class="value">HIDDEN</div></div></div><p><button onclick="sendAction(1,1)">CHECK_IN · action 1</button><button onclick="sendAction(2,1)">OPEN_BOARD · action 2</button><button onclick="sendAction(2,2)">CLOSE_BOARD · action 2</button></p></div><div class="card"><b>Last frame</b><pre id="hex">—</pre><div id="detail">Waiting…</div></div><script>
+const $=id=>document.getElementById(id);let ws,rx=0,tx=0,nodeId=1,pageId=1;
+const OP={OPEN:0x20,PATCH:0x21,ACTION:0x22};
+function packet(op,body){if(body.length!==12)throw Error("body must be 12 bytes");return new Uint8Array([op,...body])}
+function u16(n){return [n>>8,n&255]}
+function sendAction(btn,state){if(!ws||ws.readyState!==1){$("status").textContent="Bridge unavailable";return}const b=packet(OP.ACTION,[pageId,btn,...u16(nodeId),state,0,0,0,0,0,0,0]);ws.send(b);tx++;$("tx").textContent=tx}
+function receive(buf){const b=new Uint8Array(buf);if(b.length!==13||b[0]>>6!==0)return;$("hex").textContent=[...b].map(x=>x.toString(16).padStart(2,"0")).join(" ");const v=new DataView(b.buffer,b.byteOffset,13),op=b[0]&63;rx++;$("rx").textContent=rx;
+if(op===OP.OPEN){const page=b[1],tpl=b[2],origin=v.getUint16(3);pageId=page;$("status").textContent="WEB_OPEN page "+page+" template "+tpl+" origin node "+origin;$("detail").textContent="Local cached page template selected; route key "+new TextDecoder().decode(b.slice(7,13)).replace(/\0/g,"");}
+else if(op===OP.PATCH){const page=b[1],slot=b[2],chunk=b[3],value=new TextDecoder().decode(b.slice(4,13)).replace(/\0/g,"");$("status").textContent="WEB_PATCH";$("detail").textContent="Local slot update page="+page+" slot="+slot+" chunk="+chunk+" value="+value; if(slot===1)$("network").textContent=value;else if(slot===2)$("nodes").textContent=value;else if(slot===3)$("surf").textContent=value;}
+else if(op===OP.ACTION){$("status").textContent="WEB_ACTION received";$("detail").textContent="Action from node "+v.getUint16(3)+" · page "+b[1]+" · action "+b[2];if(b[2]===2)$("board").textContent="OPEN";}
+else $("status").textContent="Ignored opcode "+op}
+ws=new WebSocket("ws://127.0.0.1:8765");ws.binaryType="arraybuffer";ws.onopen=()=>{$("status").textContent="Connected to local binary bus"};ws.onmessage=e=>receive(e.data);ws.onerror=()=>{$("status").textContent="Bridge unavailable — run live bridge"};ws.onclose=()=>{$("status").textContent="Disconnected"};
 </script></body></html>
