@@ -61,3 +61,24 @@ v1 is plaintext, unauthenticated, and has no integrity, replay protection, ACKs,
 ## 7. Conformance
 
 Golden vectors are in `vectors.json`. Run `python3 test_conformance.py`. A passing software test does not certify radio compliance or physical interoperability.
+
+
+## 8. RF operation and U.S. Part 15 deployment notes (informative, not certification)
+
+RP-13 defines packets; it does not certify a radio implementation or authorize a frequency, power level, antenna, or duty cycle. A U.S. deployment in 902–928 MHz must select and validate an applicable FCC equipment-authorization path (for example, 47 CFR §15.247 digital modulation or frequency hopping, where the actual modem and emission meet that rule). Do not infer compliance merely from setting a 500 kHz LoRa bandwidth or selecting 915 MHz.
+
+For §15.247 digital modulation, the rule specifies a minimum 6 dB bandwidth of 500 kHz, a maximum conducted output power of 1 W, and antenna-gain conditions including reduction above 6 dBi, alongside spectral-density and out-of-band-emission requirements. The rule's frequency-hopping requirements are separate and include channel-count and occupancy limits. A fixed-frequency LoRa configuration is not made compliant by an informal channel plan or by adding listen-before-talk.
+
+The often-repeated 903.0–914.2 MHz eight-channel list is not adopted as a universal RP-13 channel plan. Regional plans, equipment authorization, actual occupied bandwidth, conducted power, antenna gain, emissions, and applicable rule sections must be checked for the exact device. CAD/LBT, randomized backoff, and an application airtime budget are useful coexistence controls, but do not substitute for FCC compliance and are not, by themselves, a blanket §15.247 requirement.
+
+No RP-13 firmware setting or this draft should be described as “100% legal” or FCC-certified without the applicable grant and engineering measurements. Part 15 operation is also subject to the general condition that the device must not cause harmful interference and must accept interference received.
+
+## 9. Node identity and directory limitations
+
+A node SHOULD choose a nonzero, non-broadcast 16-bit node ID, listen for existing HELLO_BEACON claims during startup, and retry with a new locally generated candidate if a conflict is observed. A 15-second quiet window is a heuristic only: it cannot prove uniqueness in a partitioned or intermittently connected mesh.
+
+The proposed uptime-based tie-break is not authoritative. Uptime resets on reboot, wraps, and can be forged in unauthenticated v1 frames. Implementations MAY use it as a temporary collision hint, but MUST NOT treat it as a durable ownership proof. Compound page identity remains (node_id, page_id, slug).
+
+**Known LWeb13 v1 directory limitation:** WEB_OPEN (0x20) carries node_id, but WEB_PATCH (0x21) carries only page_id, slot_id, chunk_idx, and nine value bytes; it has no node_id or page-generation identifier. Consequently, a receiver cannot unambiguously attribute an interleaved WEB_PATCH to one of multiple nodes reusing the same page_id. A directory implementation MUST NOT attach a patch to every matching page_id or claim authoritative per-site previews. Until a future wire-compatible association mechanism or a versioned opcode is specified, implementations should mark patch previews as unassociated/ambiguous when more than one candidate host exists.
+
+A local directory cache SHOULD expire entries after a configurable lease (for example, several missed beacon intervals), sanitize slug and slot bytes before JSON/HTML rendering, and expose only entries observed over the local radio. Directory entries are observations, not verified identities or proof of reachability.
