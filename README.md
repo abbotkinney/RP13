@@ -5,7 +5,7 @@ Experimental fixed-length 13-byte wire protocol for receiver-side lookup tables,
 ## Files
 - `SPEC.md`: byte-level draft specification.
 - `gen_anchors.py`: geographic anchor-grid generator.
-- `anchors.rs`, `anchors.py`, `anchors.js`, `anchors.bin`, `anchors.json`: generated table artifacts.
+- Running `gen_anchors.py` creates `anchors.rs`, `anchors.py`, `anchors.js`, `anchors.bin`, and `anchors.json`.
 - `rp13_lora_bridge.ino`: ESP32 USB serial ↔ LoRa bridge starter.
 - `index.html`: standalone viewer and simulator.
 - `live_bridge.py`: webcam/synthetic source with WebSocket, UDP, and optional serial output.
