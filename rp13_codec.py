@@ -1,54 +1,49 @@
-"""RP13 13-byte frame codec. Reverse pointers reference receiver-side shared state."""
+"""Canonical RP-13 v1 codec. Header = version[7:6] | opcode[5:0]."""
 from __future__ import annotations
-
-import struct
-from typing import Mapping, Sequence
-
-FRAME_SIZE = 13
-MODE_ABSOLUTE = 0x1
-MODE_REVERSE_POINTER = 0x2
-MODE_XOR_SCANLINE = 0x3
-
-
-def _header(mode: int, node: int) -> int:
-    if not 0 <= mode <= 0xF or not 0 <= node <= 0xF:
-        raise ValueError("mode and node must fit four bits")
-    return (mode << 4) | node
-
-
-def encode_reverse_pointer(node: int, anchor_index: int, dx_e7: int,
-                           dy_e7: int, state_id: int, aux: bytes = b"\0" * 4) -> bytes:
-    """Encode a pointer to a shared anchor plus signed coordinate deltas.
-
-    dx_e7 is longitude delta; dy_e7 is latitude delta. No text payload exists.
-    """
-    if not 0 <= anchor_index <= 0xFFFF or not 0 <= state_id <= 0xFFFF:
-        raise ValueError("pointer and state ID must fit u16")
-    if not -32768 <= dx_e7 <= 32767 or not -32768 <= dy_e7 <= 32767:
-        raise ValueError("coordinate delta must fit i16")
-    if len(aux) != 4:
-        raise ValueError("aux must be exactly four bytes")
-    return struct.pack("!B H h h H 4s", _header(MODE_REVERSE_POINTER, node),
-                       anchor_index, dx_e7, dy_e7, state_id, aux)
-
-
-def decode_reverse_pointer(frame: bytes, anchors: Sequence[Mapping[str, int]]) -> dict:
-    """Validate and resolve a reverse-pointer frame against the receiver's table."""
-    if len(frame) != FRAME_SIZE:
-        raise ValueError("RP13 frame must be exactly 13 bytes")
-    header, index, dx, dy, state_id, aux = struct.unpack("!B H h h H 4s", frame)
-    mode, node = header >> 4, header & 0x0F
-    if mode != MODE_REVERSE_POINTER:
-        raise ValueError("frame is not a reverse-pointer frame")
-    if index >= len(anchors):
-        raise ValueError("reverse pointer is outside receiver anchor table")
-    anchor = anchors[index]
-    lat_e7 = int(anchor["lat_e7"]) + dy
-    lon_e7 = int(anchor["lon_e7"]) + dx
-    if not -900_000_000 <= lat_e7 <= 900_000_000:
-        raise ValueError("reconstructed latitude out of range")
-    if not -1_800_000_000 <= lon_e7 <= 1_800_000_000:
-        raise ValueError("reconstructed longitude out of range")
-    return {"mode": mode, "node": node, "rev_ptr": index,
-            "dx_e7": dx, "dy_e7": dy, "state_id": state_id,
-            "aux": aux, "lat_e7": lat_e7, "lon_e7": lon_e7}
+import struct, zlib
+FRAME_SIZE=13
+VERSION_V1=0
+OP_HELLO=0x01
+OP_KEYFRAME=0x10
+OP_TABLE_PTR=0x11
+OP_FAX_DELTA=0x12
+OP_WEB_OPEN=0x20
+OP_WEB_PATCH=0x21
+OP_WEB_ACTION=0x22
+KNOWN_OPS={OP_HELLO,OP_KEYFRAME,OP_TABLE_PTR,OP_FAX_DELTA,OP_WEB_OPEN,OP_WEB_PATCH,OP_WEB_ACTION}
+def make_header(opcode:int,version:int=0)->int:
+    if not 0<=version<=3 or not 0<=opcode<=63: raise ValueError("version/opcode out of range")
+    return (version<<6)|opcode
+def parse_header(value:int)->tuple[int,int]: return (value>>6)&3,value&63
+def encode(opcode:int,body:bytes,version:int=0)->bytes:
+    if len(body)!=12: raise ValueError("body must be exactly 12 bytes")
+    if version!=0: raise ValueError("v1 encoder only emits version 0")
+    if opcode not in KNOWN_OPS: raise ValueError("unknown opcode")
+    return bytes([make_header(opcode,version)])+body
+def decode(frame:bytes,strict:bool=True):
+    if len(frame)!=FRAME_SIZE:
+        if strict: raise ValueError("frame length must be 13")
+        return None
+    ver,op=parse_header(frame[0])
+    if ver!=0 or op not in KNOWN_OPS: return None
+    b=frame[1:]
+    d={"version":ver,"opcode":op,"body":b}
+    if op==OP_HELLO:
+        d.update(node_id=int.from_bytes(b[0:2],"big"),caps_mask=int.from_bytes(b[2:4],"big"),table_hash=int.from_bytes(b[4:8],"big"),uptime_s=int.from_bytes(b[8:12],"big"))
+    elif op==OP_KEYFRAME:
+        d.update(node_id=int.from_bytes(b[0:2],"big"),lat_e7=int.from_bytes(b[2:6],"big",signed=True),lon_e7=int.from_bytes(b[6:10],"big",signed=True),tick=int.from_bytes(b[10:12],"big"))
+        if not -900000000<=d["lat_e7"]<=900000000 or not -1800000000<=d["lon_e7"]<=1800000000: return None
+    elif op==OP_TABLE_PTR:
+        d.update(anchor_idx=int.from_bytes(b[0:2],"big"),dx_i16=int.from_bytes(b[2:4],"big",signed=True),dy_i16=int.from_bytes(b[4:6],"big",signed=True),state_id=int.from_bytes(b[6:8],"big"),aux=b[8:12])
+    elif op==OP_FAX_DELTA:
+        d.update(row_y=int.from_bytes(b[0:2],"big"),xor_mask=b[2:12])
+    elif op==OP_WEB_OPEN:
+        d.update(page_id=b[0],tpl_id=b[1],node_id=int.from_bytes(b[2:4],"big"),theme=b[4],flags=b[5],slug_short=b[6:12].rstrip(b"\\0").decode("ascii","strict"))
+    elif op==OP_WEB_PATCH:
+        d.update(page_id=b[0],slot_id=b[1],chunk_idx=b[2],utf8_bytes=b[3:12])
+    elif op==OP_WEB_ACTION:
+        d.update(page_id=b[0],btn_id=b[1],sender_id=int.from_bytes(b[2:4],"big"),arg_bytes=b[4:12])
+    return d
+def anchors_crc32(raw:bytes)->int: return zlib.crc32(raw)&0xffffffff
+def pack_anchor(lat_e7:int,lon_e7:int)->bytes: return struct.pack(">ii",lat_e7,lon_e7)
+def pack_table(anchors)->bytes: return b"".join(pack_anchor(int(a["lat_e7"]),int(a["lon_e7"])) for a in anchors)
