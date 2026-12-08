@@ -49,7 +49,7 @@ class StateEngineAdmissionTests(unittest.TestCase):
             if node == 0:
                 self.assertEqual(result.reason, ApplyReason.DROP_BAD_ID)
         # Build the reserved ID directly because the public packer rejects it.
-        frame = bytes([c.OP_HELLO]) + b"\\xff\\xff" + bytes(10)
+        frame = bytes([c.OP_HELLO]) + bytes([0xff, 0xff]) + bytes(10)
         self.assertEqual(self.apply_(frame).reason, ApplyReason.DROP_BAD_ID)
 
     def test_identityless_frames_need_live_peer_context(self):
