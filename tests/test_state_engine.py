@@ -129,7 +129,9 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.assertEqual(self.apply_(c.pack_web_action(1, 1, 0xFFFF)).reason,
                          ApplyResult.DROP_BAD_ID)
         self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
-                         ApplyResult.DROP_EXPIRED_LEASE)
+                         ApplyResult.DROP_PREREQ_MISMATCH)
+        self.assertEqual(self.apply_(c.pack_web_patch_ex(7, 1, 1, "x")).reason,
+                         ApplyResult.DROP_PREREQ_MISMATCH)
         self.apply_(c.pack_web_open(1, 1, 7, 0, 0, "node7"))
         self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
                          ApplyResult.APPLIED)
