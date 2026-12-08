@@ -68,6 +68,20 @@ class PacketBuilders(unittest.TestCase):
                          "2101020036384620332d346674")
         self.assertEqual(codec.pack_web_action(1, 10, 7, b"OK_PING").hex(),
                          "22010a00074f4b5f50494e4700")
+        self.assertEqual(codec.pack_web_patch_ex(7, 1, 2, "68F 3-4f").hex(),
+                         "230007010236384620332d3466")
+
+    def test_patch_ex_validates_identity_and_utf8_boundary(self):
+        with self.assertRaises(ValueError): codec.pack_web_patch_ex(0, 1, 1, "x")
+        with self.assertRaises(ValueError): codec.pack_web_patch_ex(7, 0, 1, "x")
+        frame = codec.pack_web_patch_ex(7, 1, 2, "1234567é")
+        self.assertEqual(len(frame), 13)
+        self.assertEqual(codec.decode(frame)["utf8_bytes"].rstrip(bytes([0])).decode("utf-8"), "1234567")
+
+    def test_legacy_patch_attribution_requires_exactly_one_host(self):
+        self.assertEqual(codec.resolve_legacy_patch_host(1, [7]), 7)
+        self.assertIsNone(codec.resolve_legacy_patch_host(1, []))
+        self.assertIsNone(codec.resolve_legacy_patch_host(1, [7, 42]))
 
     def test_builder_rejects_invalid_coordinates_and_reserved_node(self):
         with self.assertRaises(ValueError):
@@ -84,6 +98,7 @@ class PacketBuilders(unittest.TestCase):
             codec.pack_web_open(1, 1, 1, 0, 0, "home"),
             codec.pack_web_patch(1, 1, 0, "x"),
             codec.pack_web_action(1, 1, 1),
+            codec.pack_web_patch_ex(7, 1, 2, "x"),
         ]
         self.assertTrue(all(len(frame) == 13 for frame in frames))
 
