@@ -1,0 +1,17 @@
+{
+  "spec": "RFC0001-DRAFT",
+  "mtu": 13,
+  "vectors": [
+    {"name":"hello_beacon_node1","hex":"010001000fdeadbeef00000e10","expected":{"ver":0,"opcode":"0x01","node_id":1,"caps_mask":15,"table_hash":"0xdeadbeef","uptime_s":3600}},
+    {"name":"hello_beacon_relay","hex":"01002a0019123456780000003c","expected":{"ver":0,"opcode":"0x01","node_id":42,"caps_mask":25,"table_hash":"0x12345678","uptime_s":60}},
+    {"name":"keyframe_gps_venice","hex":"10000114420a90b96617b8000a","expected":{"ver":0,"opcode":"0x10","node_id":1,"lat_e7":339872400,"lon_e7":-1184491600,"tick":10}},
+    {"name":"table_ptr_positive_delta","hex":"1100000078ffd30007cafebabe","expected":{"ver":0,"opcode":"0x11","anchor_idx":0,"dx_i16":120,"dy_i16":-45,"state_id":7,"aux_hex":"cafebabe"}},
+    {"name":"table_ptr_negative_delta","hex":"110005ff000100000101020304","expected":{"ver":0,"opcode":"0x11","anchor_idx":5,"dx_i16":-256,"dy_i16":256,"state_id":1,"aux_hex":"01020304"}},
+    {"name":"fax_delta_row0_stripes","hex":"120000ff00ff00ff00ff00ff00","expected":{"ver":0,"opcode":"0x12","row_y":0,"xor_mask_hex":"ff00ff00ff00ff00ff00"}},
+    {"name":"fax_delta_row59_edges","hex":"12003b80000000000000000001","expected":{"ver":0,"opcode":"0x12","row_y":59,"xor_mask_hex":"80000000000000000001"}},
+    {"name":"web_open_home","hex":"20010100010200686f6d650000","expected":{"ver":0,"opcode":"0x20","page_id":1,"tpl_id":1,"node_id":1,"theme":2,"flags":0,"slug_short":"home"}},
+    {"name":"web_patch_slot2","hex":"2101020036384620332d346674","expected":{"ver":0,"opcode":"0x21","page_id":1,"slot_id":2,"chunk_idx":0,"utf8_text":"68F 3-4ft"}},
+    {"name":"web_action_click","hex":"22010a00074f4b5f50494e4700","expected":{"ver":0,"opcode":"0x22","page_id":1,"btn_id":10,"sender_id":7,"arg_ascii":"OK_PING"}},
+    {"name":"v2_encrypted_version_gate_drop","hex":"510000112233445566778899aa","expected":{"ver":1,"action":"DROP"}}
+  ]
+}
