@@ -110,7 +110,7 @@ class StateEngine:
         if any(value not in ("utf8", "atom-sentinel-v1") for value in encodings.values()):
             raise ValueError("unsupported slot encoding")
         if any(value == "atom-sentinel-v1" for value in encodings.values()) and not dictionary_id:
-            raise ValueError("atom-seq-u16x4 slots require a dictionary_id")
+            raise ValueError("atom-sentinel-v1 slots require a dictionary_id")
         self.templates[int(template_id)] = Template(slot_set, action_set, encodings, dictionary_id)
 
     def install_fax_baseline(self, peer_id: int, baseline: bytes) -> None:
