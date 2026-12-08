@@ -1,20 +1,20 @@
-# Python Reference Authority (Frozen Contract)
+# Python Reference Implementation (Frozen Conformance Baseline)
 
-**Status:** Frozen reference implementation for RP-13 v1 receiver behavior.
+**Status:** Frozen executable reference implementation for checking conformance to the RFC. It is not the normative authority.
 **Reference branch:** `lweb13-v1-open-join`
 **Freeze baseline:** `3bab853743484fb7c095e351cce660ff510cc1e5`
 
-## Authority order
+## Authority flow
 
-For RP-13 v1 behavior, use these artifacts in this order:
+The written specification is the sole normative authority for protocol and design rules. Authority flows in this order:
 
-1. `RFC0001-DRAFT.md` — normative wire format and receiver-admission requirements.
-2. `rp13_codec.py` — canonical Python encoder/decoder and 13-byte frame definitions.
-3. `rp13_state_engine.py` — canonical deterministic receiver state and admission behavior.
-4. `vectors.json` — shared golden wire, admission, and state-digest vectors.
-5. `tests/test_conformance.py` and `tests/test_state_engine.py` — executable conformance requirements.
+1. `RFC0001-DRAFT.md` — **Normative authority (the law).** If code contradicts the RFC, the code is wrong. Change the RFC first when a design rule intentionally changes.
+2. `vectors.json` — **Language-agnostic conformance contract.** Exact frame bytes, injected monotonic timestamps, peer context, and expected outcomes/state snapshots are derived from the RFC. Vectors operationalize the RFC; they do not override it.
+3. `rp13_codec.py` and `rp13_state_engine.py` — **Python reference implementation.** Readable, fast-to-test executable models used to expose ambiguities and verify that the RFC can be implemented consistently. They are not protocol authorities.
+4. JavaScript/browser and ESP32/firmware — **Runtime implementations.** They MUST conform to the RFC and pass the shared vectors. They MUST NOT invent admission, lease, or state rules independently.
+5. Tests — **Verification tools.** Tests check implementations against the RFC-derived vectors; a passing test suite does not legitimize behavior that conflicts with the RFC.
 
-The Python codec and state engine are the executable reference. JavaScript, browser, gateway, relay, and ESP32 implementations are ports; they must match this reference rather than redefine it.
+If an ambiguity is discovered, resolve it in `RFC0001-DRAFT.md` first, then update vectors, Python, and downstream ports in that order. If Python disagrees with the RFC, fix Python and its tests—not the RFC by default.
 
 ## Freeze rules
 
@@ -63,8 +63,9 @@ The separate firmware workflow's Python conformance job also passed at this base
 
 ## Downstream port sequence
 
-1. Treat Python codec + state engine + vectors as the executable specification.
-2. Port the same admission decisions and state transitions to browser JavaScript.
-3. Run the shared vectors and compare deterministic state digests.
-4. Only after browser parity, port the same behavior to ESP32 / bridge firmware.
-5. Keep radio transport, relay policy, and UI rendering outside the Python reference engine unless the RFC explicitly assigns them to the receiver state contract.
+1. Implement and clarify the normative rules in RFC0001-DRAFT.md first.
+2. Derive or revise vectors.json from those RFC rules.
+3. Validate the rules in the Python reference implementation.
+4. Port the RFC-defined behavior to browser JavaScript and verify against the shared vectors/state digests.
+5. Only after browser parity, port the same behavior to ESP32 / bridge firmware.
+6. Keep transport, relay policy, gateway fetching, and UI rendering outside the receiver state contract unless the RFC explicitly assigns them there.
