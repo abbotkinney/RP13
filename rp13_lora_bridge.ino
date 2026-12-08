@@ -15,7 +15,7 @@ bool validV1(const uint8_t *f){
   switch(rp13_get_op(f[0])){
     case RP13_OP_HELLO: case RP13_OP_KEYFRAME: case RP13_OP_TABLE_PTR:
     case RP13_OP_FAX_DELTA: case RP13_OP_WEB_OPEN: case RP13_OP_WEB_PATCH:
-    case RP13_OP_WEB_ACTION: return true;
+    case RP13_OP_WEB_ACTION: case RP13_OP_WEB_PATCH_EX: return true;
     default: return false;
   }
 }
