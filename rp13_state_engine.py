@@ -107,9 +107,9 @@ class StateEngine:
         encodings = {int(k): str(v) for k, v in (slot_encodings or {}).items()}
         if not set(encodings).issubset(slot_set):
             raise ValueError("slot_encodings may only name registered slots")
-        if any(value not in ("utf8", "atom-seq-u16x4") for value in encodings.values()):
+        if any(value not in ("utf8", "atom-sentinel-v1") for value in encodings.values()):
             raise ValueError("unsupported slot encoding")
-        if any(value == "atom-seq-u16x4" for value in encodings.values()) and not dictionary_id:
+        if any(value == "atom-sentinel-v1" for value in encodings.values()) and not dictionary_id:
             raise ValueError("atom-seq-u16x4 slots require a dictionary_id")
         self.templates[int(template_id)] = Template(slot_set, action_set, encodings, dictionary_id)
 
@@ -338,13 +338,13 @@ class StateEngine:
             slot_id = decoded["slot_id"]
             slot_encoding = template.slot_encodings.get(slot_id, "utf8")
             try:
-                if slot_encoding == "atom-seq-u16x4":
+                if slot_encoding == "atom-sentinel-v1":
                     dictionary = self.dictionaries.get(template.dictionary_id)
                     if dictionary is None:
                         return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                             node_id=page_entry.node_id, page_id=page,
                                             slot_id=slot_id, detail="local atom dictionary unavailable")
-                    value = dictionary.decode_refs(decoded["utf8_bytes"])
+                    value = dictionary.decode_slot(decoded["utf8_bytes"])
                 else:
                     raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
                     value = raw.decode("utf-8", errors="strict")
