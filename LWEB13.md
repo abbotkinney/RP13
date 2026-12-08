@@ -25,7 +25,7 @@ LWeb13 is a tiny hypertext bus. Clients cache templates, CSS, icons, fonts, and 
 |---|---|---|---|---|
 | 0x0 | BEACON | node ID u16 | beacon subtype | caps u16 + template-set hash u32 + uptime u32 |
 | 0x1 | WEB_OPEN | page ID | template ID | theme u8 + flags u8 + revision u16 + slug/template key 6B |
-| 0x2 | WEB_PATCH | page ID | slot ID | chunk index u8 + up to 9 UTF-8 bytes |
+| 0x2 | WEB_PATCH | page ID | slot ID | chunk index u8 + chunk length u8 + up to 8 data bytes |
 | 0x3 | WEB_ACTION | page ID | action ID | client ID u16 + action args 8B |
 | 0x4 | FAX_DELTA | row index u8 | reserved (0) | XOR mask: 80 pixels, MSB-first |
 | 0x5–0xF | RESERVED | — | — | Ignore unless a future specification assigns them |
@@ -34,7 +34,7 @@ BEACON's 16-bit node ID is the stable network identity; the header nibble is a c
 
 ### WEB_PATCH chunking
 
-The first payload byte is a chunk index (0–255); the remaining nine bytes are data. The receiver assembles chunks by (sender, page, slot, message generation) and expires incomplete assemblies. A v1 implementation must define a maximum assembled length and timeout locally; recommended initial limits are 90 bytes and 10 seconds. UTF-8 may cross chunk boundaries, so decode only after complete assembly. Padding bytes are not required; the receiver needs a defined message length. For this skeleton, use a NUL terminator within the assembled byte stream and prohibit embedded NUL. A later revision may add explicit length/sequence metadata.
+The first payload byte is a chunk index (0–255), the second is the number of valid data bytes (0–8), and the remaining eight bytes carry data. The receiver assembles chunks by (sender, page, slot, message generation) and expires incomplete assemblies. Each chunk carries its own valid length, so zero padding is never interpreted as content or as a message terminator. A v1 implementation must define a maximum assembled length and timeout locally; recommended initial limits are 2,048 bytes and 10 seconds. UTF-8 may cross chunk boundaries, so decode only after complete assembly. A message generation/sequence identifier is not present in this minimal skeleton; implementations must permit only one in-flight message per (sender, page, slot), or add a separately negotiated extension before supporting concurrent messages.
 
 ## 2. Cached page model
 
