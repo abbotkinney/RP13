@@ -64,8 +64,7 @@ async def ws_handler(ws):
             print(f"WS TX -> UDP: ptr={decoded['rev_ptr']} "
                   f"symbol={decoded['symbol']['name']} state={decoded['state_id']}")
             UDP_TRANSPORT.sendto(message, ("127.0.0.1", 9150))
-            # Relay to every other browser; sender already knows it sent this.
-            await fanout(message)
+            # UDP loopback delivers this frame to UDPProtocol, which fans it out once.
     finally:
         CLIENTS.discard(ws)
         print("Web client left")
