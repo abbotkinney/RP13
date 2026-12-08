@@ -66,3 +66,13 @@ The current RFC was amended to record this limitation and the identity caveats. 
 - Keep radio RX/TX scheduling nonblocking and restore RX after every TX result, including errors.
 - Add tests for duplicate IDs, duplicate frames, FNV collisions, stale directory expiry, malicious slug bytes, and two hosts reusing a page_id.
 - Test with two physical nodes and a spectrum/field measurement setup before calling the RF path operational.
+
+
+## WEB_PATCH_EX directory and relay implementation requirements
+
+- Directory keys are exactly `(node_id, page_id)`. A 0x23 patch updates only the matching key and slot.
+- A 0x21 legacy patch may update a record only if exactly one active host advertises that page_id. Zero or multiple matches are ambiguous; do not mutate any host.
+- Relay duplicate caches should store both the FNV-1a hash and the complete 13-byte frame. A hash match is a candidate duplicate only; confirm with `memcmp(cached_frame, packet, RP13_MTU) == 0` before dropping it.
+- Apply the same duplicate registration to locally originated transmissions before RF TX so a returning echo is suppressed.
+- JSON serialization must escape quotation marks, backslashes, and all control bytes below 0x20. Treat received slug and slot data as untrusted bytes; validate UTF-8 (or replace invalid sequences) and HTML-escape separately when rendering into a page.
+- Keep the directory's node/page association explicit; do not infer host identity from page_id or last-seen ordering.
