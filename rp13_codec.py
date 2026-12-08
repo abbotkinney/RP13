@@ -10,7 +10,8 @@ OP_FAX_DELTA=0x12
 OP_WEB_OPEN=0x20
 OP_WEB_PATCH=0x21
 OP_WEB_ACTION=0x22
-KNOWN_OPS={OP_HELLO,OP_KEYFRAME,OP_TABLE_PTR,OP_FAX_DELTA,OP_WEB_OPEN,OP_WEB_PATCH,OP_WEB_ACTION}
+OP_WEB_PATCH_EX=0x23
+KNOWN_OPS={OP_HELLO,OP_KEYFRAME,OP_TABLE_PTR,OP_FAX_DELTA,OP_WEB_OPEN,OP_WEB_PATCH,OP_WEB_ACTION,OP_WEB_PATCH_EX}
 def make_header(opcode:int,version:int=0)->int:
     if not 0<=version<=3 or not 0<=opcode<=63: raise ValueError("version/opcode out of range")
     return (version<<6)|opcode
@@ -45,6 +46,8 @@ def decode(frame:bytes,strict:bool=True):
         d.update(page_id=b[0],slot_id=b[1],chunk_idx=b[2],utf8_bytes=b[3:12])
     elif op==OP_WEB_ACTION:
         d.update(page_id=b[0],btn_id=b[1],sender_id=int.from_bytes(b[2:4],"big"),arg_bytes=b[4:12])
+    elif op==OP_WEB_PATCH_EX:
+        d.update(node_id=int.from_bytes(b[0:2],"big"),page_id=b[2],slot_id=b[3],utf8_bytes=b[4:12])
     return d
 def anchors_crc32(raw:bytes)->int: return zlib.crc32(raw)&0xffffffff
 def pack_anchor(lat_e7:int,lon_e7:int)->bytes: return struct.pack(">ii",lat_e7,lon_e7)
@@ -106,3 +109,32 @@ def pack_web_patch(page_id: int, slot_id: int, chunk_idx: int, value: bytes | st
 
 def pack_web_action(page_id: int, btn_id: int, sender_id: int, arg: bytes = b"") -> bytes:
     return encode(OP_WEB_ACTION, bytes((page_id, btn_id)) + _u16(sender_id) + _fixed_bytes(arg, 8))
+
+
+def _utf8_prefix(value: str, limit: int) -> bytes:
+    """Return a valid UTF-8 prefix no longer than limit bytes."""
+    raw = value.encode("utf-8")
+    prefix = raw[:limit]
+    while prefix:
+        try:
+            prefix.decode("utf-8")
+            return prefix
+        except UnicodeDecodeError as exc:
+            prefix = prefix[:exc.start]
+    return b""
+
+def pack_web_patch_ex(node_id: int, page_id: int, slot_id: int, text: str) -> bytes:
+    """Build host-attributed WEB_PATCH_EX; payload value is at most 8 UTF-8 bytes."""
+    if not 1 <= node_id <= 0xFFFE:
+        raise ValueError("node_id must be in 1..65534")
+    if not 1 <= page_id <= 0xFF or not 1 <= slot_id <= 0xFF:
+        raise ValueError("page_id and slot_id must be in 1..255")
+    if not isinstance(text, str):
+        raise TypeError("text must be str")
+    value = _utf8_prefix(text, 8).ljust(8, b"\\x00")
+    return encode(OP_WEB_PATCH_EX, _u16(node_id) + bytes((page_id, slot_id)) + value)
+
+def resolve_legacy_patch_host(page_id: int, active_node_ids) -> int | None:
+    """Return the sole matching host; None means absent or ambiguous."""
+    matches = sorted({int(node_id) for node_id in active_node_ids})
+    return matches[0] if len(matches) == 1 else None
