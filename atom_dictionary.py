@@ -110,11 +110,14 @@ class AtomDictionary:
 
     def encode_slot(self, tokens, separator: str = " ") -> bytes:
         tokens = list(tokens)
-        if 1 <= len(tokens) <= 3 and all(token in self.atoms.values() for token in tokens):
+        literal = separator.join(tokens).encode("utf-8", errors="strict")
+        # Preserve legacy literals whenever they already fit. Atom mode is for
+        # compression of phrases that cannot fit in the eight-byte slot.
+        if (len(literal) > 8 and 1 <= len(tokens) <= 3 and
+                all(token in self.atoms.values() for token in tokens)):
             reverse = {text: atom_id for atom_id, text in self.atoms.items()}
             ids = [reverse[token] for token in tokens] + [0] * (3 - len(tokens))
             return bytes([ATOM_SENTINEL, self.version]) + b"".join(x.to_bytes(2, "big") for x in ids)
-        literal = separator.join(tokens).encode("utf-8", errors="strict")
         if len(literal) > 8 or (literal and literal[0] == ATOM_SENTINEL):
             raise ValueError("literal fallback must be valid UTF-8 and at most 8 bytes")
         return literal.ljust(8, b"\x00")
