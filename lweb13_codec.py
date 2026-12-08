@@ -52,13 +52,14 @@ def decode(raw: bytes) -> Frame:
 
 def make_patch(node_label: int, page_id: int, slot_id: int,
                chunk_index: int, data: bytes) -> bytes:
-    """Create one patch chunk: 1-byte chunk index + up to 9 data bytes.
+    """Create one patch chunk: index + valid length + up to 8 data bytes.
 
-    NUL terminates a multi-chunk message. Embedded NUL is not supported.
+    One message may be in flight per (sender, page, slot) in this minimal
+    profile. UTF-8 decoding happens only after all chunks are assembled.
     """
     if not 0 <= chunk_index <= 0xFF:
         raise ValueError("chunk_index must fit in one byte")
-    if len(data) > 9 or b"\x00" in data:
-        raise ValueError("patch data must be <=9 bytes and contain no NUL")
-    payload = bytes((chunk_index,)) + data.ljust(9, b"\x00")
+    if len(data) > 8:
+        raise ValueError("patch data must be at most 8 bytes")
+    payload = bytes((chunk_index, len(data))) + data.ljust(8, b"\\x00")
     return encode(Frame(WEB_PATCH, node_label, page_id, slot_id, payload))
