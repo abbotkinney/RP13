@@ -145,6 +145,22 @@ The 0x22 layout contains no unique request identifier. A gateway MAY generate an
 
 A 0x23 update targets the hosting (node_id, page_id), not the 0x22 sender_id. A shared gateway-hosted page therefore receives shared updates. A direct requester-specific response requires a separately advertised inbox page hosted by that requester; the gateway can then target that exact inbox host/page.
 
+### 11.6 Local atom dictionary profile (Informative architecture; normative encoding when enabled)
+
+A deployment MAY provision a compact local atom dictionary before nodes go offline. Dictionary contents are not transmitted over RP-13. Dictionary IDs and meanings are deployment-local and MUST be installed consistently on every receiver using the corresponding template.
+
+The canonical binary dictionary file uses:
+- Header: ASCII magic `RP13ATOM` (8 bytes), format_version u16 big-endian (=1), entry_count u16 big-endian.
+- Each entry, sorted by atom_id: atom_id u16 big-endian (1..65535), utf8_length u8 (1..255), followed by exactly that many strict UTF-8 bytes.
+- Atom ID 0 is reserved as sequence padding. Duplicate IDs, invalid UTF-8, zero-length entries, truncation, and trailing bytes MUST be rejected.
+- A deployment SHOULD distribute a SHA-256 digest of the complete canonical binary file through its provisioning/configuration channel. The digest is local metadata and MUST NOT be substituted for the anchor-table `table_hash` field.
+
+A locally installed template MAY declare an individual slot encoding as `atom-seq-u16x4`. For that slot only, the eight value bytes of 0x23 are four consecutive big-endian u16 atom IDs. One to four nonzero IDs are permitted; zero terminates the sequence and all following IDs MUST also be zero. The receiver concatenates the referenced UTF-8 atom strings in order and renders the result as data. This permits four 16-bit references in the existing eight-byte value field without adding a marker or changing the 13-byte frame.
+
+The slot encoding is selected by the locally installed template, not guessed from payload bytes. Slots not declared as `atom-seq-u16x4` retain their existing bounded UTF-8 interpretation. A missing dictionary, unknown atom ID, or incompatible local template/dictionary mapping MUST fail closed as a local prerequisite error; it MUST NOT execute markup or code. Atom IDs are not globally meaningful and MUST NOT be interpreted without the matching provisioned dictionary.
+
+This profile does not change the 0x23 offsets, host/page/slot target, lease rules, or frame size. A gateway SHOULD compile phrases and common state labels into atoms before transmission. Four atom references can represent a phrase or state composition, but only when the receiver has the same dictionary and the target template declares the atom-sequence slot encoding.
+
 ### 11.1 Request and response flow
 
 A typical search/feed page may use tpl_id=0x10 where that template is preinstalled locally. A gateway may advertise a page using 0x20 WEB_OPEN; the six-byte slug is a short local route key, not a URL. A user query is entered into a local input slot and the locally declared Fetch button emits 0x22 WEB_ACTION. The gateway validates the page, sender context, button ID, and bounded arguments before making an upstream request. The gateway then returns independently renderable result fields using 0x23 WEB_PATCH_EX.
