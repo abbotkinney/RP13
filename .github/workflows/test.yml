@@ -26,3 +26,7 @@ jobs:
           node-version: "22"
       - name: JavaScript receiver parity tests
         run: node --test tests-js/*.test.mjs
+      - name: Check embedded browser module syntax
+        run: |
+          python -c "from pathlib import Path; import re; s=Path('lweb13.html').read_text(); m=re.search(r'<script type=\"module\">(.*?)</script>', s, re.S); assert m, 'module script missing'; Path('/tmp/lweb13-inline.mjs').write_text(m.group(1))"
+          node --check /tmp/lweb13-inline.mjs
