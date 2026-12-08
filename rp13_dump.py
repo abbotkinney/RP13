@@ -52,6 +52,10 @@ def decode_rp13(pkt: bytes, expected_table_hash: int | None = None) -> str:
     if op == 0x22:
         page, button, sender, arg = struct.unpack("!BBH8s", b)
         return f"WEB_ACTION page={page} button={button} sender={sender} arg={arg.rstrip(bytes([0])).hex()}"
+    if op == 0x23:
+        node, page, slot, value = struct.unpack("!HBB8s", b)
+        text = value.rstrip(bytes([0])).decode("utf-8", errors="replace")
+        return f"WEB_PATCH_EX node={node} page={page} slot={slot} text={text!r}"
     return f"[IGNORE] unknown_op=0x{op:02x} hex={pkt.hex()}"
 
 def emit(pkt: bytes, source: str, expected_table_hash: int | None = None) -> None:
