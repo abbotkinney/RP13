@@ -57,6 +57,20 @@ class Conformance(unittest.TestCase):
                 self.assertIsInstance(case["setup"], list)
                 self.assertTrue(all(isinstance(item, dict) for item in case["setup"]))
 
+    def test_atom_payload_vectors(self):
+        from atom_dictionary import AtomDictionary
+        for vector in self.data.get("atom_payload_vectors", []):
+            with self.subTest(vector=vector["name"]):
+                dictionary, _ = AtomDictionary.compile(
+                    vector["dictionary"], version=vector["dictionary_version"])
+                payload = bytes.fromhex(vector["payload_hex"])
+                if vector["expected"] == "APPLIED":
+                    self.assertEqual(dictionary.decode_slot(payload),
+                                     vector["expected_text"])
+                else:
+                    with self.assertRaises(ValueError):
+                        dictionary.decode_slot(payload)
+
     def test_web_patch_ex_wire_contract(self):
         raw = bytes.fromhex("230007010236384620332d3466")
         self.assertEqual(len(raw), 13)
