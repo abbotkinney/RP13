@@ -34,6 +34,14 @@ class Conformance(unittest.TestCase):
                 if "slug_short" in exp: self.assertEqual(got["slug_short"],exp["slug_short"])
                 if "utf8_text" in exp: self.assertEqual(got["utf8_bytes"].rstrip(bytes([0])).decode(),exp["utf8_text"])
                 if "arg_ascii" in exp: self.assertEqual(got["arg_bytes"].rstrip(bytes([0])).decode(),exp["arg_ascii"])
+    def test_cross_runtime_invariants_are_locked(self):
+        rules = self.data["runtime_invariants"]
+        self.assertEqual(rules["multibyte_endianness"]["wire"], "big-endian")
+        self.assertIn("false means big-endian", rules["multibyte_endianness"]["browser"])
+        self.assertEqual(rules["crc32"]["check_result_hex"], "CBF43926")
+        self.assertEqual(codec.anchors_crc32(b"123456789"), 0xCBF43926)
+        self.assertIn("monotonic", rules["clock_ms"]["rule"])
+
     def test_admission_vectors_have_canonical_outcomes(self):
         expected = {
             "APPLIED", "DROP_MALFORMED", "DROP_BAD_ID", "DROP_AMBIGUOUS_HOST",
