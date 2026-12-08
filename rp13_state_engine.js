@@ -15,6 +15,56 @@ export function crc32(bytes) {
   for(const byte of bytes){crc^=byte;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
   return (crc^0xffffffff)>>>0;
 }
+
+export class AtomDictionary {
+  constructor(version, atoms, crc) { this.version=version; this.atoms=atoms; this.crc32=crc; }
+  static fromBytes(input) {
+    if(!(input instanceof Uint8Array) || input.length<12) throw Error("atoms.bin header is truncated");
+    const b=input;
+    if(String.fromCharCode(...b.slice(0,4))!=="RPAT" || b[4]===0 || b[5]!==0)
+      throw Error("invalid atoms.bin header");
+    const view=new DataView(b.buffer,b.byteOffset,b.byteLength), count=view.getUint16(6,false);
+    const indexSize=count*4;
+    if(12+indexSize>b.length) throw Error("atoms.bin offset table is truncated");
+    const body=b.slice(12);
+    const expected=view.getUint32(8,false), actual=crc32(body);
+    if(actual!==expected) throw Error("atoms.bin CRC-32 mismatch");
+    const pool=b.slice(12+indexSize);
+    if(pool.length>65535) throw Error("atoms.bin pool exceeds 65535 bytes");
+    const decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    const atoms=new Map(); let expectedOffset=0;
+    for(let i=0;i<count;i++){
+      const offset=view.getUint16(12+i*4,false), length=view.getUint16(14+i*4,false);
+      if(length===0 || offset!==expectedOffset || offset+length>pool.length)
+        throw Error("non-canonical or out-of-bounds atom index");
+      let phrase;
+      try { phrase=decoder.decode(pool.slice(offset,offset+length)); }
+      catch { throw Error("atom pool contains invalid UTF-8"); }
+      atoms.set(i+1,phrase); expectedOffset+=length;
+    }
+    if(expectedOffset!==pool.length) throw Error("atoms.bin has unindexed or trailing pool bytes");
+    return new AtomDictionary(b[4],atoms,actual);
+  }
+  decodeSlot(payload) {
+    if(!(payload instanceof Uint8Array) || payload.length!==8)
+      throw Error("0x23 slot payload must be exactly eight bytes");
+    if(payload[0]!==0xFF){
+      const zero=payload.indexOf(0), raw=payload.slice(0,zero<0?8:zero);
+      return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(raw);
+    }
+    if(payload[1]!==this.version) throw Error("dictionary version mismatch");
+    const view=new DataView(payload.buffer,payload.byteOffset,payload.byteLength);
+    const parts=[]; let padding=false;
+    for(const offset of [2,4,6]){
+      const id=view.getUint16(offset,false);
+      if(id===0){padding=true;continue;}
+      if(padding || !this.atoms.has(id)) throw Error("unknown or non-canonical atom reference");
+      parts.push(this.atoms.get(id));
+    }
+    if(parts.length===0) throw Error("atom payload contains no references");
+    return parts.join(" ");
+  }
+}
 export function decodeFrame(input) {
   if(!(input instanceof Uint8Array)||input.length!==FRAME_SIZE)return null;
   const b=input, ver=b[0]>>>6, opcode=b[0]&63;
@@ -45,11 +95,11 @@ export class StateEngine {
     this.peers=new Map();this.pages=new Map();this.templates=new Map();this.fax=new Map();this.gps=new Map();
     this.counters=new Map();this.expiredPeers=new Set();this.expiredPages=new Set();
   }
-  registerTemplate(id,slots=[],actions=[]) {
+  registerDictionary(id,dictionary) {\n    if(typeof id!=="string"||!id)throw Error("dictionary_id must be a non-empty string");\n    if(!(dictionary instanceof AtomDictionary))throw Error("dictionary must be an AtomDictionary");\n    this.dictionaries.set(id,dictionary);\n  }\n  registerTemplate(id,slots=[],actions=[],{slotEncodings={},dictionaryId=null}={}) {
     if(!Number.isInteger(id)||id<0||id>255)throw Error("template_id must fit u8");
     const s=new Set([...slots].map(Number)),a=new Set([...actions].map(Number));
     if([...s,...a].some(x=>!Number.isInteger(x)||x<1||x>255))throw Error("slot/action IDs must be in 1..255");
-    this.templates.set(id,{slots:s,actions:a});
+    const encodings=new Map(Object.entries(slotEncodings).map(([k,v])=>[Number(k),String(v)]));\n    if([...encodings.keys()].some(k=>!s.has(k)))throw Error("slot_encodings may only name registered slots");\n    if([...encodings.values()].some(v=>!["utf8","atom-sentinel-v1"].includes(v)))throw Error("unsupported slot encoding");\n    if([...encodings.values()].includes("atom-sentinel-v1")&&!dictionaryId)throw Error("atom slots require dictionary_id");\n    this.templates.set(id,{slots:s,actions:a,slotEncodings:encodings,dictionaryId});
   }
   installFaxBaseline(peerId,baseline) {
     if(!validNode(peerId))throw Error("peer_id must be a non-reserved node ID");
@@ -136,8 +186,19 @@ export class StateEngine {
       const point=[lat,lon,d.state_id];this.gps.set(boundPeer.node_id,point);return this.result("APPLIED",op,{node_id:boundPeer.node_id,value:point});}
     if(op===OP.FAX_DELTA){const fb=this.fax.get(boundPeer.node_id),start=d.row_y*10;for(let i=0;i<10;i++)fb[start+i]^=d.xor_mask[i];
       return this.result("APPLIED",op,{node_id:boundPeer.node_id,value:fb.slice()});}
-    if(op===OP.WEB_PATCH||op===OP.WEB_PATCH_EX){const raw=d.utf8_bytes,zero=raw.indexOf(0),payload=raw.slice(0,zero<0?raw.length:zero);let value;
-      try{value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(payload);}catch{return this.result("DROP_MALFORMED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"invalid UTF-8"});}
+    if(op===OP.WEB_PATCH||op===OP.WEB_PATCH_EX){const raw=d.utf8_bytes;let value;
+      const template=this.templates.get(pageEntry.template_id);
+      const encoding=template.slotEncodings.get(d.slot_id)||"utf8";
+      try{
+        if(encoding==="atom-sentinel-v1"){
+          const dictionary=this.dictionaries.get(template.dictionaryId);
+          if(!dictionary)return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"local atom dictionary unavailable"});
+          value=dictionary.decodeSlot(raw);
+        }else{
+          const zero=raw.indexOf(0),payload=raw.slice(0,zero<0?raw.length:zero);
+          value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(payload);
+        }
+      }catch{return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"slot encoding/dictionary mismatch"});}
       pageEntry.slots.set(d.slot_id,value);if(op===OP.WEB_PATCH_EX)pageEntry.expires_at_ms=nowMs+this.pageLeaseMs;
       return this.result("APPLIED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,value});}
     if(op===OP.WEB_ACTION)return this.result("APPLIED",op,{node_id:pageEntry.node_id,page_id:d.page_id,value:{action_id:d.btn_id,sender_id:d.sender_id,args:d.arg_bytes}});
