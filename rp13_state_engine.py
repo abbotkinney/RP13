@@ -55,6 +55,8 @@ class PageLease:
 class Template:
     slots: set[int]
     actions: set[int]
+    slot_encodings: dict[int, str] = field(default_factory=dict)
+    dictionary_id: str | None = None
 
 
 class StateEngine:
@@ -79,6 +81,7 @@ class StateEngine:
         self.peers: dict[int, PeerLease] = {}
         self.pages: dict[tuple[int, int], PageLease] = {}
         self.templates: dict[int, Template] = {}
+        self.dictionaries: dict[str, Any] = {}
         self.fax: dict[int, bytearray] = {}
         self.gps: dict[int, tuple[int, int, int]] = {}
         self.counters: dict[str, int] = {}
@@ -89,13 +92,26 @@ class StateEngine:
     def _valid_node(node: int) -> bool:
         return 1 <= node <= 0xFFFE
 
-    def register_template(self, template_id: int, slots=(), actions=()) -> None:
+    def register_dictionary(self, dictionary_id: str, dictionary) -> None:
+        if not isinstance(dictionary_id, str) or not dictionary_id:
+            raise ValueError("dictionary_id must be a non-empty deployment-local string")
+        self.dictionaries[dictionary_id] = dictionary
+
+    def register_template(self, template_id: int, slots=(), actions=(),
+                          slot_encodings=None, dictionary_id: str | None = None) -> None:
         if not 0 <= int(template_id) <= 255:
             raise ValueError("template_id must fit u8")
         slot_set, action_set = set(map(int, slots)), set(map(int, actions))
         if any(not 1 <= x <= 255 for x in slot_set | action_set):
             raise ValueError("slot/action IDs must be in 1..255")
-        self.templates[int(template_id)] = Template(slot_set, action_set)
+        encodings = {int(k): str(v) for k, v in (slot_encodings or {}).items()}
+        if not set(encodings).issubset(slot_set):
+            raise ValueError("slot_encodings may only name registered slots")
+        if any(value not in ("utf8", "atom-seq-u16x4") for value in encodings.values()):
+            raise ValueError("unsupported slot encoding")
+        if any(value == "atom-seq-u16x4" for value in encodings.values()) and not dictionary_id:
+            raise ValueError("atom-seq-u16x4 slots require a dictionary_id")
+        self.templates[int(template_id)] = Template(slot_set, action_set, encodings, dictionary_id)
 
     def install_fax_baseline(self, peer_id: int, baseline: bytes) -> None:
         if not self._valid_node(int(peer_id)):
@@ -318,13 +334,24 @@ class StateEngine:
 
         if op in (codec.OP_WEB_PATCH, codec.OP_WEB_PATCH_EX):
             # 0x23 renews the page lease; legacy 0x21 is a non-renewing delta.
-            raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
+            template = self.templates[page_entry.template_id]
+            slot_id = decoded["slot_id"]
+            slot_encoding = template.slot_encodings.get(slot_id, "utf8")
             try:
-                value = raw.decode("utf-8", errors="strict")
-            except UnicodeDecodeError:
-                return self._result(ApplyResult.DROP_MALFORMED, op,
+                if slot_encoding == "atom-seq-u16x4":
+                    dictionary = self.dictionaries.get(template.dictionary_id)
+                    if dictionary is None:
+                        return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                            node_id=page_entry.node_id, page_id=page,
+                                            slot_id=slot_id, detail="local atom dictionary unavailable")
+                    value = dictionary.decode_refs(decoded["utf8_bytes"])
+                else:
+                    raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
+                    value = raw.decode("utf-8", errors="strict")
+            except (UnicodeDecodeError, ValueError):
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                     node_id=page_entry.node_id, page_id=page,
-                                    slot_id=decoded["slot_id"], detail="invalid UTF-8")
+                                    slot_id=slot_id, detail="slot encoding/dictionary mismatch")
             page_entry.slots[decoded["slot_id"]] = value
             if op == codec.OP_WEB_PATCH_EX:
                 page_entry.expires_at_ms = now_ms + self.page_lease_ms
