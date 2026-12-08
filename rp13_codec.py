@@ -131,7 +131,7 @@ def pack_web_patch_ex(node_id: int, page_id: int, slot_id: int, text: str) -> by
         raise ValueError("page_id and slot_id must be in 1..255")
     if not isinstance(text, str):
         raise TypeError("text must be str")
-    value = _utf8_prefix(text, 8).ljust(8, b"\\x00")
+    value = _utf8_prefix(text, 8).ljust(8, b"\x00")
     return encode(OP_WEB_PATCH_EX, _u16(node_id) + bytes((page_id, slot_id)) + value)
 
 def resolve_legacy_patch_host(page_id: int, active_node_ids) -> int | None:
