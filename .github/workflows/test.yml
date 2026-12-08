@@ -14,6 +14,8 @@ jobs:
           python-version: "3.12"
       - name: Compile Python sources
         run: python -m compileall -q .
+      - name: Verify embedded atom dictionary is generated from source
+        run: python gen_atoms_header.py && git diff --exit-code -- src/rp13_atoms_default.h
       - name: Golden vectors and Postel fuzzer
         run: python test_conformance.py
       - name: Unit tests
