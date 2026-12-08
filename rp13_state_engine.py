@@ -191,10 +191,17 @@ class StateEngine:
                 return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op)
 
         page_entry = None
-        if op in (codec.OP_WEB_PATCH, codec.OP_WEB_ACTION):
+        if op == codec.OP_WEB_PATCH:
             matches = [p for p in self.pages.values() if p.page_id == page]
             if len(matches) != 1:
                 return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op, page_id=page)
+            page_entry = matches[0]
+        elif op == codec.OP_WEB_ACTION:
+            matches = [p for p in self.pages.values() if p.page_id == page]
+            if len(matches) > 1:
+                return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op, page_id=page)
+            if not matches:
+                return self._result(ApplyResult.DROP_EXPIRED_LEASE, op, page_id=page)
             page_entry = matches[0]
         elif op == codec.OP_WEB_PATCH_EX:
             page_entry = self.pages.get((decoded["node_id"], page))
