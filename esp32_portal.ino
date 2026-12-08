@@ -15,8 +15,8 @@
 #include <SPI.h>
 #include <string.h>
 #include "rp13.h"
-#include "rp13_atoms.h"
-#include "rp13_atoms_default.h"
+#include "src/rp13_atoms.h"
+#include "src/rp13_atoms_default.h"
 
 #ifndef RP13_OP_WEB_PATCH_EX
 #define RP13_OP_WEB_PATCH_EX 0x23u
@@ -168,6 +168,7 @@ struct LWebSite {
   bool active;
   uint16_t node_id;
   uint8_t page_id;
+  uint8_t template_id;
   char slug[7];
   char slot1[64];
   char slot2[64];
@@ -187,7 +188,7 @@ LWebSite *findSite(uint16_t node, uint8_t page) {
       return &siteDir[i];
   return nullptr;
 }
-LWebSite *upsertSite(uint16_t node, uint8_t page, uint32_t now) {
+LWebSite *upsertSite(uint16_t node, uint8_t page, uint8_t templateId, uint32_t now) {
   if (LWebSite *s = findSite(node, page)) { s->last_seen_ms = now; return s; }
   int target = -1;
   uint32_t oldestAge = 0;
@@ -199,7 +200,7 @@ LWebSite *upsertSite(uint16_t node, uint8_t page, uint32_t now) {
   if (target < 0) return nullptr;
   memset(&siteDir[target], 0, sizeof(siteDir[target]));
   LWebSite *s = &siteDir[target];
-  s->active = true; s->node_id = node; s->page_id = page;
+  s->active = true; s->node_id = node; s->page_id = page; s->template_id = templateId;
   memcpy(s->slug, "home", 5); s->last_seen_ms = now;
   return s;
 }
@@ -218,7 +219,8 @@ void indexWebFrame(const uint8_t *p, uint32_t now) {
     const uint8_t page = p[1];
     const uint16_t node = ((uint16_t)p[3] << 8) | p[4];
     if (node == 0 || node == 0xffff) return;
-    LWebSite *s = upsertSite(node, page, now);
+    const uint8_t templateId = p[2];
+    LWebSite *s = upsertSite(node, page, templateId, now);
     if (!s) return;
     copySafeAscii(s->slug, sizeof(s->slug), p + 7, 6);
     if (!s->slug[0]) memcpy(s->slug, "home", 5);
@@ -231,14 +233,21 @@ void indexWebFrame(const uint8_t *p, uint32_t now) {
     if (!s) return;
     s->last_seen_ms = now;
     char decoded[64]; size_t decodedLen = 0;
-    // 0x23 atom expansion is template-local in full receivers; this portal's
-    // two demonstration slots use the provisioned default dictionary.
+    // Template 1 explicitly declares slots 1 and 2 as atom-sentinel-v1.
+    // Other templates retain bounded literal UTF-8 behavior.
+    const bool atomSlot = (s->template_id == 1u && (slot == 1u || slot == 2u));
     if (slot == 1 || slot == 2) {
-      if (rp13_atoms_decode_slot(&atomDictionary, p + 5,
-          RP13_ATOMS_DEFAULT_VERSION, decoded, sizeof(decoded), &decodedLen) != RP13_ATOM_OK)
-        return;
-      if (slot == 1) memcpy(s->slot1, decoded, decodedLen + 1u);
-      if (slot == 2) memcpy(s->slot2, decoded, decodedLen + 1u);
+      if (atomSlot && p[5] == RP13_ATOM_SENTINEL) {
+        if (rp13_atoms_decode_slot(&atomDictionary, p + 5,
+            RP13_ATOMS_DEFAULT_VERSION, decoded, sizeof(decoded), &decodedLen) != RP13_ATOM_OK)
+          return;
+        if (slot == 1) memcpy(s->slot1, decoded, decodedLen + 1u);
+        if (slot == 2) memcpy(s->slot2, decoded, decodedLen + 1u);
+      } else {
+        if (p[5] == RP13_ATOM_SENTINEL) return; // undeclared encoding: fail closed
+        if (slot == 1) copySafeAscii(s->slot1, sizeof(s->slot1), p + 5, 8);
+        if (slot == 2) copySafeAscii(s->slot2, sizeof(s->slot2), p + 5, 8);
+      }
     }
   } else if (op == RP13_OP_WEB_PATCH) {
     const uint8_t page = p[1], slot = p[2];
