@@ -178,6 +178,44 @@
       ],
       "frame": "TABLE_PTR(peer=7,anchor_idx=ANCHOR_COUNT)",
       "expected": "DROP_OUT_OF_BOUNDS"
+    },
+    {
+      "name": "expired_host_page_patch_ex",
+      "setup": [
+        "WEB_OPEN(node=7,page=1,template=1)"
+      ],
+      "advance_ms": 201,
+      "frame": "WEB_PATCH_EX(node=7,page=1,slot=1,value=x)",
+      "expected": "DROP_EXPIRED_LEASE"
+    },
+    {
+      "name": "legacy_patch_zero_active_hosts",
+      "setup": [
+        "WEB_OPEN(node=7,page=1,template=1)"
+      ],
+      "advance_ms": 201,
+      "frame": "WEB_PATCH(page=1,slot=1,value=x)",
+      "expected": "DROP_AMBIGUOUS_HOST"
+    },
+    {
+      "name": "web_action_reserved_sender_zero",
+      "setup": [],
+      "frame": "WEB_ACTION(page=1,btn=1,sender=0)",
+      "expected": "DROP_BAD_ID"
+    },
+    {
+      "name": "web_action_requires_active_page",
+      "setup": [],
+      "frame": "WEB_ACTION(page=1,btn=1,sender=7)",
+      "expected": "DROP_EXPIRED_LEASE"
+    },
+    {
+      "name": "web_action_with_active_page",
+      "setup": [
+        "WEB_OPEN(node=7,page=1,template=1)"
+      ],
+      "frame": "WEB_ACTION(page=1,btn=1,sender=7)",
+      "expected": "APPLIED"
     }
   ],
   "runtime_invariants": {
@@ -207,5 +245,15 @@
       "browser": "Explicit range checks before Uint16/Int16 conversion",
       "esp32": "Fixed-size arrays and explicit bounds checks (for example MAX_ANCHORS)"
     }
+  },
+  "state_digest_contract": {
+    "required_top_level_keys": [
+      "peer_table",
+      "web_directory",
+      "framebuffer",
+      "gps"
+    ],
+    "ordering": "Arrays are sorted by node_id; web_directory is sorted by (node_id,page_id); slot keys are decimal strings in ascending numeric order.",
+    "encoding": "JSON-safe values only; framebuffer bytes are lowercase hex."
   }
 }
