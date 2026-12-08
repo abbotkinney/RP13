@@ -52,4 +52,39 @@ class Conformance(unittest.TestCase):
             with self.assertRaises(ValueError): codec.decode(bytes(n),strict=True)
         with self.assertRaises(ValueError): codec.encode(0x01,b"short")
         with self.assertRaises(ValueError): codec.encode(0x3f,b"\\0"*12)
+class PacketBuilders(unittest.TestCase):
+    def test_builders_match_canonical_golden_vectors(self):
+        self.assertEqual(codec.pack_hello(1, 0x000F, 0xDEADBEEF, 3600).hex(),
+                         "010001000fdeadbeef00000e10")
+        self.assertEqual(codec.pack_keyframe(1, 339872400, -1184491600, 10).hex(),
+                         "10000114420a90b96617b0000a")
+        self.assertEqual(codec.pack_table_ptr(0, 120, -45, 7, bytes.fromhex("cafebabe")).hex(),
+                         "1100000078ffd30007cafebabe")
+        self.assertEqual(codec.pack_fax_delta(0, bytes.fromhex("ff00ff00ff00ff00ff00")).hex(),
+                         "120000ff00ff00ff00ff00ff00")
+        self.assertEqual(codec.pack_web_open(1, 1, 1, 2, 0, "home").hex(),
+                         "20010100010200686f6d650000")
+        self.assertEqual(codec.pack_web_patch(1, 2, 0, "68F 3-4ft").hex(),
+                         "2101020036384620332d346674")
+        self.assertEqual(codec.pack_web_action(1, 10, 7, b"OK_PING").hex(),
+                         "22010a00074f4b5f50494e4700")
+
+    def test_builder_rejects_invalid_coordinates_and_reserved_node(self):
+        with self.assertRaises(ValueError):
+            codec.pack_hello(0, 0, 0, 0)
+        with self.assertRaises(ValueError):
+            codec.pack_keyframe(1, 900000001, 0, 0)
+
+    def test_all_builders_emit_exact_mtu(self):
+        frames = [
+            codec.pack_hello(1, 0, 0, 0),
+            codec.pack_keyframe(1, 0, 0, 0),
+            codec.pack_table_ptr(0, 0, 0, 0),
+            codec.pack_fax_delta(0, bytes(10)),
+            codec.pack_web_open(1, 1, 1, 0, 0, "home"),
+            codec.pack_web_patch(1, 1, 0, "x"),
+            codec.pack_web_action(1, 1, 1),
+        ]
+        self.assertTrue(all(len(frame) == 13 for frame in frames))
+
 if __name__=="__main__": unittest.main(verbosity=2)
