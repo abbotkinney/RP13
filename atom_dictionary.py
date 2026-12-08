@@ -1,131 +1,156 @@
-"""RP-13 local atom dictionary compiler/runtime.
+"""Compiler and strict runtime decoder for the RP-13 0x23 atom-sentinel profile.
 
-The dictionary is provisioned out-of-band and selected by the installed template.
-A slot configured as atom-seq-u16x4 interprets all eight 0x23 value bytes as four
-big-endian u16 atom IDs (zero is padding). No wire-format change is made.
+atoms.bin: RPAT | dict_version:u8 | reserved:u8 | count:u16be | crc32:u32be
+CRC-32/IEEE covers offset_table || UTF-8 pool. IDs are dense, 1..count.
+Each offset-table entry is offset:u16be,length:u16be, relative to the pool.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-import hashlib
-import struct
 from pathlib import Path
+import struct
+import zlib
 
-MAGIC = b"RP13ATOM"
-FORMAT_VERSION = 1
-HEADER = struct.Struct(">8sHH")  # magic, format version, entry count
-ENTRY = struct.Struct(">HB")     # atom_id, UTF-8 byte length
-MAX_ATOM_BYTES = 255
-SLOT_ATOM_SEQ_U16X4 = "atom-seq-u16x4"
+MAGIC = b"RPAT"
+HEADER = struct.Struct(">4sBBHI")
+INDEX = struct.Struct(">HH")
+ATOM_SENTINEL = 0xFF
+MAX_POOL_BYTES = 0xFFFF
+MAX_ATOMS = 0xFFFE
+SLOT_ENCODING = "atom-sentinel-v1"
 
 
 @dataclass(frozen=True)
 class AtomDictionary:
+    version: int
     atoms: dict[int, str]
-    digest: str
+    crc32: int
 
     @classmethod
-    def from_mapping(cls, mapping: dict[int, str]) -> "AtomDictionary":
-        normalized: dict[int, str] = {}
-        for raw_id, text in mapping.items():
-            atom_id = int(raw_id)
-            if not 1 <= atom_id <= 0xFFFF:
-                raise ValueError("atom IDs must be in 1..65535; zero is padding")
-            if not isinstance(text, str):
-                raise TypeError("atom values must be strings")
-            encoded = text.encode("utf-8", errors="strict")
-            if not encoded or len(encoded) > MAX_ATOM_BYTES:
-                raise ValueError("atom UTF-8 values must contain 1..255 bytes")
-            normalized[atom_id] = text
-        canonical = cls._serialize(normalized)
-        return cls(dict(normalized), hashlib.sha256(canonical).hexdigest())
+    def compile(cls, phrases, version: int = 1):
+        if not 1 <= int(version) <= 0xFF:
+            raise ValueError("dict_version must be in 1..255")
+        ordered = []
+        seen = set()
+        for phrase in phrases:
+            if not isinstance(phrase, str):
+                raise TypeError("phrases must be strings")
+            raw = phrase.encode("utf-8", errors="strict")
+            if not raw:
+                raise ValueError("empty atoms are not permitted")
+            if phrase not in seen:
+                seen.add(phrase)
+                ordered.append(phrase)
+        if len(ordered) > MAX_ATOMS:
+            raise ValueError("maximum 65534 atoms supported")
+        pool = bytearray()
+        index = bytearray()
+        atoms = {}
+        for atom_id, phrase in enumerate(ordered, 1):
+            raw = phrase.encode("utf-8", errors="strict")
+            offset, length = len(pool), len(raw)
+            if offset > 0xFFFF or length > 0xFFFF or offset + length > MAX_POOL_BYTES:
+                raise ValueError("atom pool exceeds 65535 bytes")
+            index.extend(INDEX.pack(offset, length))
+            pool.extend(raw)
+            atoms[atom_id] = phrase
+        body = bytes(index + pool)
+        checksum = zlib.crc32(body) & 0xFFFFFFFF
+        blob = HEADER.pack(MAGIC, int(version), 0, len(atoms), checksum) + body
+        return cls(int(version), atoms, checksum), blob
 
-    @staticmethod
-    def _serialize(mapping: dict[int, str]) -> bytes:
-        items = sorted(mapping.items())
-        if len(items) > 0xFFFF:
-            raise ValueError("too many atoms")
-        out = bytearray(HEADER.pack(MAGIC, FORMAT_VERSION, len(items)))
-        for atom_id, text in items:
-            raw = text.encode("utf-8", errors="strict")
-            if not 1 <= atom_id <= 0xFFFF or not 1 <= len(raw) <= MAX_ATOM_BYTES:
-                raise ValueError("invalid atom entry")
-            out.extend(ENTRY.pack(atom_id, len(raw)))
-            out.extend(raw)
-        return bytes(out)
+    @classmethod
+    def from_bytes(cls, blob: bytes):
+        if not isinstance(blob, (bytes, bytearray)) or len(blob) < HEADER.size:
+            raise ValueError("atoms.bin header is truncated")
+        magic, version, reserved, count, expected_crc = HEADER.unpack_from(blob)
+        if magic != MAGIC or reserved != 0 or version == 0:
+            raise ValueError("invalid atoms.bin header")
+        index_size = count * INDEX.size
+        if len(blob) < HEADER.size + index_size:
+            raise ValueError("atoms.bin offset table is truncated")
+        body = bytes(blob[HEADER.size:])
+        actual_crc = zlib.crc32(body) & 0xFFFFFFFF
+        if actual_crc != expected_crc:
+            raise ValueError("atoms.bin CRC-32 mismatch")
+        table = body[:index_size]
+        pool = body[index_size:]
+        if len(pool) > MAX_POOL_BYTES:
+            raise ValueError("atoms.bin pool exceeds 65535 bytes")
+        atoms = {}
+        expected_offset = 0
+        for i in range(count):
+            offset, length = INDEX.unpack_from(table, i * INDEX.size)
+            if length == 0 or offset != expected_offset or offset + length > len(pool):
+                raise ValueError("non-canonical or out-of-bounds atom index")
+            raw = pool[offset:offset + length]
+            try:
+                value = raw.decode("utf-8", errors="strict")
+            except UnicodeDecodeError as exc:
+                raise ValueError("atom pool contains invalid UTF-8") from exc
+            atoms[i + 1] = value
+            expected_offset += length
+        if expected_offset != len(pool):
+            raise ValueError("atoms.bin has unindexed or trailing pool bytes")
+        return cls(version, atoms, actual_crc)
 
-    def to_bytes(self) -> bytes:
-        return self._serialize(self.atoms)
+    def to_bytes(self):
+        phrases = [self.atoms[i] for i in range(1, len(self.atoms) + 1)]
+        rebuilt, blob = self.compile(phrases, self.version)
+        if rebuilt.crc32 != self.crc32:
+            raise ValueError("dictionary object is not canonical")
+        return blob
 
-    def write(self, path: str | Path) -> None:
+    def write(self, path):
         Path(path).write_bytes(self.to_bytes())
 
     @classmethod
-    def from_bytes(cls, raw: bytes) -> "AtomDictionary":
-        if len(raw) < HEADER.size:
-            raise ValueError("truncated atom dictionary header")
-        magic, version, count = HEADER.unpack_from(raw)
-        if magic != MAGIC or version != FORMAT_VERSION:
-            raise ValueError("unsupported atom dictionary format")
-        offset = HEADER.size
-        atoms: dict[int, str] = {}
-        for _ in range(count):
-            if offset + ENTRY.size > len(raw):
-                raise ValueError("truncated atom entry")
-            atom_id, size = ENTRY.unpack_from(raw, offset)
-            offset += ENTRY.size
-            if atom_id == 0 or size == 0 or offset + size > len(raw) or atom_id in atoms:
-                raise ValueError("invalid or duplicate atom entry")
-            value = raw[offset:offset + size].decode("utf-8", errors="strict")
-            atoms[atom_id] = value
-            offset += size
-        if offset != len(raw):
-            raise ValueError("trailing bytes in atom dictionary")
-        return cls.from_mapping(atoms)
-
-    @classmethod
-    def read(cls, path: str | Path) -> "AtomDictionary":
+    def read(cls, path):
         return cls.from_bytes(Path(path).read_bytes())
 
-    def encode_refs(self, atom_ids) -> bytes:
-        ids = list(atom_ids)
-        if not 1 <= len(ids) <= 4:
-            raise ValueError("one to four atom references fit in an eight-byte slot")
-        ids += [0] * (4 - len(ids))
-        for atom_id in ids:
-            if atom_id == 0:
-                continue
-            if not 1 <= int(atom_id) <= 0xFFFF or int(atom_id) not in self.atoms:
-                raise ValueError(f"unknown atom ID: {atom_id}")
-        return b"".join(int(atom_id).to_bytes(2, "big") for atom_id in ids)
+    def encode_slot(self, tokens, separator: str = " ") -> bytes:
+        tokens = list(tokens)
+        if 1 <= len(tokens) <= 3 and all(token in self.atoms.values() for token in tokens):
+            reverse = {text: atom_id for atom_id, text in self.atoms.items()}
+            ids = [reverse[token] for token in tokens] + [0] * (3 - len(tokens))
+            return bytes([ATOM_SENTINEL, self.version]) + b"".join(x.to_bytes(2, "big") for x in ids)
+        literal = separator.join(tokens).encode("utf-8", errors="strict")
+        if len(literal) > 8 or (literal and literal[0] == ATOM_SENTINEL):
+            raise ValueError("literal fallback must be valid UTF-8 and at most 8 bytes")
+        return literal.ljust(8, b"\x00")
 
-    def decode_refs(self, payload: bytes) -> str:
-        if not isinstance(payload, bytes) or len(payload) != 8:
-            raise ValueError("atom sequence payload must be exactly eight bytes")
-        ids = [int.from_bytes(payload[i:i + 2], "big") for i in range(0, 8, 2)]
-        result = []
-        padding_seen = False
-        for atom_id in ids:
-            if atom_id == 0:
-                padding_seen = True
-                continue
-            if padding_seen:
-                raise ValueError("atom IDs after zero padding are non-canonical")
-            try:
-                result.append(self.atoms[atom_id])
-            except KeyError as exc:
-                raise ValueError(f"unknown atom ID: {atom_id}") from exc
-        if not result:
-            raise ValueError("atom sequence cannot be empty")
-        return "".join(result)
+    def decode_slot(self, payload: bytes, separator: str = " ") -> str:
+        if not isinstance(payload, (bytes, bytearray)) or len(payload) != 8:
+            raise ValueError("0x23 slot payload must be exactly eight bytes")
+        payload = bytes(payload)
+        if payload[0] == ATOM_SENTINEL:
+            version = payload[1]
+            if version != self.version:
+                raise ValueError(f"dictionary version mismatch: frame={version}, installed={self.version}")
+            ids = [int.from_bytes(payload[i:i + 2], "big") for i in (2, 4, 6)]
+            parts, padding = [], False
+            for atom_id in ids:
+                if atom_id == 0:
+                    padding = True
+                else:
+                    if padding or atom_id not in self.atoms:
+                        raise ValueError("unknown or non-canonical atom reference")
+                    parts.append(self.atoms[atom_id])
+            if not parts:
+                raise ValueError("atom payload contains no references")
+            return separator.join(parts)
+        raw = payload.split(b"\x00", 1)[0]
+        try:
+            return raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValueError("literal slot is not valid UTF-8") from exc
 
 
 def decode_slot_value(payload: bytes, encoding: str, dictionary: AtomDictionary | None = None) -> str:
-    """Decode according to the locally installed template's slot encoding."""
-    if encoding == SLOT_ATOM_SEQ_U16X4:
+    if encoding == SLOT_ENCODING:
         if dictionary is None:
-            raise ValueError("atom dictionary required for atom-seq-u16x4 slot")
-        return dictionary.decode_refs(payload)
+            raise ValueError("atom dictionary required")
+        return dictionary.decode_slot(payload)
     if encoding == "utf8":
         raw = payload.split(b"\x00", 1)[0]
         return raw.decode("utf-8", errors="strict")
-    raise ValueError(f"unsupported local slot encoding: {encoding}")
+    raise ValueError(f"unsupported slot encoding: {encoding}")
