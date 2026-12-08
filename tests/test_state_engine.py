@@ -135,6 +135,55 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
                          ApplyResult.DROP_EXPIRED_LEASE)
 
+    def test_admission_vectors_execute_as_shared_contract(self):
+        root = Path(__file__).resolve().parents[1]
+        fixture = json.loads((root / "vectors.json").read_text())
+        for vector in fixture["admission_vectors"]:
+            with self.subTest(vector=vector["name"]):
+                anchors = c.pack_anchor(340000000, -1184000000)
+                engine = StateEngine(
+                    anchors,
+                    peer_lease_ms=vector.get("peer_lease_ms", 45000),
+                    page_lease_ms=vector.get("page_lease_ms", 60000),
+                )
+                engine.register_template(1, slots={1, 2}, actions={1})
+                now = vector["initial_now_ms"]
+                local_hash = engine.anchor_hash
+
+                def build(spec):
+                    op = spec["op"]
+                    if op == "HELLO":
+                        table_hash = spec["table_hash"]
+                        if table_hash == "$LOCAL_CRC32":
+                            table_hash = local_hash
+                        elif table_hash == "$LOCAL_CRC32_XOR_1":
+                            table_hash = local_hash ^ 1
+                        return c.pack_hello(spec["node_id"], 0, table_hash, 1)
+                    if op == "WEB_OPEN":
+                        return c.pack_web_open(spec["page_id"], spec["template_id"],
+                                               spec["node_id"], 0, 0, "node")
+                    if op == "WEB_PATCH":
+                        return c.pack_web_patch(spec["page_id"], spec["slot_id"],
+                                                spec.get("chunk_idx", 0), spec.get("value", ""))
+                    if op == "WEB_PATCH_EX":
+                        return c.pack_web_patch_ex(spec["node_id"], spec["page_id"],
+                                                   spec["slot_id"], spec.get("value", ""))
+                    if op == "WEB_ACTION":
+                        return c.pack_web_action(spec["page_id"], spec["btn_id"],
+                                                 spec["sender_id"])
+                    if op == "TABLE_PTR":
+                        return c.pack_table_ptr(spec["anchor_idx"], 0, 0, 1)
+                    raise AssertionError("unknown vector operation: " + op)
+
+                for setup in vector["setup"]:
+                    result = engine.apply(build(setup), setup.get("at_ms", now),
+                                          peer_id=setup.get("peer_id"))
+                    self.assertEqual(result.reason, ApplyResult.APPLIED)
+                now += vector.get("advance_ms", 0)
+                frame = vector["frame"]
+                result = engine.apply(build(frame), now, peer_id=frame.get("peer_id"))
+                self.assertEqual(result.reason.value, vector["expected"])
+
     def test_state_digest_golden_vectors(self):
         root = Path(__file__).resolve().parents[1]
         fixture = json.loads((root / "vectors.json").read_text())
