@@ -26,3 +26,11 @@ The JavaScript tests consume the same `vectors.json` admission and state-digest 
 For UDP testing, send a single 13-byte datagram to `127.0.0.1:9150`; valid frames are fanned out to browser clients. This is a local development prototype, not a hardened network service.
 
 The current demo is a software receiver and local browser integration. It does not yet implement the production bridge's `/directory.json` HTTP endpoint, radio transport, store-and-forward relay policy, or RF hardware behavior.
+
+## Gateway Translator / internet bridge
+
+The Gateway Translator runs only on a node with upstream connectivity. It fetches remote HTTPS/API content, extracts bounded fields, maps common values to locally precompiled dictionary tokens, and publishes them through local LWeb13 templates. Offline nodes render the cached template and received slot values; they do not fetch or execute remote HTML.
+
+The gateway advertises a local page with `0x20 WEB_OPEN`, receives a locally declared `0x22 WEB_ACTION`, performs the upstream fetch, and returns independent `0x23 WEB_PATCH_EX` updates. Every 0x23 value is at most eight bytes and targets one exact `(node_id,page_id,slot_id)`. There is no chunk index or reassembly: never split one long value across repeated patches to the same slot. Use dictionary tokens or separate independently renderable slots instead.
+
+The RFC is the sole normative authority. `vectors.json` captures RFC-derived conformance cases; Python is the executable reference implementation used to validate those cases; JavaScript and firmware are downstream implementations.
