@@ -1,0 +1,15 @@
+{
+  "format": "RP13ATOM-source-v1",
+  "description": "Compile this source into atoms.bin; IDs are deployment-local and immutable once provisioned.",
+  "atoms": {
+    "1": "RAIN",
+    "2": "ING",
+    "3": "SUN",
+    "4": "NY",
+    "5": "CLEAR",
+    "6": "WIND",
+    "7": "HIGH",
+    "8": "VENICE",
+    "9": "BEACH"
+  }
+}

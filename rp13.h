@@ -1,0 +1,49 @@
+#ifndef RP13_H
+#define RP13_H
+#include <stdint.h>
+#include <stddef.h>
+#define RP13_MTU 13u
+#define RP13_VER_V1 0u
+#define RP13_VER_V2_ENC 1u /* reserved; 19-byte profile not specified */
+#define RP13_VER_SHIFT 6u
+#define RP13_VER_MASK 0xC0u
+#define RP13_OP_MASK 0x3Fu
+#define RP13_OP_HELLO 0x01u
+#define RP13_OP_KEYFRAME 0x10u
+#define RP13_OP_TABLE_PTR 0x11u
+#define RP13_OP_FAX_DELTA 0x12u
+#define RP13_OP_WEB_OPEN 0x20u
+#define RP13_OP_WEB_PATCH 0x21u
+#define RP13_OP_WEB_ACTION 0x22u
+#define RP13_OP_WEB_PATCH_EX 0x23u /* Host-attributed LWeb13 DOM patch */
+#define RP13_CAP_GPS (1u<<0)
+#define RP13_CAP_TABLE (1u<<1)
+#define RP13_CAP_FAX (1u<<2)
+#define RP13_CAP_WEB (1u<<3)
+#define RP13_CAP_RELAY (1u<<4)
+#pragma pack(push,1)
+typedef struct { uint8_t ver_op; uint8_t body[12]; } rp13_frame_t;
+typedef struct { uint8_t ver_op; uint8_t node_id_be[2]; uint8_t caps_be[2]; uint8_t table_hash_be[4]; uint8_t uptime_be[4]; } rp13_hello_t;
+typedef struct { uint8_t ver_op; uint8_t node_id_be[2]; uint8_t lat_e7_be[4]; uint8_t lon_e7_be[4]; uint8_t tick_be[2]; } rp13_keyframe_t;
+typedef struct { uint8_t ver_op; uint8_t anchor_idx_be[2]; uint8_t dx_be[2]; uint8_t dy_be[2]; uint8_t state_id_be[2]; uint8_t aux[4]; } rp13_table_ptr_t;
+typedef struct { uint8_t ver_op; uint8_t row_y_be[2]; uint8_t xor_mask[10]; } rp13_fax_delta_t;
+typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t tpl_id; uint8_t node_id_be[2]; uint8_t theme; uint8_t flags; uint8_t slug_short[6]; } rp13_web_open_t;
+typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t slot_id; uint8_t chunk_idx; uint8_t utf8_bytes[9]; } rp13_web_patch_t;
+typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t btn_id; uint8_t sender_id_be[2]; uint8_t arg_bytes[8]; } rp13_web_action_t;
+typedef struct { uint8_t ver_op; uint8_t node_id_be[2]; uint8_t page_id; uint8_t slot_id; uint8_t utf8_bytes[8]; } rp13_web_patch_ex_t;
+#pragma pack(pop)
+#if defined(__cplusplus)
+static_assert(sizeof(rp13_frame_t)==13,"frame size");
+static_assert(sizeof(rp13_hello_t)==13,"hello size");
+static_assert(sizeof(rp13_keyframe_t)==13,"keyframe size");
+static_assert(sizeof(rp13_table_ptr_t)==13,"table ptr size");
+static_assert(sizeof(rp13_fax_delta_t)==13,"fax size");
+static_assert(sizeof(rp13_web_open_t)==13,"web open size");
+static_assert(sizeof(rp13_web_patch_t)==13,"web patch size");
+static_assert(sizeof(rp13_web_action_t)==13,"web action size");
+static_assert(sizeof(rp13_web_patch_ex_t)==13,"web patch ex size");
+#endif
+static inline uint8_t rp13_make_ver_op(uint8_t ver,uint8_t op){return (uint8_t)(((ver&3u)<<6)|(op&0x3fu));}
+static inline uint8_t rp13_get_ver(uint8_t b){return (uint8_t)((b&RP13_VER_MASK)>>6);}
+static inline uint8_t rp13_get_op(uint8_t b){return (uint8_t)(b&RP13_OP_MASK);}
+#endif

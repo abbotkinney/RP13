@@ -1,0 +1,20 @@
+import unittest
+from audio_fsk_transport import crc16_ccitt, demodulate_pcm, envelope, modulate_pcm
+
+class AudioFskTests(unittest.TestCase):
+    def test_crc_check_value(self):
+        self.assertEqual(crc16_ccitt(b"123456789"), 0x29B1)
+
+    def test_envelope_preserves_exact_13_byte_frame(self):
+        frame = bytes.fromhex("010001000fdeadbeef00000e10")
+        packet = envelope(frame)
+        self.assertEqual(packet[:10], bytes([0x55] * 8) + bytes.fromhex("D391"))
+        self.assertEqual(packet[10:23], frame)
+        self.assertEqual(len(packet), 25)
+
+    def test_pcm_round_trip(self):
+        frame = bytes.fromhex("230007010256454e4943450000")
+        self.assertEqual(demodulate_pcm(modulate_pcm(frame)), frame)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,43 +1,26 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RP13 Live Viewer</title>
-<style>
-body{background:#0d1117;color:#c9d1d9;font:14px monospace;margin:20px}.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}canvas{width:480px;height:360px;border:2px solid #30363d;image-rendering:pixelated;background:#000}.panel{background:#161b22;padding:14px;border:1px solid #30363d;border-radius:6px;min-width:300px}button{background:#238636;color:white;border:0;padding:9px;margin:4px;cursor:pointer}button.alt{background:#1f6feb}button.stop{background:#da3633}pre{background:#010409;padding:8px;overflow-wrap:anywhere}.muted{color:#8b949e}
-</style></head><body>
-<h2>RP13 — Reverse-Pointer 13</h2>
-<p>Binary pointer receiver. The sender transmits an anchor index plus signed deltas; this viewer resolves it against the generated shared anchor table. No text-message payload.</p>
-<div class="row"><div><canvas id="screen" width="80" height="60"></canvas><div>
-<button id="start">▶ Run local simulator</button><button id="stop" class="stop">■ Stop</button>
-<button id="ws" class="alt">Connect live bridge</button><button id="serial" class="alt">Connect USB Serial</button>
-</div></div><div class="panel">
-<div>Status: <span id="status">Loading anchor table…</span></div>
-<div>Shared anchors: <span id="anchorCount">—</span></div>
-<div>Packets: <span id="count">0</span> | Bytes/s: <span id="bps">0</span></div>
-<div>Resolved position: <span id="gps">—</span></div>
-<div>Reverse pointer: <span id="ptr">—</span></div>
-<div>Last 13-byte frame:</div><pre id="hex">—</pre>
-<p class="muted">Map table: generated from gen_anchors.py. Sender and receiver must use the same table revision/order.</p>
-</div></div>
-<script src="anchors.js"></script>
-<script>
-const cfg=window.RP13_ANCHORS;
-const W=80,H=60,N=10,fb=Array.from({length:H},()=>new Uint8Array(N));
-const canvas=document.querySelector("#screen"),ctx=canvas.getContext("2d"),img=ctx.createImageData(W,H);
-let count=0,bytes=0,timer=null,reader=null,serialPort=null,ws=null;
-const $=s=>document.querySelector(s);
-if(!cfg||!Array.isArray(cfg.table)||!cfg.table.length){$("status").textContent="Anchor table missing. Run python gen_anchors.py in the repo.";throw new Error("RP13 generated anchors.js missing");}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RP-13 Unified Viewer</title><style>body{background:#0d1117;color:#c9d1d9;font:14px monospace;margin:20px}.row{display:flex;gap:18px;flex-wrap:wrap}canvas{width:480px;height:360px;border:2px solid #30363d;image-rendering:pixelated;background:#000}.panel{background:#161b22;padding:14px;border:1px solid #30363d;border-radius:6px;min-width:300px}button{background:#238636;color:white;border:0;padding:9px;margin:4px;cursor:pointer}pre{background:#010409;padding:8px;overflow-wrap:anywhere}.muted{color:#8b949e}</style></head><body>
+<h2>RP-13 — Unified Reverse-Pointer Viewer</h2><p>13-byte v1 frames. Byte 0 = version[7:6] | opcode[5:0]. This viewer resolves anchors locally; no text chat.</p>
+<div class="row"><div><canvas id="screen" width="80" height="60"></canvas><p><button id="start">Run simulator</button><button id="stop">Stop</button><button id="ws">Connect bridge</button></p></div><div class="panel"><div>Status: <span id="status">Loading…</span></div><div>Anchors: <span id="anchorCount">—</span></div><div>Packets: <span id="count">0</span> | Bytes/s: <span id="bps">0</span></div><div>Node: <span id="node">—</span></div><div>Position: <span id="gps">—</span></div><div>Pointer: <span id="ptr">—</span></div><div>Table CRC-32: <span id="hash">—</span></div><pre id="hex">—</pre></div></div>
+<script src="anchors.js"></script><script>
+const cfg=window.RP13_ANCHORS,W=80,H=60,N=10,fb=Array.from({length:H},()=>new Uint8Array(N)),$=s=>document.querySelector(s);
+let count=0,bytes=0,timer=null,ws=null,tick=0;
+if(!cfg?.table?.length){$("status").textContent="anchors.js missing; run python gen_anchors.py";throw Error("anchor table missing")}
 $("anchorCount").textContent=cfg.table.length+" ("+cfg.cols+" × "+cfg.rows+")";
-$("status").textContent="Ready — shared anchor table loaded";
-function render(){for(let y=0;y<H;y++)for(let x=0;x<W;x++){const on=(fb[y][x>>3]>>(7-(x&7)))&1,i=(y*W+x)*4;img.data[i]=on?60:10;img.data[i+1]=on?235:10;img.data[i+2]=on?130:15;img.data[i+3]=255;}ctx.putImageData(img,0,0);}
-setInterval(()=>{$("bps").textContent=bytes;bytes=0;},1000);
-function makePointer(lat,lon,node,state){const dlat=cfg.stepLat,dlon=cfg.stepLon;const r=Math.min(cfg.rows-1,Math.max(0,Math.floor((lat-cfg.minLat)/dlat+0.5)));const c=Math.min(cfg.cols-1,Math.max(0,Math.floor((lon-cfg.minLon)/dlon+0.5)));const idx=r*cfg.cols+c,a=cfg.table[idx],dx=Math.round(lon*1e7)-a.lon,dy=Math.round(lat*1e7)-a.lat;if(!a||dx < -32768||dx>32767||dy < -32768||dy>32767)throw new Error("Reverse pointer offset overflow");const p=new Uint8Array(13),v=new DataView(p.buffer);p[0]=(2<<4)|(node&15);v.setUint16(1,idx);v.setInt16(3,dx);v.setInt16(5,dy);v.setUint16(7,state);return p;}
-function ingest(data){const u=data instanceof Uint8Array?data:new Uint8Array(data);if(u.length!==13){$("status").textContent="Rejected non-13-byte frame ("+u.length+")";return;}const v=new DataView(u.buffer,u.byteOffset,13),mode=u[0]>>4,node=u[0]&15,ptr=v.getUint16(1,false);count++;bytes+=13;$("count").textContent=count;$("hex").textContent=[...u].map(x=>x.toString(16).padStart(2,"0")).join(" ");
-if(mode===1){$("gps").textContent=(v.getInt32(3,false)/1e7).toFixed(7)+", "+(v.getInt32(7,false)/1e7).toFixed(7)+" (absolute keyframe)";}
-else if(mode===2){if(ptr>=cfg.table.length){$("ptr").textContent="Rejected: anchor "+ptr+" is not in shared table";return;}const a=cfg.table[ptr],dx=v.getInt16(3,false),dy=v.getInt16(5,false),state=v.getUint16(7,false),lat=(a.lat+dy)/1e7,lon=(a.lon+dx)/1e7;if(lat < -90||lat>90||lon < -180||lon>180){$("ptr").textContent="Rejected: resolved coordinate out of range";return;}$("gps").textContent=lat.toFixed(7)+", "+lon.toFixed(7);$("ptr").textContent="node "+node+" → anchor "+ptr+" ("+a.name+"), dx "+dx+", dy "+dy+", state "+state;}
-else if(mode===3){if(ptr>=H){$("status").textContent="Rejected: scanline "+ptr+" out of range";return;}for(let i=0;i<N;i++)fb[ptr][i]^=u[3+i];render();}
-else $("status").textContent="Unsupported frame mode "+mode;}
-let tick=0;function start(){stop();$("status").textContent="Local reverse-pointer simulator running";tick=0;timer=setInterval(()=>{tick++;if(tick%20===0){const lat=34.0+0.00012*Math.sin(tick/18),lon=-118.45+0.00016*Math.cos(tick/18);ingest(makePointer(lat,lon,1,tick&65535));return;}const y=tick%H,p=new Uint8Array(13),next=new Uint8Array(10);p[0]=0x31;new DataView(p.buffer).setUint16(1,y);const x=Math.floor((Math.sin(tick/8+y/6)+1)*35);next[x>>3]|=1<<(7-(x&7));for(let i=0;i<10;i++)p[i+3]=fb[y][i]^next[i];ingest(p);},25);}
-function stop(){if(timer)clearInterval(timer);timer=null;}
-$("start").onclick=start;$("stop").onclick=()=>{stop();$("status").textContent="Stopped";};
-$("ws").onclick=()=>{stop();ws=new WebSocket("ws://localhost:8765");ws.binaryType="arraybuffer";ws.onopen=()=>$("status").textContent="Live bridge connected";ws.onmessage=e=>ingest(e.data);ws.onclose=()=>$("status").textContent="WebSocket closed";ws.onerror=()=>$("status").textContent="WebSocket error — start live_bridge.py first";};
-$("serial").onclick=async()=>{if(!("serial" in navigator)){alert("WebSerial requires supported Chromium and a secure context (localhost is allowed).");return;}try{stop();serialPort=await navigator.serial.requestPort();await serialPort.open({baudRate:115200});reader=serialPort.readable.getReader();$("status").textContent="USB serial connected";let pending=new Uint8Array(0);while(true){const {value,done}=await reader.read();if(done)break;const merged=new Uint8Array(pending.length+value.length);merged.set(pending);merged.set(value,pending.length);let off=0;while(merged.length-off>=13){ingest(merged.slice(off,off+13));off+=13;}pending=merged.slice(off);}}catch(e){$("status").textContent="Serial: "+e.message;}};
+setInterval(()=>{$("bps").textContent=bytes;bytes=0},1000);
+function header(op){return op&63}
+function frame(op,body){if(body.length!==12)throw Error("body must be 12 bytes");return new Uint8Array([header(op),...body])}
+function u16(n){return [n>>8,n&255]} function i16(n){return u16(n&65535)}
+function tablePtr(lat,lon,node,state){const r=Math.min(cfg.rows-1,Math.max(0,Math.floor((lat-cfg.minLat)/cfg.stepLat+.5))),c=Math.min(cfg.cols-1,Math.max(0,Math.floor((lon-cfg.minLon)/cfg.stepLon+.5))),idx=r*cfg.cols+c,a=cfg.table[idx],dx=Math.round(lon*1e7)-a.lon,dy=Math.round(lat*1e7)-a.lat;return frame(0x11,[...u16(idx),...i16(dx),...i16(dy),...u16(state),0,0,0,0])}
+function ingest(data){const b=data instanceof Uint8Array?data:new Uint8Array(data);if(b.length!==13)return drop("bad frame length "+b.length);const ver=b[0]>>6,op=b[0]&63;if(ver!==0)return drop("unsupported version "+ver);const v=new DataView(b.buffer,b.byteOffset,13),body=b.slice(1);count++;bytes+=13;$("count").textContent=count;$("hex").textContent=[...b].map(x=>x.toString(16).padStart(2,"0")).join(" ");
+if(op===1){const id=v.getUint16(1),hash=v.getUint32(5);$("node").textContent=id;$("hash").textContent="0x"+hash.toString(16).padStart(8,"0");$("status").textContent="HELLO_BEACON";return}
+if(op===0x10){const id=v.getUint16(1),lat=v.getInt32(3)/1e7,lon=v.getInt32(7)/1e7;$("node").textContent=id;$("gps").textContent=lat.toFixed(7)+", "+lon.toFixed(7);$("status").textContent="KEYFRAME_GPS";return}
+if(op===0x11){const idx=v.getUint16(1);if(idx>=cfg.table.length)return drop("unknown anchor "+idx);const a=cfg.table[idx],dx=v.getInt16(3),dy=v.getInt16(5),lat=(a.lat+dy)/1e7,lon=(a.lon+dx)/1e7;if(lat < -90||lat>90||lon < -180||lon>180)return drop("coordinate out of range");$("gps").textContent=lat.toFixed(7)+", "+lon.toFixed(7);$("ptr").textContent="anchor "+idx+" "+a.name+" · dx "+dx+" dy "+dy+" · state "+v.getUint16(7);$("status").textContent="TABLE_PTR";return}
+if(op===0x12){const y=v.getUint16(1);if(y>=H)return drop("row out of range");for(let i=0;i<10;i++)fb[y][i]^=b[i+3];render();$("status").textContent="FAX_DELTA";return}
+if(op>=0x20&&op<=0x22){$("status").textContent="LWeb13 opcode 0x"+op.toString(16).padStart(2,"0");return}
+drop("unknown opcode "+op)}
+function drop(s){$("status").textContent="Dropped: "+s}
+function render(){const c=$("screen").getContext("2d"),im=c.createImageData(W,H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const on=(fb[y][x>>3]>>(7-(x&7)))&1,k=(y*W+x)*4;im.data[k]=on?60:10;im.data[k+1]=on?235:10;im.data[k+2]=on?130:15;im.data[k+3]=255}c.putImageData(im,0,0)}
+function stop(){if(timer)clearInterval(timer);timer=null}
+$("stop").onclick=stop;$("start").onclick=()=>{stop();tick=0;$("status").textContent="Simulating canonical v1";timer=setInterval(()=>{tick++;if(tick%20===0){ingest(tablePtr(34+.00012*Math.sin(tick/18),-118.45+.00016*Math.cos(tick/18),1,tick&65535));return}const y=tick%H,next=new Uint8Array(10),x=Math.floor((Math.sin(tick/8+y/6)+1)*35);next[x>>3]|=1<<(7-(x&7));const body=[...u16(y),...Array.from({length:10},(_,i)=>fb[y][i]^next[i])];ingest(frame(0x12,body));for(let i=0;i<10;i++)fb[y][i]=next[i];},25)};
+$("ws").onclick=()=>{stop();ws=new WebSocket("ws://127.0.0.1:8765");ws.binaryType="arraybuffer";ws.onopen=()=>$("status").textContent="Bridge connected";ws.onmessage=e=>ingest(e.data);ws.onerror=()=>drop("start live_bridge.py first");ws.onclose=()=>drop("bridge disconnected")};
 </script></body></html>

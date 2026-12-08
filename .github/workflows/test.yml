@@ -1,13 +1,11 @@
-name: RP13 tests
-
+name: RP13 and LWeb13 conformance
 on:
   push:
-    branches: [main]
+    branches: [main, lweb13-v1-open-join]
   pull_request:
   workflow_dispatch:
-
 jobs:
-  reverse-pointer-roundtrip:
+  protocol-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,8 +13,24 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python sources
-        run: python -m py_compile gen_anchors.py rp13_codec.py tests/test_reverse_pointer.py
-      - name: Run reverse-pointer tests
+        run: python -m compileall -q .
+      - name: Golden vectors and Postel fuzzer
+        run: python test_conformance.py
+      - name: Unit tests
         run: python -m unittest discover -s tests -v
-      - name: Generate anchor artifacts
+      - name: Compile and exercise C dispatch table
+        run: gcc -std=gnu11 -Wall -Wextra -Werror -I. rp13_dispatch.c tests/test_dispatch.c -o /tmp/rp13-dispatch-test && /tmp/rp13-dispatch-test
+      - name: Compile and exercise portable C atom decoder
+        run: gcc -std=c11 -Wall -Wextra -Werror -Isrc src/rp13_atoms.c tests/test_atoms.c -o /tmp/rp13-atoms-test && /tmp/rp13-atoms-test
+      - name: Generate canonical anchors and CRC-32
         run: python gen_anchors.py
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JavaScript receiver parity tests
+        run: node --test tests-js/*.test.mjs
+      - name: Check embedded browser module syntax
+        run: |
+          python -c "from pathlib import Path; import re; s=Path('lweb13.html').read_text(); m=re.search(r'<script type=\"module\">(.*?)</script>', s, re.S); assert m, 'module script missing'; Path('/tmp/lweb13-inline.mjs').write_text(m.group(1))"
+          node --check /tmp/lweb13-inline.mjs

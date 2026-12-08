@@ -1,30 +1,61 @@
-# RP13 — Reverse-Pointer 13
+# RP-13 / LWeb13 — Reverse-Pointer Mesh
 
-Experimental fixed-length 13-byte binary protocol for receiver-side lookup tables, telemetry references, and XOR scanline updates.
+**Canonical wire contract:** [RFC0001-DRAFT.md](RFC0001-DRAFT.md). This document supersedes the early prototype nibble-mode/node header. All v1 frames use byte 0 = version[7:6] | opcode[5:0], exactly 13 bytes, big-endian.
 
-**Important meaning:** RP13 is a reverse-pointer protocol, not a text-message or chat protocol. A frame carries compact references (such as an anchor index, row index, state ID, and deltas). The receiver resolves those references against matching local tables/state. The bytes are not intended to be rendered as received text.
-
-## Files
-- `SPEC.md`: byte-level draft specification.
-- `rp13_codec.py`: strict reverse-pointer encoder and receiver-side resolver.
-- `tests/test_reverse_pointer.py`: repeatable round-trip and rejection tests.
-- `gen_anchors.py`: geographic anchor-grid generator.
-- `anchors.js` is the committed browser-side shared anchor table (1,590 entries, 30 × 53); rerun `python3 gen_anchors.py` after changing the geographic grid to regenerate `anchors.rs`, `anchors.py`, `anchors.js`, `anchors.bin`, and `anchors.json`.
-- `rp13_lora_bridge.ino`: ESP32 USB serial ↔ LoRa bridge starter.
-- `index.html`: standalone viewer and simulator.
-- `live_bridge.py`: webcam/synthetic scanline source with WebSocket, UDP, and optional serial output.
-
-## Repeatable reverse-pointer test
-From the repository root:
-
-```sh
-python3 -m unittest discover -s tests -v
-python3 gen_anchors.py
-```
-
-The test creates a shared anchor grid, encodes known coordinates as a 13-byte reverse-pointer frame, decodes it using the receiver's anchor table, and asserts the reconstructed E7 coordinates exactly match the source. The browser viewer loads the same generated `anchors.js` table and resolves live mode-0x2 frames against it. It also checks all four configured map corners and rejects malformed frames, unknown pointers, wrong modes, and i16 overflow.
+RP-13 is not a chat or text-message protocol. Nodes exchange compact reverse pointers, state identifiers, and binary deltas. Receivers resolve them against matching local tables and cached UI. Node IDs are 16-bit fields in discovery/keyframe payloads; they are not encoded in the header.
 
 ## Quick start
-Open the [live browser viewer](https://raw.githack.com/abbotkinney/RP13/main/index.html) (the CDN preview may show a one-time confirmation page). Click **Run local simulator** to watch the browser create and resolve real 13-byte reverse-pointer frames against all 1,590 generated anchors. To connect a live local bridge, install `websockets`, `pyserial`, and optionally `opencv-python`; run `python3 live_bridge.py --simulate`, then click **Connect live bridge** in the viewer. The bridge emits reverse-pointer GPS references plus XOR scanline updates over WebSocket, UDP broadcast, and optional USB serial.
 
-**Prototype warning:** RP13 has no authentication, encryption, integrity check, acknowledgements, or retransmission. Do not send sensitive data. Configure LoRa pins and regional radio parameters for the exact board and comply with local spectrum rules. XOR video requires a shared baseline and can diverge after packet loss; periodic full-row refresh/resynchronization is needed. Both ends must use identical anchor tables and ordering.
+```sh
+python3 gen_anchors.py
+python3 test_conformance.py
+python3 -m unittest discover -s tests -v
+python3 -m pip install websockets
+python3 live_bridge.py --simulate --node 1
+```
+
+Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for the LWeb13 cached-template browser. The local bridge exposes WebSocket port 8765 and UDP broadcast port 9150. A browser uses WebSocket; browsers do not directly open arbitrary UDP sockets.
+
+## Canonical files
+
+- `RFC0001-DRAFT.md` — single normative v1 draft.
+- `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
+- `rp13_codec.py` — canonical Python codec and anchor CRC helper.
+- `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
+- `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.
+- `vectors.json` — golden byte vectors.
+- `test_conformance.py` — golden-vector validator and deterministic Postel-style fuzz test.
+- `tests/test_receiver_state.py` — receiver directory, lease, anchor, FAX, and template lookup tests.
+- `gen_anchors.py` — emits shared tables, anchors.bin, and CRC-32 hash metadata.
+- `live_bridge.py` — HELLO, TABLE_PTR and FAX_DELTA generator/bridge.
+- `index.html` — RP-13 viewer; `lora_web.html` / `lweb13.html` — LWeb13 UI.
+- `rp13_lora_bridge.ino` — SX1262 serial/radio relay starter.
+- `esp32_portal.ino` — ESP32 AP/captive-portal + WebSocket/UDP + host-attributed LWeb directory and queued CAD/TX starter.
+
+## Interoperability rules
+
+Use identical canonical anchor bytes/order. HELLO advertises CRC-32/IEEE over anchors.bin. Reject TABLE_PTR from peers with a mismatched hash. A CRC detects accidental mismatch; it is not a security feature. v1 is plaintext and unauthenticated. Do not send secrets or sensitive coordinates. See RFC section 6 for identity, security, transport, and regional RF caveats.
+
+The LoRa sketch is a hardware starter, not a verified RF deployment. Check board pinout, antenna, channel plan, transmit power, airtime, and regional rules before transmitting.
+
+## ESP32 portal bring-up
+
+The portal sketch targets the Heltec WiFi LoRa 32 V3 pin mapping shown in the source. Install Arduino-ESP32, RadioLib, ESPAsyncWebServer, AsyncTCP, and the ESP32 DNSServer/WiFiUDP libraries. Select the exact board and verify its pinout, SX1262 TCXO/RF-switch configuration, antenna, regional operating limits, and the installed library versions before powering the transmitter. The sketch is an integration skeleton and has not yet been compiled or hardware-tested. Its PHY constants are experimental examples, not a regulatory profile.
+
+
+## Multi-board ESP32 portal builds
+
+The root-level `esp32_portal.ino` is compiled by PlatformIO through `src/portal.cpp`.
+Two environments are configured:
+
+- `heltec_v3`: Heltec WiFi LoRa 32 V3, SX1262 SPI on GPIO 9/11/10 with NSS 8, DIO1 14, reset 12, and BUSY 13. The integrated RF switch is configured through SX1262 DIO2.
+- `xiao_esp32s3_b2b`: Seeed XIAO ESP32-S3 with the Wio-SX1262 B2B module. SPI uses SCK 7, MISO 8, MOSI 9, NSS 41; DIO1 39, reset 42, BUSY 40; RF_SW GPIO 38 is configured HIGH for RX and LOW for TX.
+
+Build locally with PlatformIO:
+
+```sh
+pio run -e heltec_v3
+pio run -e xiao_esp32s3_b2b
+```
+
+GitHub Actions runs `test_conformance.py` and compiles both environments on pushes to `main` / `lweb13-v1-open-join` and on pull requests. A successful compile is not a substitute for testing the exact board revision, antenna path, RF switch, and regional RF configuration on hardware.

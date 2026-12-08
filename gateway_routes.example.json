@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "description": "Example static LWeb13 gateway route map; replace destinations and provision matching templates locally.",
+  "routes": [
+    {
+      "route_id": "weather",
+      "host_node_id": 7,
+      "page_id": 2,
+      "btn_id": 1,
+      "protocol": "webhook",
+      "destination": "https://gateway.example.invalid/hooks/weather",
+      "method": "POST",
+      "event_slots": {"headline": 1, "status": 2, "summary": 3},
+      "token_map": {"Mostly sunny": "WX_SUN"},
+      "single_flight": true
+    },
+    {
+      "route_id": "venice-weather-feed",
+      "host_node_id": 7,
+      "page_id": 3,
+      "btn_id": 1,
+      "protocol": "mqtt",
+      "destination": "venice/weather",
+      "event_slots": {"temperature": 4, "condition": 5},
+      "token_map": {"Mostly sunny": "WX_SUN"},
+      "single_flight": true
+    }
+  ]
+}

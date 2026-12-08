@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate RP13 anchor tables for Rust, Python, JavaScript and binary."""
-import json, math, struct
+import json, math, struct, zlib
 from pathlib import Path
 
 MIN_LAT, MAX_LAT = 33.9500, 34.0800
@@ -80,13 +80,17 @@ def export(anchors, dlat, dlon, cols, rows):
     (OUT/"anchors.js").write_text("\n".join(js+["  ]","};",""]), encoding="utf-8")
     with (OUT/"anchors.bin").open("wb") as f:
         for a in anchors: f.write(struct.pack("!ii",a["lat_e7"],a["lon_e7"]))
+    raw = (OUT/"anchors.bin").read_bytes()
+    table_hash = zlib.crc32(raw) & 0xFFFFFFFF
     meta = {"format":"RP13-ANCHORS-1","count":len(anchors),"grid_cols":cols,
             "grid_rows":rows,"step_m_approx":STEP_METERS,
-            "binary_entry":"big-endian i32 lat_e7, i32 lon_e7"}
+            "binary_entry":"big-endian i32 lat_e7, i32 lon_e7",
+            "table_hash_crc32":f"0x{table_hash:08x}","table_hash_decimal":table_hash}
     (OUT/"anchors.json").write_text(json.dumps(meta,indent=2)+"\n",encoding="utf-8")
 
 if __name__ == "__main__":
     grid,dlat,dlon,cols,rows = build_anchor_grid(MIN_LAT,MAX_LAT,MIN_LON,MAX_LON)
     if len(grid)>65536: raise SystemExit("anchor grid exceeds u16 pointer capacity")
     export(grid,dlat,dlon,cols,rows)
-    print(f"Generated {len(grid)} anchors ({len(grid)*8} binary bytes).")
+    raw = (OUT/"anchors.bin").read_bytes()
+    print(f"Generated {len(grid)} anchors ({len(raw)} binary bytes); CRC-32=0x{zlib.crc32(raw)&0xffffffff:08x}.")

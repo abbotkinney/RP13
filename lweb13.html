@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LWeb13 Reverse-Pointer Browser</title>
+<style>
+:root{color-scheme:dark}body{background:#0b0f14;color:#e6edf3;font:14px ui-monospace,monospace;max-width:760px;margin:22px auto;padding:0 14px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:#0d1117;padding:12px;border:1px solid #30363d;border-radius:8px}
+.value{font-size:21px;color:#58a6ff;margin-top:8px;overflow-wrap:anywhere}button{background:#238636;color:white;border:0;border-radius:6px;padding:10px;margin:4px;cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}.muted{color:#8b949e}.good{color:#3fb950}.bad{color:#f85149}
+</style>
+<script src="./anchors.js"></script>
+</head>
+<body>
+<h2>LWeb13 / RP-Web</h2>
+<p class="muted">Cached local templates and symbol tables. Frames carry 13-byte reverse pointers and state changes—not chat or HTML.</p>
+<div class="card">
+  <span id="status">Starting local receiver…</span> · RX <b id="rx">0</b> · TX <b id="tx">0</b>
+  <div class="grid">
+    <div class="tile">NETWORK_STATUS<div id="network" class="value">UNKNOWN</div></div>
+    <div class="tile">NODE_COUNT<div id="nodes" class="value">—</div></div>
+    <div class="tile">SURF_CONDITIONS<div id="surf" class="value">—</div></div>
+    <div class="tile">COMMUNITY_BOARD<div id="board" class="value">HIDDEN</div></div>
+  </div>
+  <p><button id="checkin">CHECK_IN · action 1</button><button id="openBoard">OPEN_BOARD · action 2</button><button id="closeBoard">CLOSE_BOARD · action 2</button></p>
+</div>
+<div class="card">
+  <b>Receiver state</b>
+  <div id="directory">No active pages</div>
+  <pre id="hex">—</pre><div id="detail">Waiting for a 13-byte frame…</div>
+</div>
+<script type="module">
+import {StateEngine,OP} from "./rp13_state_engine.js";
+const $=id=>document.getElementById(id);
+const cfg=window.RP13_ANCHORS;
+if(!cfg?.table?.length){$("status").textContent="anchors.js missing";throw Error("anchor table missing");}
+const anchorsBin=new Uint8Array(cfg.table.length*8),av=new DataView(anchorsBin.buffer);
+cfg.table.forEach((a,i)=>{av.setInt32(i*8,a.lat,false);av.setInt32(i*8+4,a.lon,false);});
+const engine=new StateEngine(anchorsBin);
+engine.registerTemplate(1,[1,2,3],[1,2,3]);
+let ws=null,rx=0,tx=0,localNodeId=1,hostNodeId=null,pageId=1;
+const now=()=>Math.floor(performance.now());
+const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join(" ");
+function frame(op,body){if(body.length!==12)throw Error("body must be 12 bytes");return new Uint8Array([op,...body]);}
+function u16(n){return [n>>8,n&255];}
+function renderDirectory(){
+  const rows=engine.stateDigest().web_directory;
+  $("directory").textContent=rows.length?rows.map(p=>"node "+p.node_id+" / page "+p.page_id+" / template "+p.template_id+" / expires "+p.expires_at_ms).join("\n"):"No active pages";
+}
+function renderSlot(slot,value){
+  if(slot===1)$("network").textContent=value;
+  else if(slot===2)$("nodes").textContent=value;
+  else if(slot===3)$("surf").textContent=value;
+}
+function receive(data){
+  const b=data instanceof Uint8Array?data:new Uint8Array(data);
+  const result=engine.applyFrame(b,now(),null);
+  rx++;$("rx").textContent=rx;$("hex").textContent=hex(b);
+  if(result.reason!=="APPLIED"){
+    $("status").innerHTML='<span class="bad">'+result.reason+"</span>";
+    $("detail").textContent=result.detail||("Frame rejected · opcode "+(result.opcode??"unknown"));
+    renderDirectory();return;
+  }
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength),op=b[0]&63;
+  if(op===OP.WEB_OPEN){
+    hostNodeId=v.getUint16(3,false);pageId=b[1];
+    $("status").textContent="WEB_OPEN · local template "+b[2]+" · host "+hostNodeId;
+    $("detail").textContent="Resolved page locally: "+new TextDecoder().decode(b.slice(7,13)).replace(/\0/g,"");
+  }else if(op===OP.WEB_PATCH||op===OP.WEB_PATCH_EX){
+    const slot=op===OP.WEB_PATCH?b[2]:b[4],value=result.value;
+    renderSlot(slot,value);$("status").textContent=op===OP.WEB_PATCH_EX?"WEB_PATCH_EX · exact host/page":"WEB_PATCH · sole active host";
+    $("detail").textContent="Applied local slot "+slot+" = "+value;
+  }else if(op===OP.WEB_ACTION){
+    $("status").textContent="WEB_ACTION · registered action";
+    $("detail").textContent="Action "+result.value.action_id+" from node "+result.value.sender_id+" on page "+result.page_id;
+    if(result.value.action_id===2)$("board").textContent="OPEN";
+    if(result.value.action_id===3)$("board").textContent="HIDDEN";
+  }else{
+    $("status").textContent="Applied RP-13 opcode 0x"+op.toString(16).padStart(2,"0");
+    $("detail").textContent=JSON.stringify(engine.stateDigest());
+  }
+  renderDirectory();
+}
+function sendAction(btn){
+  if(!ws||ws.readyState!==WebSocket.OPEN){$("status").textContent="Bridge unavailable";return;}
+  const b=frame(OP.WEB_ACTION,[pageId,btn,...u16(localNodeId),0,0,0,0,0,0,0,0]);
+  ws.send(b);tx++;$("tx").textContent=tx;
+}
+$("checkin").addEventListener("click",()=>sendAction(1));
+$("openBoard").addEventListener("click",()=>sendAction(2));
+$("closeBoard").addEventListener("click",()=>sendAction(3));
+const scheme=location.protocol==="https:"?"wss":"ws";
+const host=location.hostname||"127.0.0.1";
+ws=new WebSocket(scheme+"://"+host+":8765");ws.binaryType="arraybuffer";
+ws.onopen=()=>{$("status").textContent="Connected to local RP-13 bridge";};
+ws.onmessage=e=>receive(e.data);
+ws.onerror=()=>{$("status").textContent="Bridge unavailable · start lweb13_bus.py";};
+ws.onclose=()=>{$("status").textContent="Disconnected from local bridge";};
+</script>
+</body></html>
