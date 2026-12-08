@@ -34,6 +34,17 @@ class Conformance(unittest.TestCase):
                 if "slug_short" in exp: self.assertEqual(got["slug_short"],exp["slug_short"])
                 if "utf8_text" in exp: self.assertEqual(got["utf8_bytes"].rstrip(bytes([0])).decode(),exp["utf8_text"])
                 if "arg_ascii" in exp: self.assertEqual(got["arg_bytes"].rstrip(bytes([0])).decode(),exp["arg_ascii"])
+    def test_admission_vectors_have_canonical_outcomes(self):
+        expected = {
+            "APPLIED", "DROP_MALFORMED", "DROP_BAD_ID", "DROP_AMBIGUOUS_HOST",
+            "DROP_PREREQ_MISMATCH", "DROP_OUT_OF_BOUNDS", "DROP_EXPIRED_LEASE"
+        }
+        cases = self.data.get("admission_vectors", [])
+        self.assertGreaterEqual(len(cases), 4)
+        for case in cases:
+            with self.subTest(vector=case["name"]):
+                self.assertIn(case["expected"], expected)
+
     def test_web_patch_ex_wire_contract(self):
         raw = bytes.fromhex("230007010236384620332d3466")
         self.assertEqual(len(raw), 13)
