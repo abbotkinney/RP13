@@ -10,10 +10,12 @@ import argparse
 import socket
 import struct
 import time
+import zlib
+from pathlib import Path
 
 MTU = 13
 
-def decode_rp13(pkt: bytes) -> str:
+def decode_rp13(pkt: bytes, expected_table_hash: int | None = None) -> str:
     if len(pkt) != MTU:
         return f"[DROP] bad_len={len(pkt)} hex={pkt.hex()}"
     ver, op = pkt[0] >> 6, pkt[0] & 0x3F
@@ -22,7 +24,10 @@ def decode_rp13(pkt: bytes) -> str:
     b = pkt[1:]
     if op == 0x01:
         node, caps, table_hash, uptime = struct.unpack("!HHII", b)
-        return f"HELLO_BEACON node={node} caps=0x{caps:04x} hash=0x{table_hash:08x} up={uptime}s"
+        status = ""
+        if expected_table_hash is not None:
+            status = " TABLE_MATCH" if table_hash == expected_table_hash else f" TABLE_MISMATCH(local=0x{expected_table_hash:08x})"
+        return f"HELLO_BEACON node={node} caps=0x{caps:04x} hash=0x{table_hash:08x}{status} up={uptime}s"
     if op == 0x10:
         node, lat, lon, tick = struct.unpack("!HiiH", b)
         if not -900000000 <= lat <= 900000000 or not -1800000000 <= lon <= 1800000000:
@@ -49,18 +54,18 @@ def decode_rp13(pkt: bytes) -> str:
         return f"WEB_ACTION page={page} button={button} sender={sender} arg={arg.rstrip(bytes([0])).hex()}"
     return f"[IGNORE] unknown_op=0x{op:02x} hex={pkt.hex()}"
 
-def emit(pkt: bytes, source: str) -> None:
-    print(f"{time.strftime('%H:%M:%S')} {source} | {decode_rp13(pkt)}", flush=True)
+def emit(pkt: bytes, source: str, expected_table_hash: int | None = None) -> None:
+    print(f"{time.strftime('%H:%M:%S')} {source} | {decode_rp13(pkt, expected_table_hash)}", flush=True)
 
-def udp_listener(host: str, port: int) -> None:
+def udp_listener(host: str, port: int, expected_table_hash: int | None) -> None:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((host, port))
     print(f"Listening UDP {host}:{port}", flush=True)
     while True:
         pkt, addr = sock.recvfrom(2048)
-        emit(pkt, addr[0])
+        emit(pkt, addr[0], expected_table_hash)
 
-def serial_listener(device: str, baud: int) -> None:
+def serial_listener(device: str, baud: int, expected_table_hash: int | None) -> None:
     try:
         import serial
     except ImportError as exc:
@@ -70,7 +75,7 @@ def serial_listener(device: str, baud: int) -> None:
         while True:
             pkt = ser.read(MTU)
             if pkt:
-                emit(pkt, device)
+                emit(pkt, device, expected_table_hash)
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -80,11 +85,19 @@ def main() -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=9150)
     ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--anchors", help="path to canonical anchors.bin for HELLO table-hash comparison")
     args = ap.parse_args()
+    expected_hash = None
+    if args.anchors:
+        raw = Path(args.anchors).read_bytes()
+        if len(raw) % 8:
+            raise SystemExit("anchors.bin length must be a multiple of 8")
+        expected_hash = zlib.crc32(raw) & 0xFFFFFFFF
+        print(f"Local anchor table: {len(raw)//8} entries CRC32=0x{expected_hash:08x}", flush=True)
     if args.serial:
-        serial_listener(args.serial, args.baud)
+        serial_listener(args.serial, args.baud, expected_hash)
     else:
-        udp_listener(args.host, args.port)
+        udp_listener(args.host, args.port, expected_hash)
 
 if __name__ == "__main__":
     main()
