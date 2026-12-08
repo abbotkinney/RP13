@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 import rp13_codec as c
 from rp13_state_engine import ApplyResult, StateEngine
@@ -132,6 +134,29 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.now += 201
         self.assertEqual(self.apply_(c.pack_web_action(1, 1, 7)).reason,
                          ApplyResult.DROP_EXPIRED_LEASE)
+
+    def test_state_digest_golden_vectors(self):
+        root = Path(__file__).resolve().parents[1]
+        fixture = json.loads((root / "vectors.json").read_text())
+        for vector in fixture["state_digest_vectors"]:
+            with self.subTest(vector=vector["name"]):
+                engine = StateEngine(
+                    bytes.fromhex(vector["anchors_hex"]),
+                    peer_lease_ms=vector["peer_lease_ms"],
+                    page_lease_ms=vector["page_lease_ms"],
+                )
+                for template in vector["templates"]:
+                    engine.register_template(
+                        template["template_id"],
+                        slots=template["slots"],
+                        actions=template["actions"],
+                    )
+                for item in vector["frames"]:
+                    result = engine.apply(
+                        bytes.fromhex(item["hex"]), item["at_ms"]
+                    )
+                    self.assertEqual(result.reason.value, item["expected"])
+                self.assertEqual(engine.state_digest(), vector["expected_state"])
 
     def test_state_digest_is_stable_and_contains_applied_state(self):
         self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
