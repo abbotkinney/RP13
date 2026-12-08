@@ -18,6 +18,8 @@ jobs:
           python-version: "3.11"
       - name: Run RP-13 golden vectors and fuzz conformance
         run: python3 test_conformance.py
+      - name: Run receiver state admission tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
 
   platformio-build:
     runs-on: ubuntu-latest
