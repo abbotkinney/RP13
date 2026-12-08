@@ -147,6 +147,16 @@ class StateEngine:
             ],
         }
 
+    def apply_frame(self, frame: bytes, now_ms: int, peer_ctx=None) -> ApplyOutcome:
+        """Preferred adapter API; peer_ctx may be a node ID or {'node_id': ID}."""
+        if isinstance(peer_ctx, dict):
+            peer_id = peer_ctx.get("node_id")
+        elif peer_ctx is None or isinstance(peer_ctx, int):
+            peer_id = peer_ctx
+        else:
+            peer_id = getattr(peer_ctx, "node_id", None)
+        return self.apply(frame, now_ms, peer_id=peer_id)
+
     def apply(self, frame: bytes, now_ms: int, peer_id: int | None = None) -> ApplyOutcome:
         # Frame Validation precedes all state-dependent gates.
         if not isinstance(frame, (bytes, bytearray)) or len(frame) != codec.FRAME_SIZE:
