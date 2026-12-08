@@ -32,6 +32,7 @@ constexpr uint8_t PHY_SYNC_WORD = 0x12;
 constexpr int8_t PHY_POWER_DBM = 10;
 
 constexpr uint16_t UDP_PORT = 9150;
+constexpr bool RELAY_ENABLED = true;
 constexpr uint32_t SITE_LEASE_MS = 60000;
 constexpr uint32_t TX_BUDGET_MS = 150; // Application guardrail, not a regulatory safe harbor.
 constexpr uint32_t BUDGET_WINDOW_MS = 10000;
@@ -307,7 +308,7 @@ void serviceRadio(uint32_t now) {
       radio.finishTransmit();
       // RadioLib's packet time-on-air estimate is preferable to wall-clock
       // elapsed time. This conservative guard charges at least 1 ms.
-      airtimeUsedMs += (uint32_t)max(1, radio.getTimeOnAir(RP13_MTU));
+      const uint32_t toaMs = (uint32_t)radio.getTimeOnAir(RP13_MTU);\n      airtimeUsedMs += toaMs ? toaMs : 1u;
       ++statTxOk; activeTxValid = false;
       startRx();
       break;
