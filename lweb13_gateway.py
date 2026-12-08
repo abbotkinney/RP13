@@ -92,7 +92,7 @@ class GatewayRouter:
             "host_node_id": route.host_node_id,
             "page_id": route.page_id,
             "btn_id": route.btn_id,
-            "arg_bytes": bytes(action.get("args", b"")).split(b"\\x00", 1)[0],
+            "arg_bytes": bytes(action.get("args", b"")).split(b"\x00", 1)[0],
             "protocol": route.protocol,
             "destination": route.destination,
             "method": route.method,
