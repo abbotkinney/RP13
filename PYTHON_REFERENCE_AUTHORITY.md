@@ -46,7 +46,7 @@ The seven canonical admission outcomes are:
 - `DROP_OUT_OF_BOUNDS`
 - `DROP_EXPIRED_LEASE`
 
-The engine performs frame validation, expiry, identity/attribution, prerequisite/bounds, and lease/mutation handling in a deterministic order. Do not infer behavior from a port's implementation when the Python reference and golden vectors specify it.
+The engine performs frame validation, expiry, identity/attribution, prerequisite/bounds, and lease/mutation handling in a deterministic order. Do not infer behavior from a port's implementation when the RFC and its derived golden vectors specify it.
 
 ## Verification gate
 
