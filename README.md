@@ -26,11 +26,33 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `gen_anchors.py` — emits shared tables, anchors.bin, and CRC-32 hash metadata.
 - `live_bridge.py` — HELLO, TABLE_PTR and FAX_DELTA generator/bridge.
 - `index.html` — RP-13 viewer; `lora_web.html` / `lweb13.html` — LWeb13 UI.
-- `rp13_lora_bridge.ino` — SX1262 serial/radio relay starter.\n- `esp32_portal.ino` — ESP32 AP/captive-portal + WebSocket/UDP + host-attributed LWeb directory and queued CAD/TX starter.
+- `rp13_lora_bridge.ino` — SX1262 serial/radio relay starter.
+- `esp32_portal.ino` — ESP32 AP/captive-portal + WebSocket/UDP + host-attributed LWeb directory and queued CAD/TX starter.
 
 ## Interoperability rules
 
 Use identical canonical anchor bytes/order. HELLO advertises CRC-32/IEEE over anchors.bin. Reject TABLE_PTR from peers with a mismatched hash. A CRC detects accidental mismatch; it is not a security feature. v1 is plaintext and unauthenticated. Do not send secrets or sensitive coordinates. See RFC section 6 for identity, security, transport, and regional RF caveats.
 
 The LoRa sketch is a hardware starter, not a verified RF deployment. Check board pinout, antenna, channel plan, transmit power, airtime, and regional rules before transmitting.
-\n## ESP32 portal bring-up\n\nThe portal sketch targets the Heltec WiFi LoRa 32 V3 pin mapping shown in the source. Install Arduino-ESP32, RadioLib, ESPAsyncWebServer, AsyncTCP, and the ESP32 DNSServer/WiFiUDP libraries. Select the exact board and verify its pinout, SX1262 TCXO/RF-switch configuration, antenna, regional operating limits, and the installed library versions before powering the transmitter. The sketch is an integration skeleton and has not yet been compiled or hardware-tested. Its PHY constants are experimental examples, not a regulatory profile.\n
+
+## ESP32 portal bring-up
+
+The portal sketch targets the Heltec WiFi LoRa 32 V3 pin mapping shown in the source. Install Arduino-ESP32, RadioLib, ESPAsyncWebServer, AsyncTCP, and the ESP32 DNSServer/WiFiUDP libraries. Select the exact board and verify its pinout, SX1262 TCXO/RF-switch configuration, antenna, regional operating limits, and the installed library versions before powering the transmitter. The sketch is an integration skeleton and has not yet been compiled or hardware-tested. Its PHY constants are experimental examples, not a regulatory profile.
+
+
+## Multi-board ESP32 portal builds
+
+The root-level `esp32_portal.ino` is compiled by PlatformIO through `src/portal.cpp`.
+Two environments are configured:
+
+- `heltec_v3`: Heltec WiFi LoRa 32 V3, SX1262 SPI on GPIO 9/11/10 with NSS 8, DIO1 14, reset 12, and BUSY 13. The integrated RF switch is configured through SX1262 DIO2.
+- `xiao_esp32s3_b2b`: Seeed XIAO ESP32-S3 with the Wio-SX1262 B2B module. SPI uses SCK 7, MISO 8, MOSI 9, NSS 41; DIO1 39, reset 42, BUSY 40; RF_SW GPIO 38 is configured HIGH for RX and LOW for TX.
+
+Build locally with PlatformIO:
+
+```sh
+pio run -e heltec_v3
+pio run -e xiao_esp32s3_b2b
+```
+
+GitHub Actions runs `test_conformance.py` and compiles both environments on pushes to `main` / `lweb13-v1-open-join` and on pull requests. A successful compile is not a substitute for testing the exact board revision, antenna path, RF switch, and regional RF configuration on hardware.
