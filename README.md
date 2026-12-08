@@ -21,8 +21,11 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `RFC0001-DRAFT.md` — single normative v1 draft.
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
+- `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
+- `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.
 - `vectors.json` — golden byte vectors.
 - `test_conformance.py` — golden-vector validator and deterministic Postel-style fuzz test.
+- `tests/test_receiver_state.py` — receiver directory, lease, anchor, FAX, and template lookup tests.
 - `gen_anchors.py` — emits shared tables, anchors.bin, and CRC-32 hash metadata.
 - `live_bridge.py` — HELLO, TABLE_PTR and FAX_DELTA generator/bridge.
 - `index.html` — RP-13 viewer; `lora_web.html` / `lweb13.html` — LWeb13 UI.
