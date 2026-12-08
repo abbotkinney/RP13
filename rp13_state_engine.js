@@ -92,7 +92,7 @@ export class StateEngine {
     const dv=new DataView(anchorsBin.buffer,anchorsBin.byteOffset,anchorsBin.byteLength);
     for(let i=0;i<anchorsBin.length;i+=8)this.anchors.push([dv.getInt32(i,false),dv.getInt32(i+4,false)]);
     this.peerLeaseMs=peerLeaseMs;this.pageLeaseMs=pageLeaseMs;
-    this.peers=new Map();this.pages=new Map();this.templates=new Map();this.fax=new Map();this.gps=new Map();
+    this.peers=new Map();this.dictionaries=new Map();this.pages=new Map();this.templates=new Map();this.fax=new Map();this.gps=new Map();
     this.counters=new Map();this.expiredPeers=new Set();this.expiredPages=new Set();
   }
   registerDictionary(id,dictionary) {
