@@ -7,6 +7,8 @@ It does not implement HTTP/MQTT/CoAP clients; those are injected adapter callbac
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 import rp13_codec as codec
@@ -136,3 +138,25 @@ class GatewayRouter:
                 route.host_node_id, route.page_id, slot_id, raw_value
             ))
         return frames
+
+
+def load_route_map(path: str | Path) -> list[Route]:
+    """Load deployment routing configuration; never changes the wire contract."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("version") != 1 or not isinstance(data.get("routes"), list):
+        raise ValueError("route map must declare version 1 and a routes array")
+    routes = []
+    for item in data["routes"]:
+        routes.append(Route(
+            route_id=str(item["route_id"]),
+            host_node_id=int(item["host_node_id"]),
+            page_id=int(item["page_id"]),
+            btn_id=int(item["btn_id"]),
+            protocol=str(item["protocol"]).lower(),
+            destination=str(item.get("destination", "")),
+            method=str(item.get("method", "")),
+            event_slots={str(k): int(v) for k, v in item.get("event_slots", {}).items()},
+            token_map={str(k): str(v) for k, v in item.get("token_map", {}).items()},
+            single_flight=bool(item.get("single_flight", True)),
+        ))
+    return routes
