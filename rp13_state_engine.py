@@ -211,13 +211,18 @@ class StateEngine:
             if len(matches) > 1:
                 return self._result(ApplyResult.DROP_AMBIGUOUS_HOST, op, page_id=page)
             if not matches:
-                return self._result(ApplyResult.DROP_EXPIRED_LEASE, op, page_id=page)
+                expired_match = any(key[1] == page for key in self._expired_pages)
+                reason = (ApplyResult.DROP_EXPIRED_LEASE if expired_match
+                          else ApplyResult.DROP_PREREQ_MISMATCH)
+                return self._result(reason, op, page_id=page)
             page_entry = matches[0]
         elif op == codec.OP_WEB_PATCH_EX:
             page_entry = self.pages.get((decoded["node_id"], page))
-            if page_entry is None and (decoded["node_id"], page) in self._expired_pages:
-                return self._result(ApplyResult.DROP_EXPIRED_LEASE, op,
-                                    node_id=decoded["node_id"], page_id=page)
+            if page_entry is None:
+                reason = (ApplyResult.DROP_EXPIRED_LEASE
+                          if (decoded["node_id"], page) in self._expired_pages
+                          else ApplyResult.DROP_PREREQ_MISMATCH)
+                return self._result(reason, op, node_id=decoded["node_id"], page_id=page)
 
         # Gate 2 — Prerequisites and bounds.
         if op == codec.OP_TABLE_PTR:
@@ -239,7 +244,7 @@ class StateEngine:
                                     node_id=bound_peer.node_id)
         elif op in (codec.OP_WEB_PATCH, codec.OP_WEB_PATCH_EX, codec.OP_WEB_ACTION):
             if page_entry is None:
-                return self._result(ApplyResult.DROP_EXPIRED_LEASE, op,
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                     node_id=explicit_node, page_id=page)
             template = self.templates.get(page_entry.template_id)
             if template is None:
