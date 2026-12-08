@@ -6,6 +6,7 @@ Each offset-table entry is offset:u16be,length:u16be, relative to the pool.
 """
 from __future__ import annotations
 from dataclasses import dataclass
+import argparse
 from pathlib import Path
 import struct
 import zlib
@@ -154,3 +155,20 @@ def decode_slot_value(payload: bytes, encoding: str, dictionary: AtomDictionary 
         raw = payload.split(b"\x00", 1)[0]
         return raw.decode("utf-8", errors="strict")
     raise ValueError(f"unsupported slot encoding: {encoding}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compile deterministic RP-13 atoms.bin")
+    parser.add_argument("source", help="UTF-8 text file, one atom phrase per line")
+    parser.add_argument("output", nargs="?", default="atoms.bin")
+    parser.add_argument("--version", type=int, default=1)
+    args = parser.parse_args(argv)
+    phrases = Path(args.source).read_text(encoding="utf-8").splitlines()
+    dictionary, blob = AtomDictionary.compile(phrases, version=args.version)
+    Path(args.output).write_bytes(blob)
+    print(f"wrote {args.output}: {len(dictionary.atoms)} atoms, "
+          f"{len(blob)} bytes, CRC32={dictionary.crc32:08X}")
+
+
+if __name__ == "__main__":
+    main()
