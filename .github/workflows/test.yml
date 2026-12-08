@@ -18,6 +18,8 @@ jobs:
         run: python test_conformance.py
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: Compile and exercise C dispatch table
+        run: gcc -std=gnu11 -Wall -Wextra -Werror -I. rp13_dispatch.c tests/test_dispatch.c -o /tmp/rp13-dispatch-test && /tmp/rp13-dispatch-test
       - name: Generate canonical anchors and CRC-32
         run: python gen_anchors.py
       - name: Set up Node.js
