@@ -631,5 +631,81 @@
         "ATOM_16383"
       ]
     }
-  ]
+  ],
+  "atom_bundle_64x_profile": {
+    "rfc_section": "12.4",
+    "profile": "atom-bundle-64x-v1",
+    "dict_version": 2,
+    "min_dict_version": 2,
+    "dictionary_entries": [
+      "CACHE_NEAR",
+      "NORTH_RIDGE",
+      "ACTIVE"
+    ],
+    "allowed_slots": [
+      2,
+      3,
+      4
+    ],
+    "vectors": [
+      {
+        "name": "valid_variant_42_two_atoms",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff02a80010008000",
+        "expected_result": "APPLIED",
+        "expected_variant_64": 42,
+        "expected_tokens": [
+          "CACHE_NEAR",
+          "NORTH_RIDGE"
+        ],
+        "expected_slots": {
+          "2": "CACHE_NEAR",
+          "3": "NORTH_RIDGE",
+          "4": "VARIANT_42"
+        }
+      },
+      {
+        "name": "reject_noncanonical_padding",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff02140010000002",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_all_zero_atoms",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff02a80000000000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_unknown_atom_atomic_rollback",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff0214001018c000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_dict_version_mismatch",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff01a80010008000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_atom_sentinel_v1_no_autodetect",
+        "slot_profile": "atom-sentinel-v1",
+        "frame_hex": "23000a0102ff02a80010008000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_unconfigured_utf8_slot",
+        "slot_profile": "utf8-literal",
+        "frame_hex": "23000a0105ff02a80010008000",
+        "expected_result": "DROP_MALFORMED",
+        "expected_slots_unchanged": true
+      }
+    ]
+  }
 }
