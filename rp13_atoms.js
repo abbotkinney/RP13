@@ -118,7 +118,7 @@ export class RP13AtomRuntime {
         return ApplyResult.DROP_PREREQ_MISMATCH;
       }
       const entries = Object.entries(staged);
-      if (entries.length === 0) return ApplyResult.DROP_PREREQ_MISMATCH;
+      if (entries.length === 0 || entries.length > 16) return ApplyResult.DROP_PREREQ_MISMATCH;
       const validated = [];
       const seen = new Set();
       for (const [key, value] of entries) {
@@ -128,7 +128,8 @@ export class RP13AtomRuntime {
           return ApplyResult.DROP_PREREQ_MISMATCH;
         }
         // Reject unpaired surrogates before any page state is changed.
-        if (decoder.decode(new TextEncoder().encode(value)) !== value) {
+        const encoded = new TextEncoder().encode(value);
+        if (encoded.length > 63 || decoder.decode(encoded) !== value) {
           return ApplyResult.DROP_PREREQ_MISMATCH;
         }
         seen.add(target);
