@@ -70,9 +70,10 @@ export class RP13AtomRuntime {
   }) {
     if (!(payload instanceof Uint8Array) || payload.length !== 8 ||
         !(allowedSlots instanceof Set) || !(pageSlots instanceof Map) ||
-        !Number.isInteger(slotId) || !allowedSlots.has(slotId)) {
+        !Number.isInteger(slotId) || slotId < 0 || slotId > 255) {
       return ApplyResult.DROP_MALFORMED;
     }
+    if (!allowedSlots.has(slotId)) return ApplyResult.DROP_PREREQ_MISMATCH;
 
     if (slotProfile === SlotProfile.UTF8_LITERAL) {
       if (payload[0] === SENTINEL) return ApplyResult.DROP_MALFORMED;
@@ -127,7 +128,9 @@ export class RP13AtomRuntime {
           return ApplyResult.DROP_PREREQ_MISMATCH;
         }
         // Reject unpaired surrogates before any page state is changed.
-        new TextEncoder().encode(value);
+        if (decoder.decode(new TextEncoder().encode(value)) !== value) {
+          return ApplyResult.DROP_PREREQ_MISMATCH;
+        }
         seen.add(target);
         validated.push([target, value]);
       }
