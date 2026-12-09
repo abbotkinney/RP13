@@ -164,7 +164,7 @@ class AtomDictionary:
         tokens = list(tokens)
         if not 1 <= len(tokens) <= 3:
             raise ValueError("one to three tokens are required")
-        if len(self.atoms) > 0x3FFF:
+        if any(atom_id > 0x3FFF for atom_id in self.atoms):
             raise ValueError("atom-bundle-64x-v1 dictionaries are limited to 16383 entries")
         reverse = {value: atom_id for atom_id, value in self.atoms.items()}
         ids = []
@@ -186,8 +186,9 @@ class AtomDictionary:
         if payload[0] != ATOM_SENTINEL:
             raise PrereqMismatchError("missing 0xFF atom sentinel")
         version = payload[1]
-        if (version == 0 or version < min_dict_version or
-                version != self.version):
+        if (not isinstance(min_dict_version, int) or min_dict_version < 2 or
+                min_dict_version > 255 or self.version < 2 or version == 0 or
+                version < min_dict_version or version != self.version):
             raise PrereqMismatchError("dictionary version mismatch")
         if len(self.atoms) > 0x3FFF:
             raise PrereqMismatchError("dictionary exceeds 14-bit atom ID limit")
