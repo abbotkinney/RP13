@@ -1,0 +1,219 @@
+{
+  "schema": "rp13-x64-x256-golden-vectors",
+  "schema_version": 1,
+  "purpose": "Research-only shared golden corpus for validating the x64 atom-sentinel path and the separate RP-13E x256 authenticated RF envelope.",
+  "status": "Research",
+  "canonical_fixtures": {
+    "anchors_crc32_algorithm": "CRC-32/IEEE (zlib.crc32)",
+    "anchors_crc32_hex": "fb180345",
+    "anchors_body_hex": "1442c0d8b9633068144583e0b95ee6c0143b5fd8b96c9428",
+    "rpat_dictionary_crc32_algorithm": "CRC-32/IEEE (zlib.crc32)",
+    "dict_crc32_hex": "937dc353",
+    "rpat_body_length_octets": 77,
+    "rpat_body_hex": "000000090009000a0013000b001e000e002c000d434c4541525f534b594d4152494e455f464f47535552465f345f365f4654474154455741595f4f4e4c494e45545241464649435f4845415659",
+    "atom_dictionary": [
+      {"atom_id": 1, "text": "CLEAR_SKY"},
+      {"atom_id": 2, "text": "MARINE_FOG"},
+      {"atom_id": 3, "text": "SURF_4_6_FT"},
+      {"atom_id": 4, "text": "GATEWAY_ONLINE"},
+      {"atom_id": 5, "text": "TRAFFIC_HEAVY"}
+    ]
+  },
+  "x64": {
+    "status": "Research",
+    "profile": "atom-sentinel-v1",
+    "allowed_slots": [1, 2, 3, 4],
+    "negative_unregistered_slot_allowed_slots": [1, 2, 3],
+    "variant_selector_bits": 6,
+    "atom_id_bits": 14,
+    "atom_id_count": 3,
+    "variants": [
+      {
+        "variant": 0,
+        "atom_indices": [0, 1, 2],
+        "separator": "",
+        "slots": [
+          {"slot": 1, "kind": "static", "text": "COASTAL REPORT"},
+          {"slot": 2, "kind": "atom", "atom_index": 0},
+          {"slot": 3, "kind": "atom", "atom_index": 1},
+          {"slot": 4, "kind": "atom", "atom_index": 2}
+        ]
+      },
+      {
+        "variant": 1,
+        "atom_indices": [0, 1],
+        "separator": " ",
+        "join_indices": [0, 1],
+        "slots": [
+          {"slot": 1, "kind": "static", "text": "ROUTE ALERT"},
+          {"slot": 2, "kind": "atom", "atom_index": 0},
+          {"slot": 3, "kind": "join", "atom_indices": [0, 1], "separator": " "},
+          {"slot": 4, "kind": "static", "text": "ACTIVE_ADVISORY"}
+        ]
+      }
+    ],
+    "vectors": [
+      {
+        "id": "x64-variant0-valid",
+        "frame_hex": "23000a0101ff0200002000c004",
+        "allowed_slots": [1, 2, 3, 4],
+        "expected_variant": 0,
+        "expected_atoms_u16": [2, 3, 4],
+        "expected_slots": {
+          "1": "COASTAL REPORT",
+          "2": "MARINE_FOG",
+          "3": "SURF_4_6_FT",
+          "4": "GATEWAY_ONLINE"
+        },
+        "expected_result": "ACCEPT"
+      },
+      {
+        "id": "x64-variant1-valid-zero-tail",
+        "frame_hex": "23000a0101ff02040050004000",
+        "allowed_slots": [1, 2, 3, 4],
+        "expected_variant": 1,
+        "atom_indices": [0, 1],
+        "expected_atoms_u16": [5, 1, 0],
+        "expected_slots": {
+          "1": "ROUTE ALERT",
+          "2": "TRAFFIC_HEAVY",
+          "3": "TRAFFIC_HEAVY CLEAR_SKY",
+          "4": "ACTIVE_ADVISORY"
+        },
+        "expected_result": "ACCEPT"
+      },
+      {
+        "id": "x64-interior-zero-padding-invalid",
+        "frame_hex": "23000a0101ff02000020000004",
+        "allowed_slots": [1, 2, 3, 4],
+        "expected_result": "DROP_BAD_ENCODING"
+      },
+      {
+        "id": "x64-unknown-atom-invalid",
+        "frame_hex": "23000a0101ff0200002018c004",
+        "allowed_slots": [1, 2, 3, 4],
+        "expected_result": "DROP_UNKNOWN_ATOM"
+      },
+      {
+        "id": "x64-unregistered-target-slot-invalid",
+        "frame_hex": "23000a0101ff0200002000c004",
+        "allowed_slots": [1, 2, 3],
+        "expected_result": "DROP_UNREGISTERED_SLOT"
+      },
+      {
+        "id": "x64-no-profile-autodetect",
+        "frame_hex": "23000a0101ff0200002000c004",
+        "profile": "opaque-arg-v1",
+        "expected_result": "DO_NOT_AUTODETECT_ATOM_SENTINEL"
+      }
+    ]
+  },
+  "x256": {
+    "status": "Experimental-RF-Only",
+    "transport_scope": ["LoRa", "Audio-FSK"],
+    "wire_length_octets": 19,
+    "wire_order": [
+      {"field": "outer_hdr", "length_octets": 1, "wire_bytes": "0"},
+      {"field": "ctr_u16", "length_octets": 2, "wire_bytes": "1..2", "byte_order": "big-endian"},
+      {"field": "inner_frame", "length_octets": 13, "wire_bytes": "3..15"},
+      {"field": "tag_24", "length_octets": 3, "wire_bytes": "16..18"}
+    ],
+    "outer_header": {
+      "bits_7_6": "01",
+      "bits_5_1": "ctx_sel (0..31)",
+      "bit_0": "1 = cleartext inner frame plus MAC; 0 = reserved encrypted mode"
+    },
+    "mac": {
+      "algorithm": "BLAKE2s",
+      "key": "PSK_32B",
+      "digest_size_octets": 3,
+      "tag_bits": 24,
+      "transcript_length_octets": 28,
+      "transcript_order": [
+        {"field": "key_epoch", "length_octets": 4, "byte_order": "big-endian"},
+        {"field": "table_hash", "length_octets": 4, "byte_order": "big-endian"},
+        {"field": "dict_crc32", "length_octets": 4, "byte_order": "big-endian"},
+        {"field": "outer_hdr", "length_octets": 1},
+        {"field": "ctr_u16", "length_octets": 2, "byte_order": "big-endian"},
+        {"field": "inner_frame", "length_octets": 13}
+      ],
+      "tag_excluded_from_transcript": true,
+      "table_hash_hex": "fb180345",
+      "dict_crc32_hex": "937dc353",
+      "counter_policy": "Strictly monotonic; counter zero is invalid. Rotate key_epoch and reset counter to 1 before counter reaches 0xffff.",
+      "failure_policy": "Rate-limit failed authentication attempts; do not impose a fixed eight-failure lockout."
+    },
+    "peer_fixture": {
+      "sender_id": 10,
+      "psk_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key_epoch": 1,
+      "table_hash_hex": "fb180345",
+      "dict_crc32_hex": "937dc353",
+      "allowed_ctx_sel": [0, 1],
+      "require_rp13e": true
+    },
+    "vectors": [
+      {
+        "id": "x256-valid-ctx1-counter1",
+        "outer_hdr_hex": "43",
+        "ctr_u16": 1,
+        "inner_frame_hex": "23000a0101ff80000200030004",
+        "transcript_hex": "00000001fb180345937dc35343000123000a0101ff80000200030004",
+        "tag_24_hex": "a809b6",
+        "wire_envelope_hex": "43000123000a0101ff80000200030004a809b6",
+        "expected_variant": 128,
+        "expected_atoms_u16": [2, 3, 4],
+        "expected_slots": {
+          "1": "AUTH_256X_BOARD",
+          "2": "MARINE_FOG",
+          "3": "SURF_4_6_FT",
+          "4": "GATEWAY_ONLINE"
+        },
+        "expected_result": "ACCEPT"
+      },
+      {
+        "id": "x256-replay-counter1",
+        "outer_hdr_hex": "43",
+        "ctr_u16": 1,
+        "initial_last_rx_ctr": 1,
+        "inner_frame_hex": "23000a0101ff80000200030004",
+        "expected_result": "DROP_REPLAY"
+      },
+      {
+        "id": "x256-unprovisioned-context7",
+        "outer_hdr_hex": "4f",
+        "ctr_u16": 2,
+        "allowed_ctx_sel": [0, 1],
+        "inner_frame_hex": "23000a0101ff80000200030004",
+        "expected_result": "DROP_PREREQ_MISMATCH"
+      },
+      {
+        "id": "x256-plaintext-downgrade",
+        "raw_frame_hex": "23000a0101ff80000200030004",
+        "expected_result": "DROP_AUTH_FAILED"
+      },
+      {
+        "id": "x256-tampered-tag",
+        "outer_hdr_hex": "43",
+        "ctr_u16": 1,
+        "inner_frame_hex": "23000a0101ff80000200030004",
+        "transcript_hex": "00000001fb180345937dc35343000123000a0101ff80000200030004",
+        "correct_tag_24_hex": "a809b6",
+        "tampered_tag_24_hex": "a909b6",
+        "expected_result": "DROP_AUTH_FAILED"
+      }
+    ],
+    "variant_128": {
+      "variant": 128,
+      "atom_indices": [0, 1, 2],
+      "slots": [
+        {"slot": 1, "kind": "static", "text": "AUTH_256X_BOARD"},
+        {"slot": 2, "kind": "atom", "atom_index": 0},
+        {"slot": 3, "kind": "atom", "atom_index": 1},
+        {"slot": 4, "kind": "atom", "atom_index": 2}
+      ]
+    },
+    "security_note": "The 24-bit tag is a constrained-link experimental profile only; it is not the general-purpose authentication profile. Use stronger 8-byte or 16-byte tags for non-LoRa/non-Audio-FSK profiles."
+  },
+  "conformance_note": "These vectors define expected fixture behavior; they do not by themselves establish that any RP-13 or RP-13E implementation passes them. Implementations must report actual test results separately."
+}
