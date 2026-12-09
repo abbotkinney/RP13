@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "profile_id": "rp13.two-player-geocache.v1",
+  "frame_size": 13,
+  "required_opcodes": ["WEB_OPEN", "WEB_ACTION", "WEB_PATCH_EX"],
+  "dictionaries": [
+    {"id": "base", "version": 1, "required": true},
+    {"id": "atoms_game", "version": 1, "required": true},
+    {"id": "atoms_geo", "version": 1, "required": true},
+    {"id": "atoms_action", "version": 1, "required": true}
+  ],
+  "templates": [
+    {"template_id": 10, "slots": [1, 2, 3], "actions": [1, 2]},
+    {"template_id": 11, "slots": [1, 2, 3], "actions": [1]}
+  ],
+  "entities": [
+    {"entity_id": "player-1", "kind": "player", "template_id": 10, "page_id": 10,
+     "initial": {"x_mm": 0, "y_mm": 0, "vx_mm_per_tick": 0, "vy_mm_per_tick": 0, "score": 0}},
+    {"entity_id": "player-2", "kind": "player", "template_id": 10, "page_id": 11,
+     "initial": {"x_mm": 1000, "y_mm": 0, "vx_mm_per_tick": 0, "vy_mm_per_tick": 0, "score": 0}},
+    {"entity_id": "cache-001", "kind": "geocache", "template_id": 11, "page_id": 12,
+     "initial": {"proximity_band": 0, "discovered": false, "owner": "unclaimed", "score": 0}}
+  ],
+  "state_bundles": {
+    "PLAYER_RUNNING_NORTH": [
+      {"op": "set_slot", "entity": "$event", "slot": "vy_mm_per_tick", "value": -40}
+    ],
+    "PLAYER_RUNNING_SOUTH": [
+      {"op": "set_slot", "entity": "$event", "slot": "vy_mm_per_tick", "value": 40}
+    ],
+    "PLAYER_STOPPED": [
+      {"op": "set_slot", "entity": "$event", "slot": "vx_mm_per_tick", "value": 0},
+      {"op": "set_slot", "entity": "$event", "slot": "vy_mm_per_tick", "value": 0}
+    ],
+    "CACHE_APPROACHING": [
+      {"op": "set_slot", "entity": "cache-001", "slot": "proximity_band", "value": 1}
+    ],
+    "CACHE_DISCOVERED": [
+      {"op": "set_slot", "entity": "cache-001", "slot": "proximity_band", "value": 2},
+      {"op": "set_slot", "entity": "cache-001", "slot": "discovered", "value": true}
+    ],
+    "CACHE_CLAIMED": [
+      {"op": "set_slot", "entity": "cache-001", "slot": "owner", "value": "$actor"},
+      {"op": "increment_score", "entity": "$actor", "amount": 1}
+    ],
+    "TEAM_SCORE_INCREMENT": [
+      {"op": "increment_score", "entity": "$event", "amount": 1}
+    ]
+  },
+  "simulation": {
+    "tick_ms": 50,
+    "max_abs_velocity_mm_per_tick": 100,
+    "max_abs_position_mm": 1000000,
+    "max_prediction_ticks": 20
+  }
+}
