@@ -1,0 +1,26 @@
+name: Research x64 corpus tests
+on:
+  push:
+    branches: ["research/x64-x256-density"]
+  pull_request:
+    branches: ["research/x64-x256-density"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python-and-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: RP-13 Python test suite
+        run: python -m unittest discover -s tests -v && python test_conformance.py
+      - name: x64 golden corpus tests
+        run: python -m unittest tests.test_x64_golden_corpus -v
+      - name: RP-13 JavaScript test suite
+        run: npm run test:js
