@@ -105,3 +105,15 @@ python game_benchmark.py --events 10000
 ```
 
 The game engine is an application layer and does not parse frames or bypass the RP-13 receiver. Only already-admitted state may be handed to it. The benchmark's loopback result is not a physical transport or radio result.
+
+
+### Two-player + geocache protocol demonstration
+
+The protocol-level Game Mode demo uses the existing `WEB_OPEN`, `WEB_ACTION`, and `WEB_PATCH_EX` frames. Each frame is exactly 13 bytes and independently passes a simulated transport Identity Gate followed by the existing receiver's prerequisite and lease checks. The demo then applies the decoded atom to the local game state.
+
+```sh
+python game_protocol_demo.py
+python -m unittest discover -s tests -p 'test_game_protocol_demo.py' -v
+```
+
+This is an in-process frame exchange, not a physical transport test. Its transport identity assertions are simulated; production adapters must supply trusted peer/role evidence from the actual transport or gateway. The demo does not add opcodes, sequence numbers, fragmentation, or reassembly.
