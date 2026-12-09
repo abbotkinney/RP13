@@ -84,3 +84,24 @@ On Windows, use the corresponding COM port. The script is a reference demo, not 
 ```sh
 python -m unittest discover -s tests -p 'test_serial_hello_world.py' -v
 ```
+
+
+## RP-13 three-tier architecture and Game Profile
+
+The architecture and Game Mode artifacts are application-layer references; `RFC0001-DRAFT.md` remains the sole normative wire contract.
+
+- `ARCHITECTURE.md` — Ether-13 frame tier, Local Expansion Model, and Gateway + 3-Gate Admission.
+- `GAME_PROFILE.md` — versioned game/geocache manifest contract, unknown-atom behavior, and atomic state bundles.
+- `game_profile_v1.json` — two-player location game with a geocache overlay.
+- `game_state_engine.py` — deterministic integer fixed-step simulation, authoritative corrections, and atomic local bundles.
+- `tests/test_game_profile.py` — profile compatibility, unknown optional/required atoms, atomicity, cache events, and prediction bounds.
+- `game_benchmark.py` — software loopback throughput harness; it explicitly does not claim serial, UDP, audio-FSK, or LoRa measurements.
+
+Run the Game Profile tests and software-only benchmark:
+
+```sh
+python -m unittest discover -s tests -p 'test_game_profile.py' -v
+python game_benchmark.py --events 10000
+```
+
+The game engine is an application layer and does not parse frames or bypass the RP-13 receiver. Only already-admitted state may be handed to it. The benchmark's loopback result is not a physical transport or radio result.
