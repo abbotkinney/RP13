@@ -149,6 +149,93 @@ class AtomDictionary:
             raise ValueError("literal slot is not valid UTF-8") from exc
 
 
+    # --- Section 12.4: atom-bundle-64x-v1 ---
+
+    def encode_bundle_64x(self, variant_64: int, tokens) -> bytes:
+        """Encode [sentinel | dict_version | variant:6 | atom IDs:14x3]."""
+        if not isinstance(variant_64, int) or not 0 <= variant_64 <= 63:
+            raise ValueError("variant_64 must be in 0..63")
+        tokens = list(tokens)
+        if not 1 <= len(tokens) <= 3:
+            raise ValueError("one to three tokens are required")
+        if len(self.atoms) > 0x3FFF:
+            raise ValueError("atom-bundle-64x-v1 dictionaries are limited to 16383 entries")
+        reverse = {value: atom_id for atom_id, value in self.atoms.items()}
+        ids = []
+        for token in tokens:
+            atom_id = reverse.get(token)
+            if atom_id is None or not 1 <= atom_id <= 0x3FFF:
+                raise KeyError(f"token not representable in 14-bit dictionary: {token!r}")
+            ids.append(atom_id)
+        ids.extend([0] * (3 - len(ids)))
+        packed48 = ((variant_64 << 42) | (ids[0] << 28) |
+                    (ids[1] << 14) | ids[2])
+        return bytes((ATOM_SENTINEL, self.version)) + packed48.to_bytes(6, "big")
+
+    def decode_bundle_64x(self, payload: bytes, min_dict_version: int = 2):
+        """Return (variant_64, resolved tokens); reject every noncanonical form."""
+        if not isinstance(payload, (bytes, bytearray)) or len(payload) != 8:
+            raise PrereqMismatchError("atom-bundle-64x-v1 payload must be exactly eight bytes")
+        payload = bytes(payload)
+        if payload[0] != ATOM_SENTINEL:
+            raise PrereqMismatchError("missing 0xFF atom sentinel")
+        version = payload[1]
+        if (version == 0 or version < min_dict_version or
+                version != self.version):
+            raise PrereqMismatchError("dictionary version mismatch")
+        if len(self.atoms) > 0x3FFF:
+            raise PrereqMismatchError("dictionary exceeds 14-bit atom ID limit")
+        packed48 = int.from_bytes(payload[2:8], "big")
+        variant_64 = (packed48 >> 42) & 0x3F
+        ids = ((packed48 >> 28) & 0x3FFF,
+               (packed48 >> 14) & 0x3FFF,
+               packed48 & 0x3FFF)
+        if ids[0] == 0:
+            raise PrereqMismatchError("atom_0 must be nonzero")
+        saw_padding = False
+        resolved = []
+        for atom_id in ids:
+            if atom_id == 0:
+                saw_padding = True
+                continue
+            if saw_padding:
+                raise PrereqMismatchError("noncanonical atom padding")
+            value = self.atoms.get(atom_id)
+            if value is None:
+                raise PrereqMismatchError(f"unknown atom ID {atom_id}")
+            resolved.append(value)
+        return variant_64, resolved
+
+    def apply_bundle_64x_atomic(
+        self, payload: bytes, page_slots: dict[int, str], allowed_slots,
+        expand_fn, min_dict_version: int = 2
+    ) -> None:
+        """Stage and validate all local updates before committing any slot."""
+        variant_64, tokens = self.decode_bundle_64x(
+            payload, min_dict_version=min_dict_version)
+        try:
+            staged = expand_fn(variant_64, list(tokens))
+        except Exception as exc:
+            raise PrereqMismatchError("64-entry expansion lookup failed") from exc
+        if not isinstance(staged, dict) or not staged:
+            raise PrereqMismatchError("expansion must yield a nonempty slot-update map")
+        allowed = set(allowed_slots)
+        validated = {}
+        for target_slot, value in staged.items():
+            if (not isinstance(target_slot, int) or
+                    not 1 <= target_slot <= 255 or target_slot not in allowed):
+                raise PrereqMismatchError(
+                    f"target slot {target_slot!r} is not declared by the template")
+            if not isinstance(value, str):
+                raise PrereqMismatchError("expanded slot values must be strings")
+            try:
+                value.encode("utf-8", errors="strict")
+            except UnicodeEncodeError as exc:
+                raise PrereqMismatchError("expanded slot value is not valid UTF-8") from exc
+            validated[target_slot] = value
+        # Atomic commit: no validation or expansion work remains after this point.
+        page_slots.update(validated)
+
 def decode_slot_value(payload: bytes, encoding: str, dictionary: AtomDictionary | None = None) -> str:
     if encoding == SLOT_ENCODING:
         if dictionary is None:
