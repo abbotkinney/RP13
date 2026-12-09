@@ -43,7 +43,6 @@ The LoRa sketch is a hardware starter, not a verified RF deployment. Check board
 
 The portal sketch targets the Heltec WiFi LoRa 32 V3 pin mapping shown in the source. Install Arduino-ESP32, RadioLib, ESPAsyncWebServer, AsyncTCP, and the ESP32 DNSServer/WiFiUDP libraries. Select the exact board and verify its pinout, SX1262 TCXO/RF-switch configuration, antenna, regional operating limits, and the installed library versions before powering the transmitter. The sketch is an integration skeleton and has not yet been compiled or hardware-tested. Its PHY constants are experimental examples, not a regulatory profile.
 
-
 ## Multi-board ESP32 portal builds
 
 The root-level `esp32_portal.ino` is compiled by PlatformIO through `src/portal.cpp`.
@@ -60,7 +59,6 @@ pio run -e xiao_esp32s3_b2b
 ```
 
 GitHub Actions runs `test_conformance.py` and compiles both environments on pushes to `main` / `lweb13-v1-open-join` and on pull requests. A successful compile is not a substitute for testing the exact board revision, antenna path, RF switch, and regional RF configuration on hardware.
-
 
 ## Serial hello-world transport demo
 
@@ -85,7 +83,6 @@ On Windows, use the corresponding COM port. The script is a reference demo, not 
 python -m unittest discover -s tests -p 'test_serial_hello_world.py' -v
 ```
 
-
 ## RP-13 three-tier architecture and Game Profile
 
 The architecture and Game Mode artifacts are application-layer references; `RFC0001-DRAFT.md` remains the sole normative wire contract.
@@ -106,7 +103,6 @@ python game_benchmark.py --events 10000
 
 The game engine is an application layer and does not parse frames or bypass the RP-13 receiver. Only already-admitted state may be handed to it. The benchmark's loopback result is not a physical transport or radio result.
 
-
 ### Two-player + geocache protocol demonstration
 
 The protocol-level Game Mode demo uses the existing `WEB_OPEN`, `WEB_ACTION`, and `WEB_PATCH_EX` frames. Each frame is exactly 13 bytes and independently passes a simulated transport Identity Gate followed by the existing receiver's prerequisite and lease checks. The demo then applies the decoded atom to the local game state.
@@ -117,3 +113,7 @@ python -m unittest discover -s tests -p 'test_game_protocol_demo.py' -v
 ```
 
 This is an in-process frame exchange, not a physical transport test. Its transport identity assertions are simulated; production adapters must supply trusted peer/role evidence from the actual transport or gateway. The demo does not add opcodes, sequence numbers, fragmentation, or reassembly.
+
+## Experimental density branch
+
+The isolated [x64 / x256 density investigation](docs/X64-X256-DENSITY-INVESTIGATION.md) records the checked-in RP-13 v1 64x candidate, the separate RP-13E x256 proposal, their evidence status, and the verification work still required. It does not amend the 13-byte v1 wire contract.
