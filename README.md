@@ -59,3 +59,27 @@ pio run -e xiao_esp32s3_b2b
 ```
 
 GitHub Actions runs `test_conformance.py` and compiles both environments on pushes to `main` / `lweb13-v1-open-join` and on pull requests. A successful compile is not a substitute for testing the exact board revision, antenna path, RF switch, and regional RF configuration on hardware.
+
+
+## Serial hello-world transport demo
+
+This demonstration keeps RP-13 frames at exactly 13 bytes and wraps each frame in SLIP delimiters for byte-stream framing. It opens a local page and changes one registered slot to READY.
+
+Install the optional serial dependency:
+
+```sh
+python -m pip install pyserial
+```
+
+Connect two serial adapters (TX to RX, RX to TX, and GND to GND), then run a receiver on one end and a sender on the other:
+
+```sh
+python serial_hello_world.py receive --port /dev/ttyUSB0
+python serial_hello_world.py send --port /dev/ttyUSB1
+```
+
+On Windows, use the corresponding COM port. The script is a reference demo, not a production serial driver. It has no authentication, encryption, retransmission, or end-to-end integrity beyond the serial link. Run the offline tests with:
+
+```sh
+python -m unittest tests.test_serial_hello_world -v
+```
