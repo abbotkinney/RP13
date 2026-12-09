@@ -20,6 +20,10 @@ MAX_ATOMS = 0xFFFE
 SLOT_ENCODING = "atom-sentinel-v1"
 
 
+class PrereqMismatchError(ValueError):
+    """Atom/profile prerequisite failure; maps to DROP_PREREQ_MISMATCH."""
+
+
 @dataclass(frozen=True)
 class AtomDictionary:
     version: int
@@ -153,6 +157,8 @@ class AtomDictionary:
 
     def encode_bundle_64x(self, variant_64: int, tokens) -> bytes:
         """Encode [sentinel | dict_version | variant:6 | atom IDs:14x3]."""
+        if self.version < 2:
+            raise ValueError("atom-bundle-64x-v1 requires dictionary version >= 2")
         if not isinstance(variant_64, int) or not 0 <= variant_64 <= 63:
             raise ValueError("variant_64 must be in 0..63")
         tokens = list(tokens)
