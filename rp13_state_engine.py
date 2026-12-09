@@ -138,8 +138,8 @@ class StateEngine:
                     raise ValueError("expansion updates must be nonempty maps")
                 variant_map[key] = dict(updates)
             normalized[int(variant)] = variant_map
-        if not 1 <= int(min_dict_version) <= 255:
-            raise ValueError("minimum dictionary version must be in 1..255")
+        if not 2 <= int(min_dict_version) <= 255:
+            raise ValueError("atom-bundle-64x-v1 min_dict_version must be in 2..255")
         self.bundle_expansions[(int(template_id), int(slot_id))] = (
             int(min_dict_version), normalized)
 
@@ -367,50 +367,69 @@ class StateEngine:
             template = self.templates[page_entry.template_id]
             slot_id = decoded["slot_id"]
             slot_encoding = template.slot_encodings.get(slot_id, "utf8")
-            try:
-                if slot_encoding in ("atom-sentinel-v1", "atom-bundle-64x-v1"):
-                    dictionary = self.dictionaries.get(template.dictionary_id)
-                    if dictionary is None:
-                        return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
-                                            node_id=page_entry.node_id, page_id=page,
-                                            slot_id=slot_id, detail="local atom dictionary unavailable")
-                    if slot_encoding == "atom-sentinel-v1":
-                        value = dictionary.decode_slot(decoded["utf8_bytes"])
-                    else:
-                        # 64x updates require a separately registered, fully provisioned
-                        # deterministic expansion table. Never infer it from wire bytes.
-                        expansion = self.bundle_expansions.get(
-                            (page_entry.template_id, slot_id))
-                        if expansion is None:
-                            return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
-                                                node_id=page_entry.node_id, page_id=page,
-                                                slot_id=slot_id, detail="64x expansion table unavailable")
-                        min_version, table = expansion
-                        variant, tokens = dictionary.decode_bundle_64x(
-                            decoded["utf8_bytes"], min_dict_version=min_version)
-                        staged = table[variant].get(tuple(tokens))
-                        if not isinstance(staged, dict) or not staged:
-                            raise ValueError("64x expansion tuple is not provisioned")
-                        validated = {}
-                        for target_slot, target_value in staged.items():
-                            if (not isinstance(target_slot, int) or
-                                    target_slot not in template.slots or
-                                    not isinstance(target_value, str)):
-                                raise ValueError("64x expansion contains an invalid target")
-                            target_value.encode("utf-8", errors="strict")
-                            validated[target_slot] = target_value
-                        # Atomic multi-slot commit after every target/value validates.
-                        page_entry.slots.update(validated)
-                        value = {"variant_64": variant, "tokens": tokens,
-                                 "updates": validated}
-                else:
-                    raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
+            bundle_committed = False
+            if slot_encoding == "utf8-literal" or slot_encoding == "utf8":
+                raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
+                try:
                     value = raw.decode("utf-8", errors="strict")
-            except (UnicodeDecodeError, ValueError):
+                except UnicodeDecodeError:
+                    return self._result(ApplyResult.DROP_MALFORMED, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=slot_id, detail="invalid UTF-8 literal slot")
+                if value.startswith("\\xff"):
+                    return self._result(ApplyResult.DROP_MALFORMED, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=slot_id, detail="0xFF is not valid literal profile data")
+            elif slot_encoding == "atom-sentinel-v1":
+                dictionary = self.dictionaries.get(template.dictionary_id)
+                if dictionary is None:
+                    return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=slot_id, detail="local atom dictionary unavailable")
+                try:
+                    value = dictionary.decode_slot(decoded["utf8_bytes"])
+                except ValueError:
+                    return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=slot_id, detail="atom-sentinel-v1 mismatch")
+            elif slot_encoding == "atom-bundle-64x-v1":
+                dictionary = self.dictionaries.get(template.dictionary_id)
+                expansion = self.bundle_expansions.get((page_entry.template_id, slot_id))
+                if dictionary is None or expansion is None:
+                    return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=slot_id, detail="64x profile assets unavailable")
+                min_version, table = expansion
+                try:
+                    variant, tokens = dictionary.decode_bundle_64x(
+                        decoded["utf8_bytes"], min_dict_version=min_version)
+                    staged = table[variant].get(tuple(tokens))
+                    if not isinstance(staged, dict) or not staged:
+                        raise ValueError("64x expansion tuple is not provisioned")
+                    validated = {}
+                    for target_slot, target_value in staged.items():
+                        if (not isinstance(target_slot, int) or
+                                target_slot not in template.slots or
+                                not isinstance(target_value, str)):
+                            raise ValueError("64x expansion contains an invalid target")
+                        target_value.encode("utf-8", errors="strict")
+                        validated[target_slot] = target_value
+                except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+                    return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                        node_id=page_entry.node_id, page_id=page,
+                                        slot_id=slot_id, detail="64x bundle/expansion prerequisite mismatch")
+                # All atoms, table lookup, targets and values are validated.
+                # Commit every expansion output together; do not write metadata
+                # into the selector slot after the bundle has been committed.
+                page_entry.slots.update(validated)
+                value = {"variant_64": variant, "tokens": tokens, "updates": validated}
+                bundle_committed = True
+            else:
                 return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                     node_id=page_entry.node_id, page_id=page,
-                                    slot_id=slot_id, detail="slot encoding/dictionary mismatch")
-            page_entry.slots[decoded["slot_id"]] = value
+                                    slot_id=slot_id, detail="unsupported locally provisioned slot profile")
+            if not bundle_committed:
+                page_entry.slots[slot_id] = value
             if op == codec.OP_WEB_PATCH_EX:
                 page_entry.expires_at_ms = now_ms + self.page_lease_ms
             return self._result(ApplyResult.APPLIED, op, node_id=page_entry.node_id,
