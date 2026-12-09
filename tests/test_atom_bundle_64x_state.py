@@ -53,6 +53,12 @@ class AtomBundle64xStateTests(unittest.TestCase):
         self.assertEqual(result.reason, ApplyResult.DROP_MALFORMED)
         self.assertEqual(self.engine.pages[(10, 1)].slots, {})
 
+    def test_atom_sentinel_v1_slot_does_not_autodetect_64x(self):
+        frame = self._patch(6, bytes.fromhex("ff02a80010008000"))
+        result = self.engine.apply(frame, 1010)
+        self.assertEqual(result.reason, ApplyResult.DROP_PREREQ_MISMATCH)
+        self.assertEqual(self.engine.pages[(10, 1)].slots, {})
+
     def test_missing_expansion_profile_rejects_without_mutation(self):
         self.engine.bundle_expansions.clear()
         frame = self._patch(2, bytes.fromhex("ff02a80010008000"))
