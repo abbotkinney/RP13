@@ -107,11 +107,41 @@ class StateEngine:
         encodings = {int(k): str(v) for k, v in (slot_encodings or {}).items()}
         if not set(encodings).issubset(slot_set):
             raise ValueError("slot_encodings may only name registered slots")
-        if any(value not in ("utf8", "atom-sentinel-v1") for value in encodings.values()):
+        if any(value not in ("utf8", "atom-sentinel-v1", "atom-bundle-64x-v1") for value in encodings.values()):
             raise ValueError("unsupported slot encoding")
-        if any(value == "atom-sentinel-v1" for value in encodings.values()) and not dictionary_id:
-            raise ValueError("atom-sentinel-v1 slots require a dictionary_id")
+        if any(value in ("atom-sentinel-v1", "atom-bundle-64x-v1") for value in encodings.values()) and not dictionary_id:
+            raise ValueError("atom-encoded slots require a dictionary_id")
         self.templates[int(template_id)] = Template(slot_set, action_set, encodings, dictionary_id)
+
+    def register_bundle_expansion(self, template_id: int, slot_id: int,
+                                  expansion_table: dict, min_dict_version: int = 2) -> None:
+        """Provision a complete deterministic 64-entry variant/token lookup table.
+
+        Each variant maps token tuples to a dict of target_slot -> string value.
+        The table is data, not executable callbacks, so its mapping is deterministic.
+        """
+        template = self.templates.get(int(template_id))
+        if template is None or template.slot_encodings.get(int(slot_id)) != "atom-bundle-64x-v1":
+            raise ValueError("target slot must be registered as atom-bundle-64x-v1")
+        if set(expansion_table) != set(range(64)):
+            raise ValueError("expansion table must define every variant 0..63")
+        normalized = {}
+        for variant, mappings in expansion_table.items():
+            if not isinstance(mappings, dict):
+                raise ValueError("each variant must map token tuples to slot-update maps")
+            variant_map = {}
+            for token_tuple, updates in mappings.items():
+                key = tuple(token_tuple)
+                if not 1 <= len(key) <= 3 or not all(isinstance(x, str) for x in key):
+                    raise ValueError("expansion token keys must contain one to three strings")
+                if not isinstance(updates, dict) or not updates:
+                    raise ValueError("expansion updates must be nonempty maps")
+                variant_map[key] = dict(updates)
+            normalized[int(variant)] = variant_map
+        if not 1 <= int(min_dict_version) <= 255:
+            raise ValueError("minimum dictionary version must be in 1..255")
+        self.bundle_expansions[(int(template_id), int(slot_id))] = (
+            int(min_dict_version), normalized)
 
     def install_fax_baseline(self, peer_id: int, baseline: bytes) -> None:
         if not self._valid_node(int(peer_id)):
@@ -338,13 +368,41 @@ class StateEngine:
             slot_id = decoded["slot_id"]
             slot_encoding = template.slot_encodings.get(slot_id, "utf8")
             try:
-                if slot_encoding == "atom-sentinel-v1":
+                if slot_encoding in ("atom-sentinel-v1", "atom-bundle-64x-v1"):
                     dictionary = self.dictionaries.get(template.dictionary_id)
                     if dictionary is None:
                         return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                             node_id=page_entry.node_id, page_id=page,
                                             slot_id=slot_id, detail="local atom dictionary unavailable")
-                    value = dictionary.decode_slot(decoded["utf8_bytes"])
+                    if slot_encoding == "atom-sentinel-v1":
+                        value = dictionary.decode_slot(decoded["utf8_bytes"])
+                    else:
+                        # 64x updates require a separately registered, fully provisioned
+                        # deterministic expansion table. Never infer it from wire bytes.
+                        expansion = self.bundle_expansions.get(
+                            (page_entry.template_id, slot_id))
+                        if expansion is None:
+                            return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                                node_id=page_entry.node_id, page_id=page,
+                                                slot_id=slot_id, detail="64x expansion table unavailable")
+                        min_version, table = expansion
+                        variant, tokens = dictionary.decode_bundle_64x(
+                            decoded["utf8_bytes"], min_dict_version=min_version)
+                        staged = table[variant].get(tuple(tokens))
+                        if not isinstance(staged, dict) or not staged:
+                            raise ValueError("64x expansion tuple is not provisioned")
+                        validated = {}
+                        for target_slot, target_value in staged.items():
+                            if (not isinstance(target_slot, int) or
+                                    target_slot not in template.slots or
+                                    not isinstance(target_value, str)):
+                                raise ValueError("64x expansion contains an invalid target")
+                            target_value.encode("utf-8", errors="strict")
+                            validated[target_slot] = target_value
+                        # Atomic multi-slot commit after every target/value validates.
+                        page_entry.slots.update(validated)
+                        value = {"variant_64": variant, "tokens": tokens,
+                                 "updates": validated}
                 else:
                     raw = decoded["utf8_bytes"].split(bytes((0,)), 1)[0]
                     value = raw.decode("utf-8", errors="strict")
