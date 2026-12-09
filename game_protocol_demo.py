@@ -1,0 +1,123 @@
+"""End-to-end two-player + geocache demo through RP-13 admission.
+
+Run: python game_protocol_demo.py
+This is an in-process protocol demonstration, not a radio/network benchmark.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import rp13_codec as codec
+from atom_dictionary import AtomDictionary
+from game_state_engine import GameStateEngine
+from rp13_state_engine import ApplyResult, StateEngine
+
+
+ROOT = Path(__file__).resolve().parent
+HOST_NODE = 100
+SHARED_PAGE = 10
+GAME_TEMPLATE = 10
+SLOT_PLAYER_EVENT = 1
+SLOT_GEO_EVENT = 2
+PLAYER_BY_NODE = {1: "player-1", 2: "player-2"}
+
+
+def build_receiver():
+    manifest = json.loads((ROOT / "game_profile_v1.json").read_text(encoding="utf-8"))
+    game = GameStateEngine(manifest)
+    atom_names = list(manifest["state_bundles"])
+    dictionary, _ = AtomDictionary.compile(atom_names, version=1)
+    receiver = StateEngine(codec.pack_anchor(340000000, -1184000000))
+    receiver.register_dictionary("game-v1", dictionary)
+    receiver.register_template(
+        GAME_TEMPLATE, slots={SLOT_PLAYER_EVENT, SLOT_GEO_EVENT},
+        actions={1, 2}, slot_encodings={
+            SLOT_PLAYER_EVENT: "atom-sentinel-v1",
+            SLOT_GEO_EVENT: "atom-sentinel-v1",
+        }, dictionary_id="game-v1",
+    )
+    return receiver, game, dictionary
+
+
+def admitted(receiver, frame: bytes, now_ms: int, label: str):
+    if len(frame) != codec.FRAME_SIZE:
+        raise AssertionError(f"{label}: frame is not 13 bytes")
+    outcome = receiver.apply_frame(frame, now_ms)
+    if outcome.reason is not ApplyResult.APPLIED:
+        raise RuntimeError(f"{label} rejected: {outcome.reason.value} {outcome.detail}")
+    return outcome
+
+
+def main():
+    receiver, game, dictionary = build_receiver()
+    transcript = []
+
+    # Host advertises the shared game surface.
+    open_frame = codec.pack_web_open(SHARED_PAGE, GAME_TEMPLATE, HOST_NODE, 0, 0, "game")
+    admitted(receiver, open_frame, 1000, "WEB_OPEN")
+    transcript.append({"direction": "host->receivers", "opcode": "WEB_OPEN",
+                       "hex": open_frame.hex(), "bytes": len(open_frame)})
+
+    # Two players send explicit verbs. Each action is admitted before it is
+    # translated into a host-authored authoritative atom patch.
+    actions = [
+        (1, 1, "PLAYER_RUNNING_NORTH", "player-1"),
+        (2, 2, "PLAYER_RUNNING_SOUTH", "player-2"),
+    ]
+    now = 1010
+    for sender_id, action_id, atom_name, entity_id in actions:
+        action_frame = codec.pack_web_action(SHARED_PAGE, action_id, sender_id)
+        action_outcome = admitted(receiver, action_frame, now, "WEB_ACTION")
+        transcript.append({"direction": f"player-{sender_id}->host",
+                           "opcode": "WEB_ACTION", "hex": action_frame.hex(),
+                           "bytes": len(action_frame), "admitted": action_outcome.reason.value})
+
+        atom_payload = dictionary.encode_slot([atom_name])
+        patch_frame = codec.encode(
+            codec.OP_WEB_PATCH_EX,
+            HOST_NODE.to_bytes(2, "big") + bytes((SHARED_PAGE, SLOT_PLAYER_EVENT)) + atom_payload,
+        )
+        patch_outcome = admitted(receiver, patch_frame, now + 1, "WEB_PATCH_EX")
+        # The local application only consumes an atom after the RP-13 receiver
+        # has accepted the corresponding frame.
+        game_result = game.apply_bundle(patch_outcome.value, entity_id=entity_id)
+        if game_result.status != "APPLIED":
+            raise RuntimeError(f"game event rejected: {game_result}")
+        transcript.append({"direction": "host->players", "opcode": "WEB_PATCH_EX",
+                           "hex": patch_frame.hex(), "bytes": len(patch_frame),
+                           "decoded_atom": patch_outcome.value,
+                           "game_result": game_result.status})
+        now += 10
+
+    # A geocache discovery is another independent, host-attributed atom patch.
+    geo_payload = dictionary.encode_slot(["CACHE_DISCOVERED"])
+    geo_frame = codec.encode(
+        codec.OP_WEB_PATCH_EX,
+        HOST_NODE.to_bytes(2, "big") + bytes((SHARED_PAGE, SLOT_GEO_EVENT)) + geo_payload,
+    )
+    geo_outcome = admitted(receiver, geo_frame, now, "WEB_PATCH_EX geocache")
+    geo_result = game.apply_bundle(geo_outcome.value)
+    if geo_result.status != "APPLIED":
+        raise RuntimeError(f"geocache event rejected: {geo_result}")
+    transcript.append({"direction": "host->players", "opcode": "WEB_PATCH_EX",
+                       "hex": geo_frame.hex(), "bytes": len(geo_frame),
+                       "decoded_atom": geo_outcome.value, "game_result": geo_result.status})
+
+    game.step(5)
+    print(json.dumps({
+        "demo": "two-player location game + geocache overlay",
+        "transport": "in-process frame exchange; no physical transport exercised",
+        "frame_size_bytes": codec.FRAME_SIZE,
+        "opcodes_used": ["0x20 WEB_OPEN", "0x22 WEB_ACTION", "0x23 WEB_PATCH_EX"],
+        "frames_total": len(transcript),
+        "all_frames_exactly_13_bytes": all(item["bytes"] == 13 for item in transcript),
+        "transcript": transcript,
+        "game_state_after_5_local_ticks": game.snapshot(),
+        "receiver_directory": receiver.state_digest()["web_directory"],
+        "note": "Each frame independently passed StateEngine admission. No chunking, sequence numbers, or reassembly.",
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()
