@@ -1,3 +1,4 @@
+import { RP13AtomRuntime, SlotProfile } from "./rp13_atoms.js";
 /* RP-13 deterministic receiver port. Must remain behaviorally identical to rp13_state_engine.py. */
 export const FRAME_SIZE = 13;
 export const OP = Object.freeze({ HELLO:0x01, KEYFRAME:0x10, TABLE_PTR:0x11, FAX_DELTA:0x12,
@@ -92,7 +93,7 @@ export class StateEngine {
     const dv=new DataView(anchorsBin.buffer,anchorsBin.byteOffset,anchorsBin.byteLength);
     for(let i=0;i<anchorsBin.length;i+=8)this.anchors.push([dv.getInt32(i,false),dv.getInt32(i+4,false)]);
     this.peerLeaseMs=peerLeaseMs;this.pageLeaseMs=pageLeaseMs;
-    this.peers=new Map();this.dictionaries=new Map();this.pages=new Map();this.templates=new Map();this.fax=new Map();this.gps=new Map();
+    this.peers=new Map();this.dictionaries=new Map();this.pages=new Map();this.templates=new Map();this.bundleExpansions=new Map();this.fax=new Map();this.gps=new Map();
     this.counters=new Map();this.expiredPeers=new Set();this.expiredPages=new Set();
   }
   registerDictionary(id,dictionary) {
@@ -106,9 +107,47 @@ export class StateEngine {
     if([...s,...a].some(x=>!Number.isInteger(x)||x<1||x>255))throw Error("slot/action IDs must be in 1..255");
     const encodings=new Map(Object.entries(slotEncodings).map(([k,v])=>[Number(k),String(v)]));
     if([...encodings.keys()].some(k=>!s.has(k)))throw Error("slot_encodings may only name registered slots");
-    if([...encodings.values()].some(v=>!["utf8","atom-sentinel-v1"].includes(v)))throw Error("unsupported slot encoding");
-    if([...encodings.values()].includes("atom-sentinel-v1")&&!dictionaryId)throw Error("atom slots require dictionary_id");
+    if([...encodings.values()].some(v=>!["utf8","utf8-literal","atom-sentinel-v1","atom-bundle-64x-v1"].includes(v)))throw Error("unsupported slot encoding");
+    if([...encodings.values()].some(v=>["atom-sentinel-v1","atom-bundle-64x-v1"].includes(v))&&!dictionaryId)throw Error("atom slots require dictionary_id");
     this.templates.set(id,{slots:s,actions:a,slotEncodings:encodings,dictionaryId});
+  }
+  registerBundleExpansion(templateId,slotId,table,minDictVersion=2) {
+    const template=this.templates.get(templateId);
+    if(!template || template.slotEncodings.get(slotId)!=="atom-bundle-64x-v1")
+      throw Error("target slot must be registered as atom-bundle-64x-v1");
+    if(!Number.isInteger(minDictVersion)||minDictVersion<2||minDictVersion>255)
+      throw Error("64x min_dict_version must be 2..255");
+    if(!Array.isArray(table)||table.length!==64)
+      throw Error("64x expansion table must define exactly 64 variants");
+    const normalized=table.map((mappings,variant)=>{
+      if(!mappings||typeof mappings!=="object"||Array.isArray(mappings))
+        throw Error("each variant must map canonical token tuples to updates");
+      const result={};
+      for(const [tupleKey,updates] of Object.entries(mappings)){
+        let tokens;
+        try { tokens=JSON.parse(tupleKey); } catch { throw Error("invalid expansion token tuple key"); }
+        if(!Array.isArray(tokens)||tokens.length<1||tokens.length>3||
+           tokens.some(x=>typeof x!=="string")||JSON.stringify(tokens)!==tupleKey)
+          throw Error("expansion token keys must be canonical arrays of one to three strings");
+        if(!updates||typeof updates!=="object"||Array.isArray(updates))
+          throw Error("expansion updates must be an object");
+        const pairs=Object.entries(updates);
+        if(pairs.length<1||pairs.length>16)throw Error("expansion must produce 1..16 slot writes");
+        const checked={};
+        for(const [targetText,value] of pairs){
+          const target=Number(targetText);
+          if(!Number.isInteger(target)||!template.slots.has(target)||typeof value!=="string")
+            throw Error("expansion target/value violates template declarations");
+          const encoded=new TextEncoder().encode(value);
+          if(encoded.length>63||new TextDecoder("utf-8",{fatal:true}).decode(encoded)!==value)
+            throw Error("expansion value exceeds UTF-8 bounds");
+          checked[String(target)]=value;
+        }
+        result[tupleKey]=checked;
+      }
+      return result;
+    });
+    this.bundleExpansions.set(templateId+":"+slotId,{minDictVersion,table:normalized});
   }
   installFaxBaseline(peerId,baseline) {
     if(!validNode(peerId))throw Error("peer_id must be a non-reserved node ID");
@@ -198,17 +237,47 @@ export class StateEngine {
     if(op===OP.WEB_PATCH||op===OP.WEB_PATCH_EX){const raw=d.utf8_bytes;let value;
       const template=this.templates.get(pageEntry.template_id);
       const encoding=template.slotEncodings.get(d.slot_id)||"utf8";
-      try{
-        if(encoding==="atom-sentinel-v1"){
-          const dictionary=this.dictionaries.get(template.dictionaryId);
-          if(!dictionary)return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"local atom dictionary unavailable"});
-          value=dictionary.decodeSlot(raw);
-        }else{
-          const zero=raw.indexOf(0),payload=raw.slice(0,zero<0?raw.length:zero);
-          value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(payload);
+      if(encoding==="atom-bundle-64x-v1"){
+        const dictionary=this.dictionaries.get(template.dictionaryId);
+        const expansion=this.bundleExpansions.get(pageEntry.template_id+":"+d.slot_id);
+        if(!dictionary||!expansion)
+          return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"64x profile assets unavailable"});
+        try{
+          const runtime=new RP13AtomRuntime(dictionary.version,[...dictionary.atoms.values()]);
+          const decoded=runtime.decode64x(raw,expansion.minDictVersion);
+          let staged=null;
+          const expand=(variant,tokens)=>{
+            const mapping=expansion.table[variant];
+            staged=mapping?mapping[JSON.stringify(tokens)]??null:null;
+            return staged;
+          };
+          const result=runtime.applyPatchExPayload({
+            payload:raw,slotId:d.slot_id,slotProfile:SlotProfile.ATOM_BUNDLE_64X_V1,
+            minDictVersion:expansion.minDictVersion,allowedSlots:template.slots,
+            pageSlots:pageEntry.slots,expand64xFn:expand
+          });
+          if(result!== "APPLIED")
+            return this.result(result,op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"64x profile validation failed"});
+          value={variant_64:decoded.variant64,tokens:decoded.tokens,updates:staged};
+        }catch{
+          return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"64x profile/dictionary mismatch"});
         }
-      }catch{return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"slot encoding/dictionary mismatch"});}
-      pageEntry.slots.set(d.slot_id,value);if(op===OP.WEB_PATCH_EX)pageEntry.expires_at_ms=nowMs+this.pageLeaseMs;
+      }else if(encoding==="atom-sentinel-v1"){
+        const dictionary=this.dictionaries.get(template.dictionaryId);
+        if(!dictionary||raw[0]!==0xFF)
+          return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"atom-sentinel-v1 profile mismatch"});
+        try{value=dictionary.decodeSlot(raw);}
+        catch{return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"atom-sentinel-v1 dictionary mismatch"});}
+        pageEntry.slots.set(d.slot_id,value);
+      }else{
+        if(raw[0]===0xFF)
+          return this.result("DROP_MALFORMED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"0xFF is invalid in UTF-8 literal profile"});
+        const zero=raw.indexOf(0),payload=raw.slice(0,zero<0?raw.length:zero);
+        try{value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(payload);}
+        catch{return this.result("DROP_MALFORMED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,detail:"invalid UTF-8 literal"});}
+        pageEntry.slots.set(d.slot_id,value);
+      }
+      if(op===OP.WEB_PATCH_EX)pageEntry.expires_at_ms=nowMs+this.pageLeaseMs;
       return this.result("APPLIED",op,{node_id:pageEntry.node_id,page_id:d.page_id,slot_id:d.slot_id,value});}
     if(op===OP.WEB_ACTION)return this.result("APPLIED",op,{node_id:pageEntry.node_id,page_id:d.page_id,value:{action_id:d.btn_id,sender_id:d.sender_id,args:d.arg_bytes}});
     return this.result("DROP_MALFORMED",op);
