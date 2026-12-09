@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 
+ALLOWED_SLOTS = {"x_mm", "y_mm", "vx_mm_per_tick", "vy_mm_per_tick", "score", "proximity_band", "discovered", "owner"}
+
+
 class GameProfileError(ValueError):
     pass
 
@@ -37,10 +40,6 @@ class GameStateEngine:
         self.bundles = self.manifest["state_bundles"]
         self.sim = self.manifest["simulation"]
         self.tick = 0
-        self._slot_names = {
-            "x_mm", "y_mm", "vx_mm_per_tick", "vy_mm_per_tick",
-            "score", "proximity_band", "discovered", "owner"
-        }
 
     @classmethod
     def from_file(cls, path: str | Path) -> "GameStateEngine":
@@ -60,6 +59,18 @@ class GameStateEngine:
         templates = {t["template_id"]: t for t in m["templates"]}
         if len(templates) != len(m["templates"]):
             raise GameProfileError("duplicate template_id")
+        for template in m["templates"]:
+            if any(not isinstance(x, int) or not 1 <= x <= 255 for x in template.get("slots", [])):
+                raise GameProfileError("template slots must be u8 IDs in 1..255")
+            if any(not isinstance(x, int) or not 1 <= x <= 255 for x in template.get("actions", [])):
+                raise GameProfileError("template actions must be u8 IDs in 1..255")
+        dictionary_ids = set()
+        for dictionary in m["dictionaries"]:
+            if dictionary.get("id") in dictionary_ids or not isinstance(dictionary.get("version"), int) or not 1 <= dictionary["version"] <= 255:
+                raise GameProfileError("duplicate dictionary or invalid dictionary version")
+            dictionary_ids.add(dictionary.get("id"))
+        if not {"base", "atoms_game", "atoms_geo", "atoms_action"}.issubset(dictionary_ids):
+            raise GameProfileError("base/game/geo/action dictionaries must be declared")
         entity_ids = set()
         for entity in m["entities"]:
             eid = entity["entity_id"]
@@ -68,18 +79,17 @@ class GameStateEngine:
             entity_ids.add(eid)
             if not 1 <= entity["page_id"] <= 255:
                 raise GameProfileError("page_id must be in 1..255")
-            if not isinstance(entity["initial"], dict):
-                raise GameProfileError("entity initial state must be an object")
+            if not isinstance(entity["initial"], dict) or not entity["initial"]:
+                raise GameProfileError("entity initial state must be a non-empty object")
+            if not set(entity["initial"]).issubset(ALLOWED_SLOTS):
+                raise GameProfileError("entity initial state contains an unsupported slot")
         for name, effects in m["state_bundles"].items():
             if not isinstance(name, str) or not isinstance(effects, list) or not effects:
                 raise GameProfileError("each state bundle must be a named non-empty effect list")
             for effect in effects:
                 if effect.get("op") not in ("set_slot", "increment_score"):
                     raise GameProfileError("unsupported state bundle operation")
-                if effect.get("slot") not in self._slot_names if hasattr(self, "_slot_names") else effect.get("slot") not in {
-                    "x_mm", "y_mm", "vx_mm_per_tick", "vy_mm_per_tick",
-                    "score", "proximity_band", "discovered", "owner"
-                }:
+                if effect.get("slot", "score") not in ALLOWED_SLOTS:
                     raise GameProfileError("unsupported slot in state bundle")
         sim = m["simulation"]
         for key in ("tick_ms", "max_abs_velocity_mm_per_tick", "max_abs_position_mm", "max_prediction_ticks"):
