@@ -44,6 +44,24 @@ class AtomBundle64xTests(unittest.TestCase):
                     with self.assertRaises(PrereqMismatchError):
                         self.dictionary.decode_bundle_64x(payload)
 
+    def test_section_12_4_profile_vectors_are_machine_readable(self):
+        root = Path(__file__).resolve().parents[1]
+        vectors = json.loads((root / "vectors.json").read_text(encoding="utf-8"))
+        profile = vectors["atom_bundle_64x_profile"]
+        self.assertEqual(profile["allowed_slots"], [2, 3, 4])
+        self.assertEqual(profile["min_dict_version"], 2)
+        for vector in profile["vectors"]:
+            if vector["slot_profile"] != "atom-bundle-64x-v1":
+                continue  # Profile dispatch is exercised by the state-engine tests.
+            payload = bytes.fromhex(vector["frame_hex"])[5:13]
+            if vector["expected_result"] == "APPLIED":
+                variant, tokens = self.dictionary.decode_bundle_64x(payload)
+                self.assertEqual(variant, vector["expected_variant_64"])
+                self.assertEqual(tokens, vector["expected_tokens"])
+            else:
+                with self.assertRaises(PrereqMismatchError):
+                    self.dictionary.decode_bundle_64x(payload)
+
     def test_atomic_commit_and_rollback(self):
         valid = bytes.fromhex("ff02a80010008000")
         slots = {2: "old-2", 3: "old-3", 4: "old-4"}
