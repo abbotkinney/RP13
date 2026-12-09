@@ -77,3 +77,34 @@ test("template-scoped atom slots update state; failures do not mutate it",()=>{
  assert.equal(e.apply(makePatch(Uint8Array.from(Buffer.from("ff01000400000000","hex"))),1030).reason,"DROP_PREREQ_MISMATCH");
  assert.equal(e.stateDigest().web_directory[0].slots["1"],before);
 });
+
+
+test("browser StateEngine applies atom-bundle-64x only on its provisioned slot",()=>{
+ const e=new StateEngine(anchor(340000000,-1184000000));
+ e.registerTemplate(1,[2,3,4,5,6],[],{
+  slotEncodings:{"2":"atom-bundle-64x-v1","5":"utf8-literal","6":"atom-sentinel-v1"},
+  dictionaryId:"geo-v2"
+ });
+ e.registerDictionary("geo-v2",new AtomDictionary(2,new Map([
+  [1,"CACHE_NEAR"],[2,"NORTH_RIDGE"],[3,"ACTIVE"]
+ ]),0));
+ const table=Array.from({length:64},()=>({}));
+ table[42][JSON.stringify(["CACHE_NEAR","NORTH_RIDGE"])]={
+  2:"CACHE_NEAR",3:"NORTH_RIDGE",4:"VARIANT_42"
+ };
+ e.registerBundleExpansion(1,2,table,2);
+ assert.equal(e.apply(open(1,1,10),1000).reason,"APPLIED");
+ const patch=(slot,payload)=>frame(OP.WEB_PATCH_EX,cat(u16(10),new Uint8Array([1,slot]),payload));
+ const valid=Uint8Array.from(Buffer.from("ff02a80010008000","hex"));
+ assert.equal(e.apply(patch(2,valid),1010).reason,"APPLIED");
+ const page=e.pages.get("10:1");
+ assert.deepEqual(Object.fromEntries(page.slots),{
+  2:"CACHE_NEAR",3:"NORTH_RIDGE",4:"VARIANT_42"
+ });
+ const before=Object.fromEntries(page.slots);
+ assert.equal(e.apply(patch(2,Uint8Array.from(Buffer.from("ff02140010000002","hex"))),1020).reason,"DROP_PREREQ_MISMATCH");
+ assert.deepEqual(Object.fromEntries(page.slots),before);
+ assert.equal(e.apply(patch(6,valid),1030).reason,"DROP_PREREQ_MISMATCH");
+ assert.equal(e.apply(patch(5,valid),1040).reason,"DROP_MALFORMED");
+ assert.deepEqual(Object.fromEntries(page.slots),before);
+});
