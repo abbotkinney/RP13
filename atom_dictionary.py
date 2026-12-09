@@ -224,8 +224,8 @@ class AtomDictionary:
             staged = expand_fn(variant_64, list(tokens))
         except Exception as exc:
             raise PrereqMismatchError("64-entry expansion lookup failed") from exc
-        if not isinstance(staged, dict) or not staged:
-            raise PrereqMismatchError("expansion must yield a nonempty slot-update map")
+        if not isinstance(staged, dict) or not staged or len(staged) > 16:
+            raise PrereqMismatchError("expansion must yield 1..16 slot updates")
         allowed = set(allowed_slots)
         validated = {}
         for target_slot, value in staged.items():
@@ -236,7 +236,9 @@ class AtomDictionary:
             if not isinstance(value, str):
                 raise PrereqMismatchError("expanded slot values must be strings")
             try:
-                value.encode("utf-8", errors="strict")
+                encoded = value.encode("utf-8", errors="strict")
+                if len(encoded) > 63:
+                    raise PrereqMismatchError("expanded slot value exceeds 63 UTF-8 bytes")
             except UnicodeEncodeError as exc:
                 raise PrereqMismatchError("expanded slot value is not valid UTF-8") from exc
             validated[target_slot] = value
