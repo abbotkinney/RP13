@@ -471,5 +471,165 @@
         "gps": []
       }
     }
+  ],
+  "atom_bundle_64x_vectors": [
+    {
+      "name": "bundle_64x_valid_variant_42_two_atoms",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff02a80010008000",
+      "expected_result": "APPLIED",
+      "expected_variant_64": 42,
+      "expected_atom_ids": [
+        1,
+        2
+      ],
+      "expected_tokens": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE"
+      ],
+      "expected_slots": {
+        "2": "CACHE_NEAR",
+        "3": "NORTH_RIDGE",
+        "4": "VARIANT_42"
+      }
+    },
+    {
+      "name": "bundle_64x_reject_noncanonical_padding_zero_then_nonzero",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff02140010000002",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_all_zero_atoms",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff02a80000000000",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_unknown_atom_atomic_rollback",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff0214001018c000",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_dict_version_mismatch",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff01a80010008000",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_unconfigured_utf8_slot",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "utf8-literal",
+      "allowed_slots": [
+        5
+      ],
+      "frame_hex": "23000a0105ff02a80010008000",
+      "expected_result": "DROP_MALFORMED",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_boundary_variant_zero_atom_one",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2
+      ],
+      "frame_hex": "23000a0102ff02000010000000",
+      "expected_result": "DECODED",
+      "expected_variant_64": 0,
+      "expected_atom_ids": [
+        1
+      ],
+      "expected_tokens": [
+        "CACHE_NEAR"
+      ]
+    },
+    {
+      "name": "bundle_64x_boundary_variant_63_atom_id_16383",
+      "dict_version": 2,
+      "dictionary_count": 16383,
+      "synthetic_last_atom": "ATOM_16383",
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2
+      ],
+      "frame_hex": "23000a0102ff02fffff0000000",
+      "expected_result": "DECODED",
+      "expected_variant_64": 63,
+      "expected_atom_ids": [
+        16383
+      ],
+      "expected_tokens": [
+        "ATOM_16383"
+      ]
+    }
   ]
 }
