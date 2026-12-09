@@ -107,7 +107,7 @@ class StateEngine:
         encodings = {int(k): str(v) for k, v in (slot_encodings or {}).items()}
         if not set(encodings).issubset(slot_set):
             raise ValueError("slot_encodings may only name registered slots")
-        if any(value not in ("utf8", "atom-sentinel-v1", "atom-bundle-64x-v1") for value in encodings.values()):
+        if any(value not in ("utf8", "utf8-literal", "atom-sentinel-v1", "atom-bundle-64x-v1") for value in encodings.values()):
             raise ValueError("unsupported slot encoding")
         if any(value in ("atom-sentinel-v1", "atom-bundle-64x-v1") for value in encodings.values()) and not dictionary_id:
             raise ValueError("atom-encoded slots require a dictionary_id")
