@@ -55,6 +55,43 @@ rp13_atom_result_t rp13_atoms_decode_slot(
 
 uint32_t rp13_atoms_crc32(const uint8_t *data, size_t len);
 
+typedef enum {
+    RP13_SLOT_PROFILE_UTF8_LITERAL = 0,
+    RP13_SLOT_PROFILE_ATOM_SENTINEL_V1 = 1,
+    RP13_SLOT_PROFILE_ATOM_BUNDLE_64X_V1 = 2
+} rp13_slot_profile_t;
+
+typedef struct {
+    const uint8_t *data;
+    size_t len;
+} rp13_atom_slice_t;
+
+typedef struct {
+    uint8_t slot_id;
+    char text[64];
+} rp13_atom_staged_write_t;
+
+typedef size_t (*rp13_atoms_expand_64x_fn)(
+    uint8_t variant_64,
+    const rp13_atom_slice_t tokens[3],
+    size_t token_count,
+    rp13_atom_staged_write_t *writes,
+    size_t max_writes
+);
+
+/* Apply a WEB_PATCH_EX 8-byte value according to the locally provisioned
+ * slot profile. For 64x, expansion is staged and all destinations are
+ * validated before page_slots is modified. */
+rp13_atom_result_t rp13_atoms_apply_patch_ex_payload(
+    const rp13_atom_dictionary_t *dict,
+    const uint8_t payload[8],
+    uint8_t slot_id,
+    rp13_slot_profile_t profile,
+    uint8_t min_dict_version,
+    const uint8_t allowed_slot_bitmap[32],
+    char page_slots[256][64],
+    rp13_atoms_expand_64x_fn expand_fn);
+
 #ifdef __cplusplus
 }
 #endif
