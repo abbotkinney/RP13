@@ -1,0 +1,58 @@
+{
+  "protocol": "RP-13E",
+  "version": 1,
+  "envelope_length": 19,
+  "inner_length": 13,
+  "fixture": {
+    "psk_hex": "00112233445566778899aabbccddeeff",
+    "anchors_crc32_hex": "CBF43926",
+    "atoms_crc32_hex": "12345678",
+    "key_epoch": 7,
+    "ctx_sel": 3,
+    "mode": "auth-only",
+    "inner_hex": "230007010236384620332d3466"
+  },
+  "vectors": [
+    {
+      "name": "valid_auth_only_counter_1",
+      "frame_hex": "470001230007010236384620332d34660efc3e",
+      "expected": "APPLIED",
+      "expected_counter": 1
+    },
+    {
+      "name": "replay_same_counter",
+      "frame_hex": "470001230007010236384620332d34660efc3e",
+      "setup": [
+        "valid_auth_only_counter_1"
+      ],
+      "expected": "DROP_REPLAY"
+    },
+    {
+      "name": "bad_tag",
+      "frame_hex": "470001230007010236384620332d34660efc3f",
+      "expected": "DROP_BAD_TAG"
+    },
+    {
+      "name": "wrong_context",
+      "frame_hex": "470001230007010236384620332d34660efc3e",
+      "expected": "DROP_CONTEXT",
+      "expected_ctx_sel": 4
+    },
+    {
+      "name": "v1_downgrade_13_byte_frame",
+      "frame_hex": "230007010236384620332d3466",
+      "expected": "DROP_LENGTH"
+    },
+    {
+      "name": "wrong_table_fingerprint",
+      "frame_hex": "470001230007010236384620332d34660efc3e",
+      "expected": "DROP_BAD_TAG",
+      "atoms_crc32_hex": "12345679"
+    }
+  ],
+  "notes": [
+    "Vectors cover auth-only mode=1. AES-CTR mode=0 is specified but not implemented by rp13e.py.",
+    "24-bit tags provide only 24 bits of forgery resistance per attempt.",
+    "key_epoch is provisioned out-of-band and is not carried in the 19-byte envelope."
+  ]
+}
