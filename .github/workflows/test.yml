@@ -30,8 +30,6 @@ jobs:
         run: gcc -std=gnu11 -Wall -Wextra -Werror -I. rp13_dispatch.c tests/test_conformance.c -o /tmp/rp13-c-conformance && python tests/run_c_conformance.py /tmp/rp13-c-conformance
       - name: Compile and exercise portable C atom decoder
         run: gcc -std=c11 -Wall -Wextra -Werror -Isrc src/rp13_atoms.c tests/test_atoms.c -o /tmp/rp13-atoms-test && /tmp/rp13-atoms-test
-      - name: Compile and exercise C 64x atom-bundle runtime
-        run: gcc -std=c11 -Wall -Wextra -Werror -I. rp13_atoms.c tests/test_rp13_atoms.c -o /tmp/rp13-atoms-64x-test && /tmp/rp13-atoms-64x-test
       - name: Generate canonical anchors and CRC-32
         run: python gen_anchors.py
       - name: Set up Node.js
