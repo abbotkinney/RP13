@@ -40,6 +40,7 @@ class GameStateEngine:
         self.bundles = self.manifest["state_bundles"]
         self.sim = self.manifest["simulation"]
         self.tick = 0
+        self._ticks_since_correction = 0
 
     @classmethod
     def from_file(cls, path: str | Path) -> "GameStateEngine":
@@ -135,6 +136,10 @@ class GameStateEngine:
                         raise GameProfileError("discovered requires a boolean")
                     elif slot == "owner" and not isinstance(value, str):
                         raise GameProfileError("owner requires a string")
+                    if slot in ("vx_mm_per_tick", "vy_mm_per_tick") and abs(value) > self.sim["max_abs_velocity_mm_per_tick"]:
+                        raise GameProfileError("velocity outside configured bound")
+                    if slot in ("x_mm", "y_mm") and abs(value) > self.sim["max_abs_position_mm"]:
+                        raise GameProfileError("position outside configured bound")
                     state[slot] = value
                 elif effect["op"] == "increment_score":
                     amount = effect.get("amount")
@@ -164,8 +169,13 @@ class GameStateEngine:
                 raise GameProfileError("discovered requires a boolean")
             elif slot == "owner" and not isinstance(value, str):
                 raise GameProfileError("owner requires a string")
+            if slot in ("vx_mm_per_tick", "vy_mm_per_tick") and abs(value) > self.sim["max_abs_velocity_mm_per_tick"]:
+                raise GameProfileError("velocity outside configured bound")
+            if slot in ("x_mm", "y_mm") and abs(value) > self.sim["max_abs_position_mm"]:
+                raise GameProfileError("position outside configured bound")
             staged[slot] = value
         self.entities[entity_id] = staged
+        self._ticks_since_correction = 0
 
     def apply_admitted_patch(self, outcome, entity_id: str, slot_name: str) -> bool:
         """Bridge from StateEngine outcome; refuses anything except APPLIED."""
@@ -176,8 +186,9 @@ class GameStateEngine:
 
     def step(self, ticks: int = 1) -> None:
         """Advance bounded integer movement by a deterministic number of ticks."""
-        if not isinstance(ticks, int) or isinstance(ticks, bool) or not 0 <= ticks <= self.sim["max_prediction_ticks"]:
-            raise GameProfileError("ticks outside configured prediction bound")
+        if (not isinstance(ticks, int) or isinstance(ticks, bool) or ticks < 0
+                or self._ticks_since_correction + ticks > self.sim["max_prediction_ticks"]):
+            raise GameProfileError("prediction horizon exceeded; apply an authoritative correction")
         limit_v = self.sim["max_abs_velocity_mm_per_tick"]
         limit_p = self.sim["max_abs_position_mm"]
         for _ in range(ticks):
@@ -190,6 +201,7 @@ class GameStateEngine:
                 state["x_mm"] = max(-limit_p, min(limit_p, state["x_mm"] + vx))
                 state["y_mm"] = max(-limit_p, min(limit_p, state["y_mm"] + vy))
             self.tick += 1
+            self._ticks_since_correction += 1
 
     def snapshot(self) -> dict[str, Any]:
         return {"tick": self.tick, "entities": deepcopy(self.entities)}
