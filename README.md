@@ -19,6 +19,7 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 ## Canonical files
 
 - `RFC0001-DRAFT.md` — single normative v1 draft.
+- `PROJECT_PHILOSOPHY.md` — non-normative project principles and adoption guide.
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
@@ -81,5 +82,5 @@ python serial_hello_world.py send --port /dev/ttyUSB1
 On Windows, use the corresponding COM port. The script is a reference demo, not a production serial driver. It has no authentication, encryption, retransmission, or end-to-end integrity beyond the serial link. Run the offline tests with:
 
 ```sh
-python -m unittest tests.test_serial_hello_world -v
+python -m unittest discover -s tests -p 'test_serial_hello_world.py' -v
 ```
