@@ -237,7 +237,7 @@ rp13_atom_result_t rp13_atoms_apply_patch_ex_payload(
 
         for (size_t i = 0; i < write_count; ++i) {
             if (!rp13_slot_allowed(allowed_slot_bitmap, staged[i].slot_id) ||
-                memchr(staged[i].text, '\\0', sizeof(staged[i].text)) == NULL ||
+                memchr(staged[i].text, '\0', sizeof(staged[i].text)) == NULL ||
                 !valid_utf8((const uint8_t *)staged[i].text, strlen(staged[i].text)))
                 return RP13_ATOM_ERR_REFERENCE;
             for (size_t j = 0; j < i; ++j)
