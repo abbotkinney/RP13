@@ -20,6 +20,10 @@ jobs:
         run: python test_conformance.py
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: Run two-player Game Mode protocol demo
+        run: |
+          python game_protocol_demo.py > /tmp/game-protocol-demo.json
+          python -c "import json; d=json.load(open('/tmp/game-protocol-demo.json')); assert d['all_frames_exactly_13_bytes']; assert d['opcodes_used'] == ['0x20 WEB_OPEN', '0x22 WEB_ACTION', '0x23 WEB_PATCH_EX']; assert d['game_state_after_5_local_ticks']['entities']['cache-001']['discovered']"
       - name: Compile and exercise C dispatch table
         run: gcc -std=gnu11 -Wall -Wextra -Werror -I. rp13_dispatch.c tests/test_dispatch.c -o /tmp/rp13-dispatch-test && /tmp/rp13-dispatch-test
       - name: Compile and run C dispatch against shared vectors.json
