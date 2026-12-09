@@ -56,6 +56,14 @@ class GameProfileTests(unittest.TestCase):
         with self.assertRaises(GameProfileError):
             self.engine.step(21)
 
+    def test_prediction_horizon_is_cumulative_until_authoritative_correction(self):
+        self.engine.step(20)
+        with self.assertRaises(GameProfileError):
+            self.engine.step(1)
+        self.engine.apply_correction("player-1", {"x_mm": 25})
+        self.engine.step(1)
+        self.assertEqual(self.engine.entities["player-1"]["x_mm"], 25)
+
     def test_correction_requires_declared_slot_and_valid_value(self):
         with self.assertRaises(GameProfileError):
             self.engine.apply_correction("player-1", {"not_a_slot": 1})
