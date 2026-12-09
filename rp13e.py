@@ -4,6 +4,7 @@ import hmac
 import struct
 
 DOMAIN_KDF = b"RP13E-v2\x00"
+KNOWN_V1_OPS = {0x01, 0x10, 0x11, 0x12, 0x20, 0x21, 0x22, 0x23}
 DOMAIN_TAG = b"RP13E-v2 TAG\x00"
 
 
@@ -40,7 +41,7 @@ def _prefix(ctx_sel, counter, inner):
         raise ValueError("context/counter out of range")
     if len(inner) != 13:
         raise ValueError("inner frame must be exactly 13 bytes")
-    if inner[0] >> 6 != 0:
+    if inner[0] >> 6 != 0 or (inner[0] & 0x3F) not in KNOWN_V1_OPS:
         raise ValueError("inner frame must be version 00")
     return bytes([0x40 | (ctx_sel << 1) | 1]) + struct.pack(">H", counter) + inner
 
