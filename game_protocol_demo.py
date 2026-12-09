@@ -20,6 +20,8 @@ SHARED_PAGE = 10
 GAME_TEMPLATE = 10
 SLOT_PLAYER_EVENT = 1
 SLOT_GEO_EVENT = 2
+PLAYER_BY_NODE = {1: "player-1", 2: "player-2"}
+ACTION_TO_EVENT = {1: "PLAYER_RUNNING_NORTH", 2: "PLAYER_RUNNING_SOUTH"}
 
 
 def build_receiver():
@@ -79,17 +81,22 @@ def main():
 
     # Two players send explicit verbs. Each action is admitted before it is
     # translated into a host-authored authoritative atom patch.
-    actions = [
-        (1, 1, "PLAYER_RUNNING_NORTH", "player-1"),
-        (2, 2, "PLAYER_RUNNING_SOUTH", "player-2"),
-    ]
+    actions = [(1, 1), (2, 2)]
     now = 1010
-    for sender_id, action_id, atom_name, entity_id in actions:
+    for sender_id, action_id in actions:
         action_frame = codec.pack_web_action(SHARED_PAGE, action_id, sender_id)
         action_outcome = admitted(receiver, action_frame, now, "WEB_ACTION", transport_peer_id=sender_id)
-        transcript.append({"direction": f"player-{sender_id}->host",
+        action_value = action_outcome.value
+        admitted_sender = action_value["sender_id"]
+        admitted_action = action_value["action_id"]
+        if admitted_sender not in PLAYER_BY_NODE or admitted_action not in ACTION_TO_EVENT:
+            raise RuntimeError("admitted action has no local player/action binding")
+        entity_id = PLAYER_BY_NODE[admitted_sender]
+        atom_name = ACTION_TO_EVENT[admitted_action]
+        transcript.append({"direction": f"player-{admitted_sender}->host",
                            "opcode": "WEB_ACTION", "hex": action_frame.hex(),
-                           "bytes": len(action_frame), "admitted": action_outcome.reason.value})
+                           "bytes": len(action_frame), "admitted": action_outcome.reason.value,
+                           "action_id": admitted_action, "entity_id": entity_id})
 
         atom_payload = dictionary.encode_slot([atom_name])
         patch_frame = codec.encode(
