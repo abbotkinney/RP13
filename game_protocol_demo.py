@@ -133,7 +133,8 @@ def main():
         "transcript": transcript,
         "game_state_after_5_local_ticks": game.snapshot(),
         "receiver_directory": receiver.state_digest()["web_directory"],
-        "identity_gate": "simulated transport-authenticated peer/role assertions; production adapters must supply real trusted context",\n        "note": "Each frame independently passed the external identity check and StateEngine prerequisites/lease checks. No chunking, sequence numbers, or reassembly.",
+        "identity_gate": "simulated transport-authenticated peer/role assertions; production adapters must supply real trusted context", 
+        "note": "Each frame independently passed the external identity check and StateEngine prerequisites/lease checks. No chunking, sequence numbers, or reassembly.",
     }, indent=2))
 
 
