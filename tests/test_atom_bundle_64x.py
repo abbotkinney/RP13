@@ -34,7 +34,11 @@ class AtomBundle64xTests(unittest.TestCase):
                 payload = frame[5:13]
                 expected = vector["expected_result"]
                 if expected in ("APPLIED", "DECODED"):
-                    variant, tokens = self.dictionary.decode_bundle_64x(payload)
+                    dictionary = self.dictionary
+                    if vector.get("dictionary_count"):
+                        phrases = [f"ATOM_{i}" for i in range(1, vector["dictionary_count"] + 1)]
+                        dictionary, _ = AtomDictionary.compile(phrases, version=2)
+                    variant, tokens = dictionary.decode_bundle_64x(payload)
                     self.assertEqual(variant, vector["expected_variant_64"])
                     self.assertEqual(tokens, vector["expected_tokens"])
                 else:
