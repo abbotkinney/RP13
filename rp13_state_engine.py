@@ -82,6 +82,7 @@ class StateEngine:
         self.pages: dict[tuple[int, int], PageLease] = {}
         self.templates: dict[int, Template] = {}
         self.dictionaries: dict[str, Any] = {}
+        self.bundle_expansions: dict[tuple[int, int], tuple[int, dict]] = {}
         self.fax: dict[int, bytearray] = {}
         self.gps: dict[int, tuple[int, int, int]] = {}
         self.counters: dict[str, int] = {}
