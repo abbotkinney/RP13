@@ -140,3 +140,117 @@ rp13_atom_result_t rp13_atoms_decode_slot(
     if (out_len != NULL) *out_len = used;
     return RP13_ATOM_OK;
 }
+
+
+#define RP13_ATOM_MAX_14BIT 0x3FFFu
+#define RP13_ATOM_MAX_64X_WRITES 16u
+
+static int rp13_slot_allowed(const uint8_t bitmap[32], uint8_t slot) {
+    return (bitmap[slot >> 3] & (uint8_t)(1u << (slot & 7u))) != 0u;
+}
+
+static uint64_t rp13_read_be48(const uint8_t *p) {
+    return ((uint64_t)p[0] << 40) | ((uint64_t)p[1] << 32) |
+           ((uint64_t)p[2] << 24) | ((uint64_t)p[3] << 16) |
+           ((uint64_t)p[4] << 8) | (uint64_t)p[5];
+}
+
+rp13_atom_result_t rp13_atoms_apply_patch_ex_payload(
+    const rp13_atom_dictionary_t *dict,
+    const uint8_t payload[8],
+    uint8_t slot_id,
+    rp13_slot_profile_t profile,
+    uint8_t min_dict_version,
+    const uint8_t allowed_slot_bitmap[32],
+    char page_slots[256][64],
+    rp13_atoms_expand_64x_fn expand_fn) {
+    if (payload == NULL || allowed_slot_bitmap == NULL || page_slots == NULL)
+        return RP13_ATOM_ERR_ARGUMENT;
+    if (!rp13_slot_allowed(allowed_slot_bitmap, slot_id))
+        return RP13_ATOM_ERR_REFERENCE;
+
+    if (profile == RP13_SLOT_PROFILE_UTF8_LITERAL) {
+        char staged[64];
+        size_t n = 0u;
+        if (payload[0] == RP13_ATOM_SENTINEL) return RP13_ATOM_ERR_UTF8;
+        while (n < 8u && payload[n] != 0u) ++n;
+        if (!valid_utf8(payload, n)) return RP13_ATOM_ERR_UTF8;
+        memcpy(staged, payload, n);
+        memset(staged + n, 0, sizeof(staged) - n);
+        memcpy(page_slots[slot_id], staged, sizeof(staged));
+        return RP13_ATOM_OK;
+    }
+
+    if (profile == RP13_SLOT_PROFILE_ATOM_SENTINEL_V1) {
+        char staged[64];
+        size_t out_len = 0u;
+        if (dict == NULL || payload[0] != RP13_ATOM_SENTINEL)
+            return RP13_ATOM_ERR_REFERENCE;
+        rp13_atom_result_t rc = rp13_atoms_decode_slot(
+            dict, payload, dict->version, staged, sizeof(staged), &out_len);
+        if (rc != RP13_ATOM_OK) return rc;
+        (void)out_len;
+        memcpy(page_slots[slot_id], staged, sizeof(staged));
+        return RP13_ATOM_OK;
+    }
+
+    if (profile == RP13_SLOT_PROFILE_ATOM_BUNDLE_64X_V1) {
+        uint64_t packed;
+        uint16_t ids[3];
+        rp13_atom_slice_t tokens[3] = {{NULL,0u},{NULL,0u},{NULL,0u}};
+        rp13_atom_staged_write_t staged[RP13_ATOM_MAX_64X_WRITES];
+        size_t token_count = 0u, write_count;
+        int saw_padding = 0;
+        if (dict == NULL || dict->index == NULL || dict->pool == NULL ||
+            expand_fn == NULL || payload[0] != RP13_ATOM_SENTINEL ||
+            dict->version < 2u || min_dict_version < 2u ||
+            payload[1] == 0u || payload[1] < min_dict_version ||
+            payload[1] != dict->version || dict->count > RP13_ATOM_MAX_14BIT)
+            return RP13_ATOM_ERR_VERSION;
+
+        packed = rp13_read_be48(payload + 2u);
+        uint8_t variant = (uint8_t)((packed >> 42) & 0x3Fu);
+        ids[0] = (uint16_t)((packed >> 28) & RP13_ATOM_MAX_14BIT);
+        ids[1] = (uint16_t)((packed >> 14) & RP13_ATOM_MAX_14BIT);
+        ids[2] = (uint16_t)(packed & RP13_ATOM_MAX_14BIT);
+        if (ids[0] == 0u) return RP13_ATOM_ERR_REFERENCE;
+
+        for (size_t i = 0; i < 3u; ++i) {
+            if (ids[i] == 0u) { saw_padding = 1; continue; }
+            if (saw_padding || ids[i] > dict->count)
+                return RP13_ATOM_ERR_REFERENCE;
+            uint16_t offset = read_be16(dict->index + ((size_t)ids[i] - 1u) * 4u);
+            uint16_t length = read_be16(dict->index + ((size_t)ids[i] - 1u) * 4u + 2u);
+            if ((size_t)offset + (size_t)length > dict->pool_len ||
+                length == 0u || !valid_utf8(dict->pool + offset, length))
+                return RP13_ATOM_ERR_BOUNDS;
+            tokens[token_count].data = dict->pool + offset;
+            tokens[token_count].len = length;
+            ++token_count;
+        }
+
+        memset(staged, 0, sizeof(staged));
+        write_count = expand_fn(variant, tokens, token_count, staged,
+                                RP13_ATOM_MAX_64X_WRITES);
+        if (write_count == 0u || write_count > RP13_ATOM_MAX_64X_WRITES)
+            return RP13_ATOM_ERR_REFERENCE;
+
+        for (size_t i = 0; i < write_count; ++i) {
+            if (!rp13_slot_allowed(allowed_slot_bitmap, staged[i].slot_id) ||
+                memchr(staged[i].text, '\\0', sizeof(staged[i].text)) == NULL ||
+                !valid_utf8((const uint8_t *)staged[i].text, strlen(staged[i].text)))
+                return RP13_ATOM_ERR_REFERENCE;
+            for (size_t j = 0; j < i; ++j)
+                if (staged[i].slot_id == staged[j].slot_id)
+                    return RP13_ATOM_ERR_REFERENCE;
+        }
+
+        /* All validation has completed; the following fixed-size copies commit. */
+        for (size_t i = 0; i < write_count; ++i)
+            memcpy(page_slots[staged[i].slot_id], staged[i].text,
+                   sizeof(staged[i].text));
+        return RP13_ATOM_OK;
+    }
+
+    return RP13_ATOM_ERR_ARGUMENT;
+}
