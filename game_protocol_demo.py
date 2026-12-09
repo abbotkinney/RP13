@@ -40,9 +40,28 @@ def build_receiver():
     return receiver, game, dictionary
 
 
-def admitted(receiver, frame: bytes, now_ms: int, label: str):
+def admitted(receiver, frame: bytes, now_ms: int, label: str, *,
+             transport_peer_id: int, transport_role: str = "peer",
+             authorized_hosts: set[int] | None = None):
+    """Apply the external Identity Gate before receiver prerequisites/lease.
+
+    The identity assertion is simulated by this in-process demo. A real
+    adapter must populate these values from authenticated transport context.
+    """
     if len(frame) != codec.FRAME_SIZE:
         raise AssertionError(f"{label}: frame is not 13 bytes")
+    decoded = codec.decode(frame)
+    if decoded is None:
+        raise RuntimeError(f"{label}: malformed/unsupported frame")
+    if decoded["opcode"] == codec.OP_WEB_OPEN:
+        if transport_peer_id != decoded["node_id"]:
+            raise RuntimeError(f"{label}: transport identity does not own WEB_OPEN host")
+    elif decoded["opcode"] == codec.OP_WEB_ACTION:
+        if transport_peer_id != decoded["sender_id"]:
+            raise RuntimeError(f"{label}: transport identity does not match WEB_ACTION sender")
+    elif decoded["opcode"] == codec.OP_WEB_PATCH_EX:
+        if transport_role not in ("host", "gateway") or decoded["node_id"] not in (authorized_hosts or set()):
+            raise RuntimeError(f"{label}: transport identity is not authorized for target host")
     outcome = receiver.apply_frame(frame, now_ms)
     if outcome.reason is not ApplyResult.APPLIED:
         raise RuntimeError(f"{label} rejected: {outcome.reason.value} {outcome.detail}")
@@ -55,7 +74,7 @@ def main():
 
     # Host advertises the shared game surface.
     open_frame = codec.pack_web_open(SHARED_PAGE, GAME_TEMPLATE, HOST_NODE, 0, 0, "game")
-    admitted(receiver, open_frame, 1000, "WEB_OPEN")
+    admitted(receiver, open_frame, 1000, "WEB_OPEN", transport_peer_id=HOST_NODE)
     transcript.append({"direction": "host->receivers", "opcode": "WEB_OPEN",
                        "hex": open_frame.hex(), "bytes": len(open_frame)})
 
@@ -68,7 +87,7 @@ def main():
     now = 1010
     for sender_id, action_id, atom_name, entity_id in actions:
         action_frame = codec.pack_web_action(SHARED_PAGE, action_id, sender_id)
-        action_outcome = admitted(receiver, action_frame, now, "WEB_ACTION")
+        action_outcome = admitted(receiver, action_frame, now, "WEB_ACTION", transport_peer_id=sender_id)
         transcript.append({"direction": f"player-{sender_id}->host",
                            "opcode": "WEB_ACTION", "hex": action_frame.hex(),
                            "bytes": len(action_frame), "admitted": action_outcome.reason.value})
@@ -78,7 +97,7 @@ def main():
             codec.OP_WEB_PATCH_EX,
             HOST_NODE.to_bytes(2, "big") + bytes((SHARED_PAGE, SLOT_PLAYER_EVENT)) + atom_payload,
         )
-        patch_outcome = admitted(receiver, patch_frame, now + 1, "WEB_PATCH_EX")
+        patch_outcome = admitted(receiver, patch_frame, now + 1, "WEB_PATCH_EX", transport_peer_id=HOST_NODE, transport_role="host", authorized_hosts={HOST_NODE})
         # The local application only consumes an atom after the RP-13 receiver
         # has accepted the corresponding frame.
         game_result = game.apply_bundle(patch_outcome.value, entity_id=entity_id)
@@ -96,7 +115,7 @@ def main():
         codec.OP_WEB_PATCH_EX,
         HOST_NODE.to_bytes(2, "big") + bytes((SHARED_PAGE, SLOT_GEO_EVENT)) + geo_payload,
     )
-    geo_outcome = admitted(receiver, geo_frame, now, "WEB_PATCH_EX geocache")
+    geo_outcome = admitted(receiver, geo_frame, now, "WEB_PATCH_EX geocache", transport_peer_id=HOST_NODE, transport_role="host", authorized_hosts={HOST_NODE})
     geo_result = game.apply_bundle(geo_outcome.value)
     if geo_result.status != "APPLIED":
         raise RuntimeError(f"geocache event rejected: {geo_result}")
@@ -115,7 +134,7 @@ def main():
         "transcript": transcript,
         "game_state_after_5_local_ticks": game.snapshot(),
         "receiver_directory": receiver.state_digest()["web_directory"],
-        "note": "Each frame independently passed StateEngine admission. No chunking, sequence numbers, or reassembly.",
+        "identity_gate": "simulated transport-authenticated peer/role assertions; production adapters must supply real trusted context",\n        "note": "Each frame independently passed the external identity check and StateEngine prerequisites/lease checks. No chunking, sequence numbers, or reassembly.",
     }, indent=2))
 
 
