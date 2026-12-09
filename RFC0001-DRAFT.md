@@ -185,6 +185,62 @@ A compiler MUST produce deterministic IDs from deterministic input order and MUS
 
 The atom sentinel is interpreted only for template slots explicitly configured as `atom-sentinel-v1`. For ordinary UTF-8 slots, `0xFF` is invalid UTF-8 and MUST be rejected as malformed slot content, not interpreted as atom mode. Atom expansion produces data for the local template; it MUST NOT execute markup, scripts, or code.
 
+### 12.4 Versioned atom-bundle-64x-v1 payload
+
+This optional, locally provisioned slot profile defines a second interpretation of the existing eight-byte value field in `0x23 WEB_PATCH_EX`. It does not change the 13-byte frame, opcode, target fields, or lease behavior. It MUST be selected by the receiving template's explicit slot-encoding declaration `atom-bundle-64x-v1`; it MUST NOT be inferred from payload contents alone.
+
+For a slot configured as `atom-bundle-64x-v1`, the eight-byte value is:
+
+| Payload bytes | Field | Encoding |
+|---|---|---|
+| 0 | sentinel | MUST equal `0xFF` |
+| 1 | dict_version | u8, nonzero |
+| 2..7 | packed48 | unsigned 48-bit big-endian integer |
+
+The 48-bit integer is laid out from most-significant to least-significant bit as:
+
+```text
+variant_64[6] | atom_0[14] | atom_1[14] | atom_2[14]
+bits 47..42     41..28      27..14      13..0
+```
+
+The decoder MUST extract:
+- `variant_64 = (packed48 >> 42) & 0x3F`;
+- `atom_0 = (packed48 >> 28) & 0x3FFF`;
+- `atom_1 = (packed48 >> 14) & 0x3FFF`;
+- `atom_2 = packed48 & 0x3FFF`.
+
+Atom IDs are 14-bit unsigned values. ID 0 is reserved for padding; valid IDs are 1..16383. A dictionary used by this profile MUST contain no more than 16383 entries, and all referenced IDs MUST exist in that dictionary. `atom_0` MUST be nonzero. Once a zero ID occurs, all later atom IDs MUST be zero. A nonzero ID following a zero ID, three zero IDs, or an unknown ID MUST be rejected as `DROP_PREREQ_MISMATCH`.
+
+The payload dictionary version MUST be nonzero, MUST equal the installed dictionary version, and MUST be at least the minimum dictionary version declared by the locally provisioned profile. A missing dictionary, unsupported profile, version mismatch, or unknown required atom MUST be rejected as `DROP_PREREQ_MISMATCH`.
+
+The dictionary container remains the RPAT format defined in Section 12.3. Its 16-bit entry-count field is unchanged; the 16383-entry maximum is an additional constraint for a dictionary provisioned for `atom-bundle-64x-v1`. The dictionary is provisioned out-of-band. A sender MUST NOT assume that a receiver supports this profile based only on its support for `atom-sentinel-v1`.
+
+#### Local expansion table
+
+The six-bit `variant_64` is an index from 0 through 63 into a deterministic, profile-local expansion table containing exactly 64 defined entries. Each entry maps the ordered tuple of one to three resolved atom strings to a finite list of local slot updates. The table, its content/version identity, target template, and allowed slot declarations MUST be provisioned locally before the session. The table MUST NOT be transmitted in the frame.
+
+Expansion MUST be deterministic: it MUST NOT depend on wall-clock time, random values, packet-arrival cadence, hidden mutable state, or unspecified implementation behavior. Profile authors MUST define the exact mapping for every variant value 0..63 and every accepted token tuple (or define a deterministic rejection for unsupported tuples). A profile MUST identify the expansion table/version and the required dictionary ID and minimum dictionary version.
+
+#### Atomic application
+
+After the RP-13 frame has passed Identity, Prerequisites/Bounds, and Lease admission, the local application MUST:
+1. Validate the sentinel, dictionary version, all three atom IDs, canonical padding, and every referenced dictionary entry.
+2. Resolve the selected variant and ordered token tuple against the installed 64-entry expansion table.
+3. Stage the complete set of resulting slot updates without mutating page state.
+4. Validate every target slot against the active template's declared slots and validate every value against that slot's local bounds/type constraints.
+5. Commit all staged updates as one atomic operation only after every validation succeeds.
+
+If any stage fails, the receiver MUST reject the application update as `DROP_PREREQ_MISMATCH` and MUST leave all page slots unchanged. Partial application is forbidden. A profile MUST bound the maximum number and size of local slot updates produced by one expansion.
+
+#### Slot-profile isolation and compatibility
+
+The slot encoding is selected from the receiver's locally installed template. A slot configured as `atom-sentinel-v1` MUST continue to use the Section 12.3 16-bit atom-ID layout. A slot configured as `atom-bundle-64x-v1` MUST use this Section 12.4 layout. An ordinary UTF-8 slot MUST NOT interpret `0xFF` as either atom format; invalid UTF-8 MUST be rejected as `DROP_MALFORMED`.
+
+A node lacking the required profile, dictionary, or expansion table MUST NOT apply the update. It MUST reject a required update as `DROP_PREREQ_MISMATCH`; it MUST NOT guess another encoding or reinterpret the bytes as legacy atoms. Deployment selection is out-of-band through matching template/profile provisioning. Mixed deployments MUST use distinct configured slots/templates or a gateway translation; senders MUST NOT send this encoding to peers provisioned only for another slot encoding.
+
+This extension is compatible at the frame/opcode level but is not automatically interoperable with old atom-sentinel receivers. It adds no opcode, frame length, sequence number, fragmentation, or reassembly behavior. RP-13 v1 remains plaintext and unauthenticated; the three admission gates remain mandatory.
+
 ## 13. Protocol evolution and RFC change control
 
 This section defines how this specification and the RP-13 protocol evolve. An implementation MUST follow this section when proposing or adopting a wire-contract change.
