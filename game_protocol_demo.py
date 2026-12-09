@@ -20,7 +20,6 @@ SHARED_PAGE = 10
 GAME_TEMPLATE = 10
 SLOT_PLAYER_EVENT = 1
 SLOT_GEO_EVENT = 2
-PLAYER_BY_NODE = {1: "player-1", 2: "player-2"}
 
 
 def build_receiver():
