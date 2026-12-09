@@ -135,8 +135,12 @@ class StateEngine:
                 key = tuple(token_tuple)
                 if not 1 <= len(key) <= 3 or not all(isinstance(x, str) for x in key):
                     raise ValueError("expansion token keys must contain one to three strings")
-                if not isinstance(updates, dict) or not updates:
-                    raise ValueError("expansion updates must be nonempty maps")
+                if not isinstance(updates, dict) or not updates or len(updates) > 16:
+                    raise ValueError("expansion updates must contain 1..16 slot writes")
+                for target, value in updates.items():
+                    if (not isinstance(target, int) or target not in template.slots or
+                            not isinstance(value, str) or len(value.encode("utf-8", errors="strict")) > 63):
+                        raise ValueError("expansion target/value violates template bounds")
                 variant_map[key] = dict(updates)
             normalized[int(variant)] = variant_map
         if not 2 <= int(min_dict_version) <= 255:
@@ -405,15 +409,16 @@ class StateEngine:
                     variant, tokens = dictionary.decode_bundle_64x(
                         decoded["utf8_bytes"], min_dict_version=min_version)
                     staged = table[variant].get(tuple(tokens))
-                    if not isinstance(staged, dict) or not staged:
-                        raise ValueError("64x expansion tuple is not provisioned")
+                    if not isinstance(staged, dict) or not staged or len(staged) > 16:
+                        raise ValueError("64x expansion tuple is not provisioned or exceeds write bound")
                     validated = {}
                     for target_slot, target_value in staged.items():
                         if (not isinstance(target_slot, int) or
                                 target_slot not in template.slots or
                                 not isinstance(target_value, str)):
                             raise ValueError("64x expansion contains an invalid target")
-                        target_value.encode("utf-8", errors="strict")
+                        if len(target_value.encode("utf-8", errors="strict")) > 63:
+                            raise ValueError("64x expansion value exceeds 63 UTF-8 bytes")
                         validated[target_slot] = target_value
                 except (UnicodeDecodeError, ValueError, KeyError, TypeError):
                     return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
