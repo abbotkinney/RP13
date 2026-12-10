@@ -19,10 +19,11 @@ Install the free Caddy binary from its official distribution, then run:
 
 ```sh
 export RP13_ROOT="$PWD"
+export RP13_HOST="192.168.1.10"  # replace with the host computer's LAN IP
 caddy run --config deploy/Caddyfile
 ```
 
-The page is now served at `https://COMPUTER-LAN-IP:8443/index.html`. The same origin proxies `wss://COMPUTER-LAN-IP:8443/ws` to the Python server.
+The page is now served at `https://192.168.1.10:8443/index.html` (replace the example IP with RP13_HOST). The same origin proxies `wss://192.168.1.10:8443/ws` to the Python server. Caddy issues a local certificate for the configured host name/IP.
 
 Caddy's internal CA creates a local root certificate. To remove the browser certificate warning and enable WebGPU on the phone, install/trust Caddy's local root certificate on that phone. The certificate is generated locally; no domain registration or hosted certificate account is required. Keep the private CA key on the host and do not share it.
 
