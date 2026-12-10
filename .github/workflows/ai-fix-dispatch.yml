@@ -1,0 +1,243 @@
+# AI fix dispatch — turn a red check into one bounded, deduplicated repair request.
+#
+# Install this file in each repository that should be self-healing.
+# WATCHED_WORKFLOWS below is set to this repository's CI workflow.
+#
+# Repository variables (Settings -> Variables):
+#   AI_AUTOFIX        "off" disables dispatch without touching this file
+#   AI_FIX_DAILY_CAP  max repair requests per day, default 3
+#
+# Repository secret (Settings -> Secrets):
+#   PPLX_FIX_WEBHOOK  endpoint URL from the Perplexity automation, optional.
+#                     Without it the run still opens a triage issue.
+
+name: AI fix dispatch
+
+on:
+  workflow_run:
+    workflows:
+      - "RP13 tests"
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow run id to triage (blank = latest failed run)"
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+concurrency:
+  group: ai-fix-${{ github.event.workflow_run.id || inputs.run_id || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  WATCHED_WORKFLOWS: "RP13 tests"
+
+jobs:
+  dispatch:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PPLX_FIX_WEBHOOK: ${{ secrets.PPLX_FIX_WEBHOOK }}
+    steps:
+      - name: Check kill switch
+        id: gate
+        env:
+          AI_AUTOFIX: ${{ vars.AI_AUTOFIX }}
+        run: |
+          if [ "${AI_AUTOFIX:-on}" = "off" ]; then
+            echo "AI_AUTOFIX is off for this repository; no dispatch."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve run and enforce daily cap
+        id: run
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          CAP: ${{ vars.AI_FIX_DAILY_CAP || '3' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RUN_ID:-}" ]; then
+            RUN_ID=$(gh run list --status failure --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          gh run view "$RUN_ID" --json headSha,headBranch,workflowName,url,conclusion \
+            > run.json
+          SHA=$(jq -r .headSha run.json)
+          BRANCH=$(jq -r .headBranch run.json)
+          WF=$(jq -r .workflowName run.json)
+          URL=$(jq -r .url run.json)
+
+          # A job blocked by account billing never runs a step; no code change
+          # can fix it, so it must never reach the repair agent.
+          INFRA=false
+          for JOB in $(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[].id'); do
+            MSGS=$(gh api "repos/$GH_REPO/check-runs/$JOB/annotations" --jq '[.[]|.message]|join(" ")')
+            if printf '%s' "$MSGS" | grep -qiE "job was not started|spending limit|payments have failed"; then
+              INFRA=true
+            fi
+          done
+          echo "infra=$INFRA" >> "$GITHUB_OUTPUT"
+
+          if ! printf '%s\n' "$WATCHED_WORKFLOWS" | grep -Fxq "$WF"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "not a watched workflow: $WF"
+            exit 0
+          fi
+
+          gh label create ai-fix --color BFD4F2 \
+            --description "Automatic repair request" 2>/dev/null || true
+
+          TODAY=$(date -u +%Y-%m-%d)
+          USED=$(gh api -X GET search/issues \
+            -f q="repo:$GH_REPO label:ai-fix created:>=$TODAY" --jq '.total_count')
+          if [ "$USED" -ge "$CAP" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "daily cap reached ($USED/$CAP); staying quiet."
+            exit 0
+          fi
+
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$SHA"; echo "short=${SHA:0:7}"; echo "branch=$BRANCH"
+            echo "workflow=$WF"; echo "url=$URL"; echo "id=$RUN_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record infrastructure block
+        if: steps.run.outputs.infra == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          URL: ${{ steps.run.outputs.url }}
+        run: |
+          set -euo pipefail
+          gh label create infra --color D4C5F9 \
+            --description "Platform or billing block, not a code defect" 2>/dev/null || true
+          NUM=$(gh issue list --label infra --state open --limit 1 \
+            --search "Actions jobs are not starting in:title" --json number --jq '.[0].number // empty')
+          BODY=$(printf '%s\n\n%s\n\n%s\n' \
+            "A workflow job did not start: GitHub reports failed payments or a spending limit, so no step executed." \
+            "Latest run: $URL" \
+            "This is not a code defect. No repair attempt was dispatched, because none can fix it.")
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --body "$BODY"
+          else
+            gh issue create --label infra --title "Actions jobs are not starting: billing blocks CI" --body "$BODY"
+          fi
+
+      - name: Extract failure context
+        id: logs
+        if: steps.run.outputs.skip == 'false' && steps.run.outputs.infra != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ steps.run.outputs.id }}
+        run: |
+          set -euo pipefail
+          gh run view "$RUN_ID" --log-failed 2>/dev/null \
+            | tail -n 120 | cut -c1-400 > failed.log || true
+          if [ ! -s failed.log ]; then
+            echo "No failed-step log available (expired or empty)." > failed.log
+          fi
+          {
+            echo "```"
+            head -c 4000 failed.log
+            echo
+            echo "```"
+          } > excerpt.md
+
+      - name: Deduplicate against open issues
+        id: dedupe
+        if: steps.run.outputs.skip == 'false' && steps.run.outputs.infra != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KEY: ${{ steps.run.outputs.workflow }}@${{ steps.run.outputs.short }}
+        run: |
+          set -euo pipefail
+          COUNT=$(gh issue list --label ai-fix --state open --limit 100 \
+            --search "$KEY in:title" --json number --jq 'length')
+          if [ "$COUNT" -gt 0 ]; then
+            NUM=$(gh issue list --label ai-fix --state open --limit 100 \
+              --search "$KEY in:title" --json number --jq '.[0].number')
+            echo "duplicate=true" >> "$GITHUB_OUTPUT"
+            echo "number=$NUM" >> "$GITHUB_OUTPUT"
+          else
+            echo "duplicate=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comment on existing issue
+        if: steps.dedupe.outputs.duplicate == 'true' && steps.run.outputs.infra != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUM: ${{ steps.dedupe.outputs.number }}
+          URL: ${{ steps.run.outputs.url }}
+        run: |
+          gh issue comment "$NUM" --body "Still failing on \`${{ steps.run.outputs.branch }}\`. Latest run: $URL"
+
+      - name: Open triage issue
+        id: issue
+        if: >-
+          steps.run.outputs.skip == 'false' &&
+          steps.run.outputs.infra != 'true' &&
+          steps.dedupe.outputs.duplicate == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Check: \`${{ steps.run.outputs.workflow }}\`"
+            echo
+            echo "Branch: \`${{ steps.run.outputs.branch }}\` at \`${{ steps.run.outputs.sha }}\`"
+            echo
+            echo "Run: ${{ steps.run.outputs.url }}"
+            echo
+            echo "Failure excerpt:"
+            echo
+            cat excerpt.md
+            echo
+            echo "---"
+            echo "Opened automatically so a repair attempt has a tracking record."
+            echo "Closing this issue means the human considers it resolved."
+          } > body.md
+          URL=$(gh issue create \
+            --title "${{ steps.run.outputs.workflow }}@${{ steps.run.outputs.short }} failed" \
+            --label ai-fix --body-file body.md)
+          echo "number=${URL##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Wake the repair agent
+        if: >-
+          steps.run.outputs.skip == 'false' &&
+          steps.run.outputs.infra != 'true' &&
+          steps.dedupe.outputs.duplicate == 'false' &&
+          env.PPLX_FIX_WEBHOOK != ''
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg repo "${{ github.repository }}" \
+            --arg sha "${{ steps.run.outputs.sha }}" \
+            --arg branch "${{ steps.run.outputs.branch }}" \
+            --arg workflow "${{ steps.run.outputs.workflow }}" \
+            --arg run_url "${{ steps.run.outputs.url }}" \
+            --arg issue "${{ steps.issue.outputs.number }}" \
+            --rawfile logs excerpt.md \
+            '{repo:$repo, sha:$sha, branch:$branch, workflow:$workflow,
+              run_url:$run_url, issue:$issue, log_excerpt:$logs,
+              event:"ci_failure"}' > payload.json
+          code=$(curl -sS -o reply.txt -w '%{http_code}' -X POST "$PPLX_FIX_WEBHOOK" \
+            -H 'Content-Type: application/json' \
+            --data-binary @payload.json)
+          echo "webhook status: $code"
+          [ "$code" -lt 300 ] || { echo "dispatch rejected"; exit 1; }
