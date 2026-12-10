@@ -1,43 +1,117 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RP13 Live Viewer</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#08131b"><title>RP13 · Venice Receiver</title>
 <style>
-body{background:#0d1117;color:#c9d1d9;font:14px monospace;margin:20px}.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}canvas{width:480px;height:360px;border:2px solid #30363d;image-rendering:pixelated;background:#000}.panel{background:#161b22;padding:14px;border:1px solid #30363d;border-radius:6px;min-width:300px}button{background:#238636;color:white;border:0;padding:9px;margin:4px;cursor:pointer}button.alt{background:#1f6feb}button.stop{background:#da3633}pre{background:#010409;padding:8px;overflow-wrap:anywhere}.muted{color:#8b949e}
-</style></head><body>
-<h2>RP13 — Reverse-Pointer 13</h2>
-<p>Binary pointer receiver. The sender transmits an anchor index plus signed deltas; this viewer resolves it against the generated shared anchor table. No text-message payload.</p>
-<div class="row"><div><canvas id="screen" width="80" height="60"></canvas><div>
-<button id="start">▶ Run local simulator</button><button id="stop" class="stop">■ Stop</button>
-<button id="ws" class="alt">Connect live bridge</button><button id="serial" class="alt">Connect USB Serial</button>
-</div></div><div class="panel">
-<div>Status: <span id="status">Loading anchor table…</span></div>
-<div>Shared anchors: <span id="anchorCount">—</span></div>
-<div>Packets: <span id="count">0</span> | Bytes/s: <span id="bps">0</span></div>
-<div>Resolved position: <span id="gps">—</span></div>
-<div>Reverse pointer: <span id="ptr">—</span></div>
-<div>Last 13-byte frame:</div><pre id="hex">—</pre>
-<p class="muted">Map table: generated from gen_anchors.py. Sender and receiver must use the same table revision/order.</p>
-</div></div>
-<script src="anchors.js"></script>
-<script>
-const cfg=window.RP13_ANCHORS;
-const W=80,H=60,N=10,fb=Array.from({length:H},()=>new Uint8Array(N));
-const canvas=document.querySelector("#screen"),ctx=canvas.getContext("2d"),img=ctx.createImageData(W,H);
-let count=0,bytes=0,timer=null,reader=null,serialPort=null,ws=null;
-const $=s=>document.querySelector(s);
-if(!cfg||!Array.isArray(cfg.table)||!cfg.table.length){$("status").textContent="Anchor table missing. Run python gen_anchors.py in the repo.";throw new Error("RP13 generated anchors.js missing");}
-$("anchorCount").textContent=cfg.table.length+" ("+cfg.cols+" × "+cfg.rows+")";
-$("status").textContent="Ready — shared anchor table loaded";
-function render(){for(let y=0;y<H;y++)for(let x=0;x<W;x++){const on=(fb[y][x>>3]>>(7-(x&7)))&1,i=(y*W+x)*4;img.data[i]=on?60:10;img.data[i+1]=on?235:10;img.data[i+2]=on?130:15;img.data[i+3]=255;}ctx.putImageData(img,0,0);}
-setInterval(()=>{$("bps").textContent=bytes;bytes=0;},1000);
-function makePointer(lat,lon,node,state){const dlat=cfg.stepLat,dlon=cfg.stepLon;const r=Math.min(cfg.rows-1,Math.max(0,Math.floor((lat-cfg.minLat)/dlat+0.5)));const c=Math.min(cfg.cols-1,Math.max(0,Math.floor((lon-cfg.minLon)/dlon+0.5)));const idx=r*cfg.cols+c,a=cfg.table[idx],dx=Math.round(lon*1e7)-a.lon,dy=Math.round(lat*1e7)-a.lat;if(!a||dx < -32768||dx>32767||dy < -32768||dy>32767)throw new Error("Reverse pointer offset overflow");const p=new Uint8Array(13),v=new DataView(p.buffer);p[0]=(2<<4)|(node&15);v.setUint16(1,idx);v.setInt16(3,dx);v.setInt16(5,dy);v.setUint16(7,state);return p;}
-function ingest(data){const u=data instanceof Uint8Array?data:new Uint8Array(data);if(u.length!==13){$("status").textContent="Rejected non-13-byte frame ("+u.length+")";return;}const v=new DataView(u.buffer,u.byteOffset,13),mode=u[0]>>4,node=u[0]&15,ptr=v.getUint16(1,false);count++;bytes+=13;$("count").textContent=count;$("hex").textContent=[...u].map(x=>x.toString(16).padStart(2,"0")).join(" ");
-if(mode===1){$("gps").textContent=(v.getInt32(3,false)/1e7).toFixed(7)+", "+(v.getInt32(7,false)/1e7).toFixed(7)+" (absolute keyframe)";}
-else if(mode===2){if(ptr>=cfg.table.length){$("ptr").textContent="Rejected: anchor "+ptr+" is not in shared table";return;}const a=cfg.table[ptr],dx=v.getInt16(3,false),dy=v.getInt16(5,false),state=v.getUint16(7,false),lat=(a.lat+dy)/1e7,lon=(a.lon+dx)/1e7;if(lat < -90||lat>90||lon < -180||lon>180){$("ptr").textContent="Rejected: resolved coordinate out of range";return;}$("gps").textContent=lat.toFixed(7)+", "+lon.toFixed(7);$("ptr").textContent="node "+node+" → anchor "+ptr+" ("+a.name+"), dx "+dx+", dy "+dy+", state "+state;}
-else if(mode===3){if(ptr>=H){$("status").textContent="Rejected: scanline "+ptr+" out of range";return;}for(let i=0;i<N;i++)fb[ptr][i]^=u[3+i];render();}
-else $("status").textContent="Unsupported frame mode "+mode;}
-let tick=0;function start(){stop();$("status").textContent="Local reverse-pointer simulator running";tick=0;timer=setInterval(()=>{tick++;if(tick%20===0){const lat=34.0+0.00012*Math.sin(tick/18),lon=-118.45+0.00016*Math.cos(tick/18);ingest(makePointer(lat,lon,1,tick&65535));return;}const y=tick%H,p=new Uint8Array(13),next=new Uint8Array(10);p[0]=0x31;new DataView(p.buffer).setUint16(1,y);const x=Math.floor((Math.sin(tick/8+y/6)+1)*35);next[x>>3]|=1<<(7-(x&7));for(let i=0;i<10;i++)p[i+3]=fb[y][i]^next[i];ingest(p);},25);}
-function stop(){if(timer)clearInterval(timer);timer=null;}
-$("start").onclick=start;$("stop").onclick=()=>{stop();$("status").textContent="Stopped";};
-$("ws").onclick=()=>{stop();ws=new WebSocket("ws://localhost:8765");ws.binaryType="arraybuffer";ws.onopen=()=>$("status").textContent="Live bridge connected";ws.onmessage=e=>ingest(e.data);ws.onclose=()=>$("status").textContent="WebSocket closed";ws.onerror=()=>$("status").textContent="WebSocket error — start live_bridge.py first";};
-$("serial").onclick=async()=>{if(!("serial" in navigator)){alert("WebSerial requires supported Chromium and a secure context (localhost is allowed).");return;}try{stop();serialPort=await navigator.serial.requestPort();await serialPort.open({baudRate:115200});reader=serialPort.readable.getReader();$("status").textContent="USB serial connected";let pending=new Uint8Array(0);while(true){const {value,done}=await reader.read();if(done)break;const merged=new Uint8Array(pending.length+value.length);merged.set(pending);merged.set(value,pending.length);let off=0;while(merged.length-off>=13){ingest(merged.slice(off,off+13));off+=13;}pending=merged.slice(off);}}catch(e){$("status").textContent="Serial: "+e.message;}};
+:root{color-scheme:dark;--bg:#08131b;--panel:#10232d;--line:#294552;--ink:#e8f5f4;--muted:#94adb4;--mint:#62e6bd;--blue:#73b9ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#173847 0,#08131b 55%);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:18px 14px 36px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:1.35rem;margin:0;letter-spacing:.02em}.sub{color:var(--muted);margin:4px 0 16px}.chip{border:1px solid #2b6d66;color:var(--mint);padding:5px 10px;border-radius:99px;font-size:12px}
+.panel{background:linear-gradient(145deg,rgba(18,42,53,.96),rgba(10,25,34,.97));border:1px solid var(--line);border-radius:16px;padding:13px;margin:12px 0;box-shadow:0 10px 35px #0003}
+.maphead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:9px}.maphead strong{font-size:14px}.muted{color:var(--muted)}.mapwrap{position:relative;width:100%;height:min(64vh,610px);min-height:340px;overflow:hidden;border-radius:12px;background:#17232a;border:1px solid #34505a;touch-action:none}
+.maplayer{position:absolute;inset:0;width:100%;height:100%;display:block}.gpuLayer{pointer-events:none}.fallbackLayer{pointer-events:none}
+.maptools{display:flex;gap:6px}.maptools button{min-width:38px;padding:7px 11px}
+button{border:1px solid #356a6a;border-radius:9px;background:#17443f;color:#eafff8;padding:9px 12px;font:inherit;cursor:pointer}button.secondary{background:#18303d;border-color:#35515f}button.danger{background:#48272b;border-color:#82434b}button:disabled{opacity:.45}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.controls input{flex:1 1 230px;min-width:0}
+input{background:#07151c;border:1px solid #34505a;color:var(--ink);border-radius:9px;padding:9px 10px;font:inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px}.stat{background:#091922;border:1px solid #243f4a;border-radius:10px;padding:10px}.stat small{display:block;color:var(--muted);font-size:11px}.stat strong{font-size:15px;overflow-wrap:anywhere}
+#screen,#screenFallback{width:100%;height:auto;max-width:560px;aspect-ratio:4/3;image-rendering:pixelated;border-radius:9px;border:1px solid #35515f;background:#061015;display:block}
+#screenFallback{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce7da;background:#07131a;padding:9px;border-radius:9px;max-height:120px;overflow:auto}
+.footer{font-size:11px;color:var(--muted)}.attrib{position:absolute;right:7px;bottom:6px;background:#07131acc;color:#fff;padding:3px 7px;border-radius:5px;font-size:10px;z-index:5}.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:8px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:4px}.anchor{background:#72aeb9}.peer{background:#62e6bd}
+@media(max-width:600px){main{padding:12px 9px 24px}.mapwrap{height:55vh;min-height:320px}.panel{padding:10px}.controls button{flex:1}}
+</style></head>
+<body><main>
+<header><div><h1>RP13 · Venice Receiver</h1><div class="sub">13-byte receiver · GPU-resident map + scanline renderer</div></div><span class="chip" id="gpuState">GPU initializing…</span></header>
+<section class="panel">
+ <div class="maphead"><div><strong>Venice / Westside live anchor map</strong><div class="muted" id="mapScale">Approx. 35-mile regional width · zoom for street detail</div></div><div class="maptools"><button class="secondary" id="zoomOut" aria-label="Zoom out">−</button><button class="secondary" id="zoomIn" aria-label="Zoom in">+</button><button class="secondary" id="recenter">Venice</button></div></div>
+ <div class="mapwrap" id="mapWrap"><canvas id="mapBase" class="maplayer"></canvas><canvas id="mapGpu" class="maplayer gpuLayer"></canvas><canvas id="mapFallback" class="maplayer fallbackLayer"></canvas><div class="attrib">© OpenStreetMap contributors</div></div>
+ <div class="legend"><span><i class="dot anchor"></i>Shared anchor grid (1,590 reference points)</span><span><i class="dot peer"></i>Recent resolved peer positions</span></div>
+</section>
+<section class="panel">
+ <div class="controls"><input id="wsUrl" aria-label="WebSocket URL" placeholder="ws://bridge-host:8765"><button id="connect">Connect WebSocket</button><button id="disconnect" class="danger">Disconnect</button><button id="serial" class="secondary">USB Serial</button><button id="sim" class="secondary">Run simulator</button><button id="stop" class="secondary">Stop</button></div>
+ <p class="muted" id="status">Loading generated anchor table…</p>
+ <div class="grid">
+  <div class="stat"><small>Shared anchors</small><strong id="anchorCount">—</strong></div>
+  <div class="stat"><small>Frames received</small><strong id="count">0</strong></div>
+  <div class="stat"><small>Traffic</small><strong id="bps">0 B/s</strong></div>
+  <div class="stat"><small>Last resolved position</small><strong id="gps">—</strong></div>
+ </div>
+ <p class="muted">Reverse pointer: <span id="ptr">—</span></p><p class="muted">Last 13-byte frame</p><pre id="hex">—</pre>
+</section>
+<section class="panel">
+ <div class="maphead"><strong>GPU XOR scanline surface · 80 × 60</strong><span class="muted" id="frameStatus">Waiting for frames</span></div>
+ <canvas id="screen" width="80" height="60"></canvas><canvas id="screenFallback" width="80" height="60"></canvas>
+ <p class="footer">The framebuffer is updated and sampled on the GPU. No GPU framebuffer readback or Canvas 2D pixel painting is used on the WebGPU path.</p>
+</section>
+<p class="footer">The 1,590-entry RP13 anchor table is the protocol's local reference grid, not a street-map database. The basemap is a separate, interactive OpenStreetMap layer. The standard OSM tile service is used only for tiles in the current viewport; offline tile downloading is not enabled.</p>
+</main>
+<script src="../anchors.js"></script>
+<script type="module">
+import {RP13WebGPU,resolveCPU,applyXORCPU} from "./rp13-webgpu.js";
+import {RP13GPUDisplay} from "./gpu-display.js";
+import {RP13TileMap} from "./tile-map.js";
+const $=s=>document.querySelector(s),cfg=window.RP13_ANCHORS;
+if(!cfg?.table?.length){$("#status").textContent="anchors.js missing or empty.";throw Error("Generated anchor table unavailable");}
+$("#anchorCount").textContent=cfg.table.length+" ("+cfg.cols+" × "+cfg.rows+")";
+const mapCanvas=$("#mapBase"),gpuCanvas=$("#mapGpu"),fallbackCanvas=$("#mapFallback"),screen=$("#screen"),screenFallback=$("#screenFallback");
+let gpu=null,display=null,gpuReady=false,ws=null,serialPort=null,serialReader=null,simTimer=null,processing=false;
+let queue=[],received=0,byteCount=0,cpuFb=new Uint8Array(600),cpuPeers=new Map();
+const defaultHost=location.hostname||"localhost",defaultScheme=location.protocol==="https:"?"wss":"ws";
+$("#wsUrl").value=defaultScheme+"://"+defaultHost+":8765";
+const tileTemplate=new URLSearchParams(location.search).get("tiles")||"https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const tileMap=new RP13TileMap({canvas:mapCanvas,template:tileTemplate,onView:v=>{if(display)display.setView(v);drawFallbackMap();}});
+const map2d=fallbackCanvas.getContext("2d"),screen2d=screenFallback.getContext("2d"),screenImage=screen2d.createImageData(80,60);
+function status(t){$("#status").textContent=t;}
+function resize(){tileMap.resize();gpuCanvas.width=mapCanvas.width;gpuCanvas.height=mapCanvas.height;fallbackCanvas.width=mapCanvas.width;fallbackCanvas.height=mapCanvas.height;if(display)display.render();drawFallbackMap();}
+new ResizeObserver(resize).observe($("#mapWrap"));
+function drawFallbackMap(){
+ if(gpuReady)return;map2d.clearRect(0,0,fallbackCanvas.width,fallbackCanvas.height);
+ const c=tileMap.world(tileMap.center.lat,tileMap.center.lon),left=c.x-fallbackCanvas.width/2,top=c.y-fallbackCanvas.height/2;
+ for(const p of cpuPeers.values()){const q=tileMap.world(p.lat,p.lon),x=q.x-left,y=q.y-top;if(x<0||y<0||x>fallbackCanvas.width||y>fallbackCanvas.height)continue;map2d.fillStyle="#62e6bd";map2d.beginPath();map2d.arc(x,y,5,0,Math.PI*2);map2d.fill();}
+}
+function drawFallbackScreen(){
+ for(let y=0;y<60;y++)for(let x=0;x<80;x++){const on=(cpuFb[y*10+(x>>3)]>>(7-(x&7)))&1,i=(y*80+x)*4;screenImage.data[i]=on?70:8;screenImage.data[i+1]=on?230:24;screenImage.data[i+2]=on?165:34;screenImage.data[i+3]=255;}
+ screen2d.putImageData(screenImage,0,0);
+}
+async function initGPU(){
+ try{gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status});await gpu.init();
+  display=new RP13GPUDisplay({device:gpu.device,anchors:cfg.table,anchorBuffer:gpu.anchorBuffer,mapCanvas:gpuCanvas,screenCanvas:screen});
+  await display.init();display.setView(tileMap.getView());display.setBuffers({peerBuffer:gpu.historyBuffer,peerCount:256,framebufferBuffer:gpu.framebufferBuffer});
+  gpuReady=true;fallbackCanvas.style.display="none";screenFallback.style.display="none";$("#gpuState").textContent="WebGPU active";$("#gpuState").style.borderColor="#2b8a72";status("WebGPU active · anchors, recent peers and XOR framebuffer remain GPU-resident.");return true;
+ }catch(e){gpuReady=false;gpu=null;display=null;gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";$("#gpuState").textContent="CPU fallback";status("WebGPU unavailable: "+e.message+" · CPU fallback active.");return false;}
+}
+function updateFrameUI(f){
+ const v=new DataView(f.buffer,f.byteOffset,13),mode=f[0]>>>4,node=f[0]&15,idx=v.getUint16(1,false);
+ if(mode===1||mode===2){try{const p=resolveCPU(f,cfg.table);cpuPeers.set(node,{lat:p.lat_e7/1e7,lon:p.lon_e7/1e7});$("#gps").textContent=p.lat_e7/1e7.toFixed?.(7)|| (p.lat_e7/1e7).toFixed(7);$("#gps").textContent=(p.lat_e7/1e7).toFixed(7)+", "+(p.lon_e7/1e7).toFixed(7);$("#ptr").textContent=mode===2?"node "+node+" · anchor "+idx+" · state "+v.getUint16(7,false):"absolute keyframe · node "+node;}catch(e){$("#ptr").textContent="Rejected: "+e.message;}}
+ else if(mode===3){if(idx>=60){$("#ptr").textContent="Rejected scanline row "+idx;return;}if(!gpuReady){try{applyXORCPU(f,cpuFb);drawFallbackScreen();}catch(e){status(e.message);}}$("#frameStatus").textContent="XOR row "+idx+" updated";}
+ else $("#ptr").textContent="Unsupported mode "+mode;
+}
+function ingest(data){
+ const f=data instanceof Uint8Array?data:new Uint8Array(data);if(f.byteLength!==13){status("Rejected frame length "+f.byteLength+" (expected 13)");return;}
+ received++;byteCount+=13;$("#count").textContent=received;$("#hex").textContent=[...f].map(x=>x.toString(16).padStart(2,"0")).join(" ");
+ updateFrameUI(f);queue.push(f);if(queue.length>8192){queue.shift();status("Input queue capped; oldest frame dropped.");}
+}
+async function flush(){
+ if(processing||!queue.length)return;processing=true;const batch=queue.splice(0,Math.min(queue.length,256));
+ try{
+  if(gpuReady&&gpu){const result=await gpu.resolveBatch(batch);display.setBuffers({peerBuffer:result.historyBuffer,peerCount:256,framebufferBuffer:result.framebufferBuffer});$("#frameStatus").textContent="GPU dispatch · "+batch.length+" frames · no readback";}
+ }catch(e){status("GPU dispatch failed: "+e.message);gpuReady=false;$("#gpuState").textContent="GPU fault";drawFallbackScreen();}
+ finally{processing=false;}
+}
+setInterval(flush,16);setInterval(()=>{const n=byteCount;$("#bps").textContent=n+" B/s";byteCount=0;},1000);
+$("#connect").onclick=()=>{
+ try{if(ws)ws.close();const url=$("#wsUrl").value.trim();ws=new WebSocket(url);ws.binaryType="arraybuffer";
+  ws.onopen=()=>status("Connected to "+url+" · binary RP13 frames");ws.onmessage=e=>{if(typeof e.data==="string"){status("Ignored text message; binary frames only.");return;}ingest(e.data);};
+  ws.onerror=()=>status("WebSocket error · verify bridge address, port and HTTPS/WSS configuration.");ws.onclose=()=>status("WebSocket disconnected.");
+ }catch(e){status("WebSocket: "+e.message);}
+};
+$("#disconnect").onclick=()=>{if(ws)ws.close();ws=null;status("WebSocket disconnected.");};
+$("#serial").onclick=async()=>{
+ if(!("serial" in navigator)){status("Web Serial is not available here. Use a supported desktop Chromium browser or a native Android USB serial companion.");return;}
+ try{serialPort=await navigator.serial.requestPort();await serialPort.open({baudRate:115200});serialReader=serialPort.readable.getReader();status("USB serial connected · reading raw 13-byte frames");let pending=new Uint8Array(0);
+  while(true){const {value,done}=await serialReader.read();if(done)break;const merged=new Uint8Array(pending.length+value.length);merged.set(pending);merged.set(value,pending.length);let offset=0;while(merged.length-offset>=13){ingest(merged.slice(offset,offset+13));offset+=13;}pending=merged.slice(offset);}
+ }catch(e){status("USB serial: "+e.message);}finally{try{serialReader?.releaseLock();}catch{}serialReader=null;try{await serialPort?.close();}catch{}serialPort=null;}
+};
+function makePointer(lat,lon,node,state){const r=Math.min(cfg.rows-1,Math.max(0,Math.floor((lat-cfg.minLat)/cfg.stepLat+.5))),c=Math.min(cfg.cols-1,Math.max(0,Math.floor((lon-cfg.minLon)/cfg.stepLon+.5))),idx=r*cfg.cols+c,a=cfg.table[idx],dx=Math.round(lon*1e7)-a.lon,dy=Math.round(lat*1e7)-a.lat;if(!a||Math.abs(dx)>32767||Math.abs(dy)>32767)throw Error("Pointer delta overflow");const f=new Uint8Array(13),v=new DataView(f.buffer);f[0]=0x20|(node&15);v.setUint16(1,idx,false);v.setInt16(3,dx,false);v.setInt16(5,dy,false);v.setUint16(7,state,false);return f;}
+let tick=0;$("#sim").onclick=()=>{if(simTimer)clearInterval(simTimer);tick=0;simTimer=setInterval(()=>{tick++;if(tick%20===0){ingest(makePointer(33.985+.006*Math.sin(tick/90),-118.469+.009*Math.cos(tick/90),1,tick&65535));return;}const row=tick%60,f=new Uint8Array(13),v=new DataView(f.buffer);f[0]=0x31;v.setUint16(1,row,false);for(let i=0;i<10;i++)f[3+i]=(Math.random()*256)|0;ingest(f);},40);status("Local simulator running · synthetic RP13 frames");};
+$("#stop").onclick=()=>{if(simTimer)clearInterval(simTimer);simTimer=null;status("Simulator stopped.");};
+$("#zoomIn").onclick=()=>tileMap.zoomBy(1);$("#zoomOut").onclick=()=>tileMap.zoomBy(-1);$("#recenter").onclick=()=>{tileMap.zoom=11;tileMap.setCenter(33.985,-118.469);};
+await initGPU();tileMap.setCenter(33.985,-118.469);tileMap.setZoom(11);status(gpuReady?"Ready · Venice map and GPU receiver active.":"Ready · Venice map and CPU fallback active.");
 </script></body></html>
