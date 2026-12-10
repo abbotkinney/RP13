@@ -92,7 +92,13 @@ async function flush(){
  if(processing||!queue.length)return;processing=true;const batch=queue.splice(0,Math.min(queue.length,256));
  try{
   if(gpuReady&&gpu){const result=await gpu.resolveBatch(batch);display.setBuffers({peerBuffer:result.historyBuffer,peerCount:256,framebufferBuffer:result.framebufferBuffer});$("#frameStatus").textContent="GPU dispatch · "+batch.length+" frames · no readback";}
- }catch(e){status("GPU dispatch failed: "+e.message);gpuReady=false;$("#gpuState").textContent="GPU fault";drawFallbackScreen();}
+ }catch(e){
+  status("GPU dispatch failed: "+e.message+" · switching to CPU reference.");
+  gpuReady=false;$("#gpuState").textContent="CPU fallback";
+  gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";
+  for(const frame of batch)if((frame[0]>>>4)===3){try{applyXORCPU(frame,cpuFb);}catch{}}
+  try{gpu?.destroy();}catch{}gpu=null;display=null;drawFallbackScreen();drawFallbackMap();
+ }
  finally{processing=false;}
 }
 setInterval(flush,16);setInterval(()=>{const n=byteCount;$("#bps").textContent=n+" B/s";byteCount=0;},1000);
