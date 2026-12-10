@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyXORCPU, resolveCPU } from "../webgpu/rp13-webgpu.js";
+import { applyXORCPU, packScanlineWords, resolveCPU } from "../webgpu/rp13-webgpu.js";
 
 const anchors = [{ lat: 339500000, lon: -1185000000 }, { lat: 340000000, lon: -1184000000 }];
 
@@ -45,4 +45,10 @@ test("CPU reference applies the 80-bit XOR scanline and is reversible", () => {
   assert.deepEqual(Array.from(fb.slice(70, 80)), Array.from({ length: 10 }, (_, i) => i + 1));
   applyXORCPU(frame, fb);
   assert.ok(fb.every(x => x === 0));
+});
+
+test("GPU XOR storage words match the 10-byte scanline in little-endian order", () => {
+  const frame = new Uint8Array(13); frame[0] = 0x31;
+  for (let i = 0; i < 10; i++) frame[i + 3] = i + 1;
+  assert.deepEqual(Array.from(packScanlineWords(frame)), [0x04030201, 0x08070605, 0x00000a09]);
 });
