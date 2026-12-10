@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python sources
-        run: python -m py_compile gen_anchors.py rp13_codec.py tests/test_reverse_pointer.py
+        run: python -m py_compile gen_anchors.py rp13_codec.py integrations/kernel_state_ref.py tests/test_reverse_pointer.py tests/test_kernel_state_ref.py
       - name: Run reverse-pointer tests
         run: python -m unittest discover -s tests -v
       - name: Generate anchor artifacts
