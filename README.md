@@ -32,4 +32,4 @@ Open the [live browser viewer](https://raw.githack.com/abbotkinney/RP13/main/ind
 
 ## Optional WebGPU receiver
 
-An experimental batch resolver and local visualization are available under [`webgpu/`](webgpu/). See [`docs/WEBGPU-RECEIVER.md`](docs/WEBGPU-RECEIVER.md) for scope and run instructions. The existing viewer remains the CPU/reference path; the 13-byte wire format is unchanged.
+The root [`index.html`](index.html) is the live Venice receiver. It uses GPU-resident compute/render for pointer history and the XOR framebuffer, with no framebuffer readback. See [`docs/WEBGPU-RECEIVER.md`](docs/WEBGPU-RECEIVER.md) for the free local WebSocket setup, map scope, USB serial path, security limits, and run instructions. The 13-byte wire format is unchanged.
