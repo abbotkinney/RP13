@@ -13,22 +13,23 @@ button{background:#238636;color:white;border:0;border-radius:5px;padding:10px 14
 <section class="panel"><div>Status: <span id="status">Loading shared anchor table…</span></div>
 <div>Anchors: <span id="anchors">—</span> · Batch size: <span id="batch">0</span> · GPU valid: <span id="valid">0</span></div>
 <p><button id="sim">Run 256-frame demo</button><button id="cpu">CPU reference demo</button><button id="clear">Clear points</button></p>
-<canvas id="map" width="960" height="420"></canvas><pre id="log"></pre></section>
+<canvas id="map" width="960" height="420"></canvas><h3>GPU XOR scanline framebuffer (80 × 60)</h3><canvas id="screen" width="80" height="60" style="width:480px;height:360px;image-rendering:pixelated"></canvas><pre id="log"></pre></section>
 <p class="muted">Serve this repository over HTTPS or localhost. WebGPU availability depends on browser, OS, driver, and secure-context policy. Mode 0x3 remains handled by the existing reference framebuffer viewer in <code>../index.html</code>; this GPU milestone accelerates validated position batches.</p>
 </main><script src="../anchors.js"></script><script type="module">
-import {RP13WebGPU,resolveCPU} from "./rp13-webgpu.js";
+import {RP13WebGPU,resolveCPU,applyXORCPU} from "./rp13-webgpu.js";
 const $=s=>document.querySelector(s), cfg=window.RP13_ANCHORS, canvas=$("#map"),ctx=canvas.getContext("2d");
-let gpu=null, points=[];
+let gpu=null, points=[];const screen=$("#screen"),sctx=screen.getContext("2d"),simg=sctx.createImageData(80,60);
 function status(s){$("#status").textContent=s;}
 function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="#0b121b";ctx.fillRect(0,0,canvas.width,canvas.height);
 for(let x=0;x<=10;x++){ctx.strokeStyle="#1b2a38";ctx.beginPath();ctx.moveTo(x*96,0);ctx.lineTo(x*96,420);ctx.stroke();}
 for(let y=0;y<=5;y++){ctx.beginPath();ctx.moveTo(0,y*84);ctx.lineTo(960,y*84);ctx.stroke();}
 for(const p of points){const x=(p.lon_e7/1e7-cfg.minLon)/(cfg.maxLon-cfg.minLon)*960,y=(cfg.maxLat-p.lat_e7/1e7)/(cfg.maxLat-cfg.minLat)*420;ctx.fillStyle="#58a6ff";ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();}
 }
-function frameFor(idx){const a=cfg.table[idx%cfg.table.length],f=new Uint8Array(13),v=new DataView(f.buffer);f[0]=0x21;v.setUint16(1,idx%cfg.table.length,false);v.setInt16(3,(idx%9)-4,false);v.setInt16(5,4-(idx%9),false);v.setUint16(7,idx,false);return f;}
+function frameFor(idx){const f=new Uint8Array(13),v=new DataView(f.buffer);if(idx%4===0){f[0]=0x31;v.setUint16(1,(idx*3)%60,false);for(let j=0;j<10;j++)f[j+3]=(idx+j*17)&255;return f;}const a=cfg.table[idx%cfg.table.length];f[0]=0x21;v.setUint16(1,idx%cfg.table.length,false);v.setInt16(3,(idx%9)-4,false);v.setInt16(5,4-(idx%9),false);v.setUint16(7,idx,false);return f;}
+function drawFB(words){const bytes=words instanceof Uint8Array&&words.length===600?words:new Uint8Array(600);if(words instanceof Uint32Array){for(let y=0;y<60;y++)for(let k=0;k<3;k++){const w=words[y*3+k];for(let j=0;j<4;j++){const offset=y*10+k*4+j;if(offset<y*10+10)bytes[offset]=(w>>>(24-j*8))&255;}}}for(let y=0;y<60;y++)for(let x=0;x<80;x++){const on=(bytes[y*10+(x>>3)]>>(7-(x&7)))&1,i=(y*80+x)*4;simg.data[i]=on?80:210;simg.data[i+1]=on?220:220;simg.data[i+2]=on?150:230;simg.data[i+3]=255;}sctx.putImageData(simg,0,0);}
 async function run(useGPU){const frames=Array.from({length:256},(_,i)=>frameFor(i));let out;
-if(useGPU){if(!gpu){gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status});await gpu.init();}out=await gpu.resolveBatch(frames);}
-else out=frames.map(f=>resolveCPU(f,cfg.table));
+if(useGPU){if(!gpu){gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status,onFramebuffer:drawFB});await gpu.init();}out=await gpu.resolveBatch(frames);}
+else {const fb=new Uint8Array(600);out=frames.map(f=>{if((f[0]>>>4)===3){applyXORCPU(f,fb);return {status:3,node:f[0]&15,lat_e7:0,lon_e7:0};}return resolveCPU(f,cfg.table);});drawFB(fb);}
 const good=out.filter(x=>x.status===2);points=good;$("#batch").textContent=out.length;$("#valid").textContent=good.length;$("#log").textContent=JSON.stringify(out.slice(0,3),null,2);draw();}
 if(!cfg?.table?.length){status("anchors.js missing or empty");throw Error("RP13 anchor table unavailable");}
 $("#anchors").textContent=cfg.table.length;status("Anchor table loaded. Select a resolver.");
