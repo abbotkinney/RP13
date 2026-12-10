@@ -94,7 +94,7 @@ export class RP13WebGPU {
   if(!read)return {count,results:null,outputBuffer:this.outputBuffer,framebufferBuffer:this.framebufferBuffer,historyBuffer:this.historyBuffer};
   await read.mapAsync(GPUMapMode.READ);const raw=new Int32Array(read.getMappedRange().slice(0));read.unmap();read.destroy();
   const results=Array.from({length:count},(_,i)=>({status:raw[i*4],node:raw[i*4+1],lat_e7:raw[i*4+2],lon_e7:raw[i*4+3]}));
-  return {count,results,outputBuffer:this.outputBuffer,framebufferBuffer:this.framebufferBuffer};
+  return {count,results,outputBuffer:this.outputBuffer,framebufferBuffer:this.framebufferBuffer,historyBuffer:this.historyBuffer};
  }
  destroy(){for(const b of [this.anchorBuffer,this.framebufferBuffer,this.frameBuffer,this.outputBuffer,this.paramsBuffer,this.historyBuffer,this.historyCounterBuffer])b?.destroy();this.device?.destroy();this.device=null;}
 }
