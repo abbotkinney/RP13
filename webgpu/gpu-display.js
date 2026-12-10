@@ -45,6 +45,9 @@ export class RP13GPUDisplay{
   this.mapContext.configure({device:this.device,format:fmt,alphaMode:"premultiplied"});
   this.screenCanvas.width=80;this.screenCanvas.height=60;this.screenContext.configure({device:this.device,format:fmt,alphaMode:"opaque"});
   const mm=this.device.createShaderModule({code:MAP_WGSL}),fm=this.device.createShaderModule({code:FB_WGSL});
+  const infos=await Promise.all([mm.getCompilationInfo(),fm.getCompilationInfo()]);
+  const errors=infos.flatMap(x=>x.messages).filter(m=>m.type==="error");
+  if(errors.length)throw new Error("RP13 display WGSL compile failed: "+errors.map(e=>e.message).join("; "));
   this.mapBindLayout=this.device.createBindGroupLayout({entries:[
    {binding:0,visibility:GPUShaderStage.VERTEX,buffer:{type:"read-only-storage"}},
    {binding:1,visibility:GPUShaderStage.VERTEX,buffer:{type:"read-only-storage"}},
