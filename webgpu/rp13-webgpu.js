@@ -39,7 +39,7 @@ fn resolve(@builtin(global_invocation_id) gid:vec3<u32>) {
 }`;
 const FRAME_BYTES=13, MAX_BATCH=4096;
 export class RP13WebGPU {
- constructor({anchors,onStatus=()=>{}}){this.anchors=anchors;this.onStatus=onStatus;this.device=null;this.pipeline=null;this.anchorBuffer=null;this.framebufferBuffer=null;this.frameBuffer=null;this.outputBuffer=null;this.capacity=0;this.lastCount=0;}
+ constructor({anchors,onStatus=()=>{}}){this.anchors=anchors;this.onStatus=onStatus;this.device=null;this.pipeline=null;this.anchorBuffer=null;this.framebufferBuffer=null;this.frameBuffer=null;this.outputBuffer=null;this.paramsBuffer=null;this.capacity=0;this.lastCount=0;}
  async init(){
   if(!navigator.gpu)throw new Error("WebGPU unavailable; CPU fallback required.");
   const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw new Error("No WebGPU adapter.");
@@ -51,6 +51,7 @@ export class RP13WebGPU {
   this.anchorBuffer=this.device.createBuffer({size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
   this.device.queue.writeBuffer(this.anchorBuffer,0,packed);
   this.framebufferBuffer=this.device.createBuffer({size:60*3*4,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+  this.paramsBuffer=this.device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   this.device.queue.writeBuffer(this.framebufferBuffer,0,new Uint32Array(180));
   this.onStatus("WebGPU ready · "+this.anchors.length+" anchors resident on GPU.");return this;
  }
@@ -75,22 +76,21 @@ export class RP13WebGPU {
   }
   this.ensureCapacity(count);
   this.device.queue.writeBuffer(this.frameBuffer,0,packed);
-  const params=this.device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
-  this.device.queue.writeBuffer(params,0,new Uint32Array([count,this.anchors.length,60,0]));
+  this.device.queue.writeBuffer(this.paramsBuffer,0,new Uint32Array([count,this.anchors.length,60,0]));
   const bind=this.device.createBindGroup({layout:this.pipeline.getBindGroupLayout(0),entries:[
    {binding:0,resource:{buffer:this.frameBuffer}},{binding:1,resource:{buffer:this.anchorBuffer}},
-   {binding:2,resource:{buffer:this.outputBuffer}},{binding:3,resource:{buffer:params}},
+   {binding:2,resource:{buffer:this.outputBuffer}},{binding:3,resource:{buffer:this.paramsBuffer}},
    {binding:4,resource:{buffer:this.framebufferBuffer}}
   ]});
   const enc=this.device.createCommandEncoder(),pass=enc.beginComputePass();pass.setPipeline(this.pipeline);pass.setBindGroup(0,bind);pass.dispatchWorkgroups(Math.ceil(count/64));pass.end();
   let read=null;if(readback){read=this.device.createBuffer({size:count*16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});enc.copyBufferToBuffer(this.outputBuffer,0,read,0,count*16);}
-  this.device.queue.submit([enc.finish()]);params.destroy();this.lastCount=count;
+  this.device.queue.submit([enc.finish()]);this.lastCount=count;
   if(!read)return {count,results:null,outputBuffer:this.outputBuffer,framebufferBuffer:this.framebufferBuffer};
   await read.mapAsync(GPUMapMode.READ);const raw=new Int32Array(read.getMappedRange().slice(0));read.unmap();read.destroy();
   const results=Array.from({length:count},(_,i)=>({status:raw[i*4],node:raw[i*4+1],lat_e7:raw[i*4+2],lon_e7:raw[i*4+3]}));
   return {count,results,outputBuffer:this.outputBuffer,framebufferBuffer:this.framebufferBuffer};
  }
- destroy(){for(const b of [this.anchorBuffer,this.framebufferBuffer,this.frameBuffer,this.outputBuffer])b?.destroy();this.device?.destroy();this.device=null;}
+ destroy(){for(const b of [this.anchorBuffer,this.framebufferBuffer,this.frameBuffer,this.outputBuffer,this.paramsBuffer])b?.destroy();this.device?.destroy();this.device=null;}
 }
 export function applyXORCPU(frame,fb,width=80,height=60){
  const f=frame instanceof Uint8Array?frame:new Uint8Array(frame);
