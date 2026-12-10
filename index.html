@@ -20,7 +20,7 @@ input{background:#07151c;border:1px solid #34505a;color:var(--ink);border-radius
 <body><main>
 <header><div><h1>RP13 · Venice Receiver</h1><div class="sub">13-byte receiver · GPU-resident map + scanline renderer</div></div><span class="chip" id="gpuState">GPU initializing…</span></header>
 <section class="panel">
- <div class="maphead"><div><strong>Venice / Westside live anchor map</strong><div class="muted" id="mapScale">Approx. 35-mile regional width · zoom for street detail</div></div><div class="maptools"><button class="secondary" id="zoomOut" aria-label="Zoom out">−</button><button class="secondary" id="zoomIn" aria-label="Zoom in">+</button><button class="secondary" id="recenter">Venice</button></div></div>
+ <div class="maphead"><div><strong>Venice / Westside live anchor map</strong><div class="muted" id="mapScale">Approx. 30–40-mile regional view · zoom for street detail</div></div><div class="maptools"><button class="secondary" id="zoomOut" aria-label="Zoom out">−</button><button class="secondary" id="zoomIn" aria-label="Zoom in">+</button><button class="secondary" id="recenter">Venice</button></div></div>
  <div class="mapwrap" id="mapWrap"><canvas id="mapBase" class="maplayer"></canvas><canvas id="mapGpu" class="maplayer gpuLayer"></canvas><canvas id="mapFallback" class="maplayer fallbackLayer"></canvas><div class="attrib">© OpenStreetMap contributors</div></div>
  <div class="legend"><span><i class="dot anchor"></i>Shared anchor grid (1,590 reference points)</span><span><i class="dot peer"></i>Recent resolved peer positions</span></div>
 </section>
