@@ -20,3 +20,17 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Generate anchor artifacts
         run: python gen_anchors.py
+
+  js-state-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify the vector fixture is current
+        run: |
+          node tools/gen_state_vectors.mjs > /tmp/vectors.regen.json
+          diff -u vectors.json /tmp/vectors.regen.json
+      - name: Run state engine tests
+        run: node --test tests-js/
