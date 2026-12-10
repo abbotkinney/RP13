@@ -25,7 +25,7 @@ export class RP13TileMap{
  }
  pump(){
   while(this.active<2&&this.queue.length){const t=this.queue.shift();if(!this.wanted.has(t.key))continue;this.active++;
-   const img=new Image();img.decoding="async";img.onload=()=>{this.cache.set(t.key,img);this.active--;if(t.version===this.version&&this.wanted.has(t.key))this.drawTilesOnly();this.pump();};
+   const img=new Image();img.decoding="async";img.onload=()=>{this.cache.set(t.key,img);this.active--;if(this.wanted.has(t.key))this.drawTilesOnly();this.pump();};
    img.onerror=()=>{this.active--;this.pump();};img.src=this.template.replace("{z}",t.z).replace("{x}",((t.x%2**t.z)+2**t.z)%2**t.z).replace("{y}",t.y);
   }
  }
