@@ -2,7 +2,7 @@
 
 ## What the updated viewer does
 
-The root `index.html` is now the receiver UI. It loads the generated `anchors.js` table, shows a zoomable Venice/Westside basemap, overlays the shared anchor grid and recent resolved peer positions, and displays the 80×60 XOR surface.
+The root `index.html` is now the receiver UI. It loads the generated `anchors.js` table, shows a zoomable Venice/Westside basemap, overlays the top-down projected anchor grid (GPU-drawn row/column lines plus 1,590 anchor points) and recent resolved peer positions, and displays the 80×60 XOR surface.
 
 The WebGPU path has no framebuffer readback:
 - incoming 13-byte frames are batched in JavaScript and uploaded once per batch;
@@ -16,7 +16,7 @@ The CPU helpers remain the reference/fallback. The map's raster tile underlay is
 ## Map scale and geographic scope
 
 - Initial center: Venice Beach, approximately 33.985, -118.469.
-- Initial zoom: 11, approximately 35 miles across on a desktop-width viewport; phone width varies with display size.
+- Initial zoom: 11, approximately 30–40 miles across depending on viewport width.
 - Zoom range: 3–18.
 - Anchor grid: 1,590 generated reference points at approximately 500 m spacing.
 - The current anchor grid covers the Venice/Westside region (the generated bounds in `gen_anchors.py`), not a 40-mile radius. The basemap can show the wider region beyond the anchor coverage.
