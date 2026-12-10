@@ -1,0 +1,9 @@
+:8443 {
+    tls internal
+
+    @rp13_websocket path /ws
+    reverse_proxy @rp13_websocket 127.0.0.1:8765
+
+    root * {$RP13_ROOT}
+    file_server
+}
