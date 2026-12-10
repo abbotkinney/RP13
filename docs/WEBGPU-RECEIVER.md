@@ -42,7 +42,7 @@ python -m http.server 8000
 
 Open `http://localhost:8000/index.html`. The default viewer URL is `ws://localhost:8765`. The WebSocket carries binary RP13 frames, exactly 13 bytes each.
 
-For a phone on the same trusted LAN, bind the bridge and static server to the LAN interface, open the computer's LAN address on the phone, and change the WebSocket field to `ws://COMPUTER-LAN-IP:8765`. Ordinary LAN HTTP may disable WebGPU because it is not a secure context; use HTTPS/WSS with a trusted certificate for the phone's GPU path. No paid hosted service is required, but local certificate trust/reverse-proxy setup is a separate deployment step.
+For a phone on the same trusted LAN, use the free local HTTPS/WSS reverse-proxy setup in [PHONE-LOCAL-HTTPS.md](PHONE-LOCAL-HTTPS.md). It keeps Python WebSocket bound to loopback and uses Caddy's local CA; no paid hosted service, domain, or sign-up is required. Trust the generated local root certificate on the phone to enable the secure-context WebGPU path.
 
 **Security:** the current broadcaster has no peer authentication or encryption. Keep it on a trusted local network, firewall the port, and do not expose it to the public internet. WSS termination alone does not add RP13 peer authentication.
 
