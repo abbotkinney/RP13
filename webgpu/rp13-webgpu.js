@@ -66,9 +66,10 @@ export class RP13WebGPU {
  ensureCapacity(count){
   if(count<=this.capacity)return;
   const cap=Math.min(MAX_BATCH,Math.max(64,2**Math.ceil(Math.log2(count))));
-  this.frameBuffer?.destroy();this.outputBuffer?.destroy();
+  const oldFrames=this.frameBuffer,oldOutput=this.outputBuffer;
   this.frameBuffer=this.device.createBuffer({size:cap*16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
   this.outputBuffer=this.device.createBuffer({size:cap*16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
+  if(oldFrames||oldOutput)this.device.queue.onSubmittedWorkDone().then(()=>{oldFrames?.destroy();oldOutput?.destroy();});
   this.capacity=cap;
  }
  async resolveBatch(inputFrames,{readback=false}={}){
