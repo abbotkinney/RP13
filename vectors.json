@@ -1,0 +1,181 @@
+{
+  "schema": "rp13-state-vectors/v1",
+  "generated_by": "tools/gen_state_vectors.mjs",
+  "admission_vectors": [
+    {
+      "name": "hello with matching table hash is admitted",
+      "initial_now_ms": 1000,
+      "setup": [],
+      "frame": {
+        "op": "HELLO",
+        "node_id": 7,
+        "table_hash": "$LOCAL_CRC32"
+      },
+      "expected": "APPLIED"
+    },
+    {
+      "name": "one-bit table hash difference is refused on first pointer use",
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32_XOR_1",
+          "at_ms": 1000
+        }
+      ],
+      "frame": {
+        "op": "TABLE_PTR",
+        "anchor_idx": 5,
+        "peer_id": 7
+      },
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "identityless pointer without peer context is ambiguous",
+      "initial_now_ms": 1000,
+      "setup": [],
+      "frame": {
+        "op": "TABLE_PTR",
+        "anchor_idx": 5
+      },
+      "expected": "DROP_AMBIGUOUS_HOST"
+    },
+    {
+      "name": "pointer inside the peer lease is admitted",
+      "peer_lease_ms": 100,
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32",
+          "at_ms": 1000
+        }
+      ],
+      "advance_ms": 50,
+      "frame": {
+        "op": "TABLE_PTR",
+        "anchor_idx": 0,
+        "peer_id": 7
+      },
+      "expected": "APPLIED"
+    },
+    {
+      "name": "pointer exactly at lease expiry is dropped",
+      "peer_lease_ms": 100,
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32",
+          "at_ms": 1000
+        }
+      ],
+      "advance_ms": 100,
+      "frame": {
+        "op": "TABLE_PTR",
+        "anchor_idx": 0,
+        "peer_id": 7
+      },
+      "expected": "DROP_EXPIRED_LEASE"
+    },
+    {
+      "name": "pointer beyond the anchor table is out of bounds",
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32",
+          "at_ms": 1000
+        }
+      ],
+      "frame": {
+        "op": "TABLE_PTR",
+        "anchor_idx": 5,
+        "peer_id": 7
+      },
+      "expected": "DROP_OUT_OF_BOUNDS"
+    },
+    {
+      "name": "web open on a registered template is admitted",
+      "initial_now_ms": 1000,
+      "setup": [],
+      "frame": {
+        "op": "WEB_OPEN",
+        "page_id": 1,
+        "template_id": 1,
+        "node_id": 7
+      },
+      "expected": "APPLIED"
+    }
+  ],
+  "atom_payload_vectors": [
+    {
+      "name": "three-atom sentinel payload decodes",
+      "dictionary": [
+        "RAIN",
+        "ING",
+        "TODAY"
+      ],
+      "dictionary_version": 1,
+      "payload_hex": "ff01000100020003",
+      "expected": "APPLIED",
+      "expected_text": "RAIN ING TODAY"
+    },
+    {
+      "name": "dictionary version mismatch is rejected",
+      "dictionary": [
+        "RAIN",
+        "ING",
+        "TODAY"
+      ],
+      "dictionary_version": 1,
+      "payload_hex": "ff02000100000000",
+      "expected": "throws"
+    }
+  ],
+  "state_digest_vectors": [
+    {
+      "name": "single page after one admitted WEB_OPEN",
+      "anchors_hex": "1443fd00b96d9800",
+      "peer_lease_ms": 45000,
+      "page_lease_ms": 60000,
+      "templates": [
+        {
+          "template_id": 1,
+          "slots": [
+            1,
+            2
+          ],
+          "actions": [
+            1
+          ]
+        }
+      ],
+      "frames": [
+        {
+          "hex": "200101000700006e6f64650000",
+          "at_ms": 1000,
+          "expected": "APPLIED"
+        }
+      ],
+      "expected_state": {
+        "peer_table": [],
+        "web_directory": [
+          {
+            "node_id": 7,
+            "page_id": 1,
+            "template_id": 1,
+            "expires_at_ms": 61000,
+            "slots": {}
+          }
+        ],
+        "framebuffer": [],
+        "gps": []
+      }
+    }
+  ]
+}
