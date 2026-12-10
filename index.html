@@ -42,11 +42,11 @@ input{background:#07151c;border:1px solid #34505a;color:var(--ink);border-radius
 </section>
 <p class="footer">The 1,590-entry RP13 anchor table is the protocol's local reference grid, not a street-map database. The basemap is a separate, interactive OpenStreetMap layer. The standard OSM tile service is used only for tiles in the current viewport; offline tile downloading is not enabled.</p>
 </main>
-<script src="../anchors.js"></script>
+<script src="./anchors.js"></script>
 <script type="module">
-import {RP13WebGPU,resolveCPU,applyXORCPU} from "./rp13-webgpu.js";
-import {RP13GPUDisplay} from "./gpu-display.js";
-import {RP13TileMap} from "./tile-map.js";
+import {RP13WebGPU,resolveCPU,applyXORCPU} from "./webgpu/rp13-webgpu.js";
+import {RP13GPUDisplay} from "./webgpu/gpu-display.js";
+import {RP13TileMap} from "./webgpu/tile-map.js";
 const $=s=>document.querySelector(s),cfg=window.RP13_ANCHORS;
 if(!cfg?.table?.length){$("#status").textContent="anchors.js missing or empty.";throw Error("Generated anchor table unavailable");}
 $("#anchorCount").textContent=cfg.table.length+" ("+cfg.cols+" × "+cfg.rows+")";
@@ -79,7 +79,7 @@ async function initGPU(){
 }
 function updateFrameUI(f){
  const v=new DataView(f.buffer,f.byteOffset,13),mode=f[0]>>>4,node=f[0]&15,idx=v.getUint16(1,false);
- if(mode===1||mode===2){try{const p=resolveCPU(f,cfg.table);cpuPeers.set(node,{lat:p.lat_e7/1e7,lon:p.lon_e7/1e7});$("#gps").textContent=p.lat_e7/1e7.toFixed?.(7)|| (p.lat_e7/1e7).toFixed(7);$("#gps").textContent=(p.lat_e7/1e7).toFixed(7)+", "+(p.lon_e7/1e7).toFixed(7);$("#ptr").textContent=mode===2?"node "+node+" · anchor "+idx+" · state "+v.getUint16(7,false):"absolute keyframe · node "+node;}catch(e){$("#ptr").textContent="Rejected: "+e.message;}}
+ if(mode===1||mode===2){try{const p=resolveCPU(f,cfg.table);cpuPeers.set(node,{lat:p.lat_e7/1e7,lon:p.lon_e7/1e7});$("#gps").textContent=(p.lat_e7/1e7).toFixed(7)+", "+(p.lon_e7/1e7).toFixed(7);$("#ptr").textContent=mode===2?"node "+node+" · anchor "+idx+" · state "+v.getUint16(7,false):"absolute keyframe · node "+node;}catch(e){$("#ptr").textContent="Rejected: "+e.message;}}
  else if(mode===3){if(idx>=60){$("#ptr").textContent="Rejected scanline row "+idx;return;}if(!gpuReady){try{applyXORCPU(f,cpuFb);drawFallbackScreen();}catch(e){status(e.message);}}$("#frameStatus").textContent="XOR row "+idx+" updated";}
  else $("#ptr").textContent="Unsupported mode "+mode;
 }
@@ -113,5 +113,5 @@ function makePointer(lat,lon,node,state){const r=Math.min(cfg.rows-1,Math.max(0,
 let tick=0;$("#sim").onclick=()=>{if(simTimer)clearInterval(simTimer);tick=0;simTimer=setInterval(()=>{tick++;if(tick%20===0){ingest(makePointer(33.985+.006*Math.sin(tick/90),-118.469+.009*Math.cos(tick/90),1,tick&65535));return;}const row=tick%60,f=new Uint8Array(13),v=new DataView(f.buffer);f[0]=0x31;v.setUint16(1,row,false);for(let i=0;i<10;i++)f[3+i]=(Math.random()*256)|0;ingest(f);},40);status("Local simulator running · synthetic RP13 frames");};
 $("#stop").onclick=()=>{if(simTimer)clearInterval(simTimer);simTimer=null;status("Simulator stopped.");};
 $("#zoomIn").onclick=()=>tileMap.zoomBy(1);$("#zoomOut").onclick=()=>tileMap.zoomBy(-1);$("#recenter").onclick=()=>{tileMap.zoom=11;tileMap.setCenter(33.985,-118.469);};
-await initGPU();tileMap.setCenter(33.985,-118.469);tileMap.setZoom(11);status(gpuReady?"Ready · Venice map and GPU receiver active.":"Ready · Venice map and CPU fallback active.");
+resize();await initGPU();tileMap.setCenter(33.985,-118.469);tileMap.setZoom(11);status(gpuReady?"Ready · Venice map and GPU receiver active.":"Ready · Venice map and CPU fallback active.");
 </script></body></html>
