@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RP13 WebGPU Receiver</title>
+<style>
+:root{color-scheme:dark}body{margin:0;padding:24px;background:#0d1117;color:#c9d1d9;font:14px ui-monospace,monospace}
+main{max-width:1000px;margin:auto}.panel{background:#161b22;border:1px solid #30363d;border-radius:9px;padding:16px;margin:12px 0}
+canvas{width:100%;height:420px;background:#080d13;border:1px solid #30363d;border-radius:6px}
+button{background:#238636;color:white;border:0;border-radius:5px;padding:10px 14px;margin:4px;cursor:pointer}
+.muted{color:#8b949e}#status{color:#7ee787}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>RP13 — WebGPU receiver</h1>
+<p class="muted">Experimental GPU batch resolver for the unchanged 13-byte RP13 wire format. CPU fallback is retained for deterministic comparison.</p>
+<section class="panel"><div>Status: <span id="status">Loading shared anchor table…</span></div>
+<div>Anchors: <span id="anchors">—</span> · Batch size: <span id="batch">0</span> · GPU valid: <span id="valid">0</span></div>
+<p><button id="sim">Run 256-frame demo</button><button id="cpu">CPU reference demo</button><button id="clear">Clear points</button></p>
+<canvas id="map" width="960" height="420"></canvas><pre id="log"></pre></section>
+<p class="muted">Serve this repository over HTTPS or localhost. WebGPU availability depends on browser, OS, driver, and secure-context policy. Mode 0x3 remains handled by the existing reference framebuffer viewer in <code>../index.html</code>; this GPU milestone accelerates validated position batches.</p>
+</main><script src="../anchors.js"></script><script type="module">
+import {RP13WebGPU,resolveCPU} from "./rp13-webgpu.js";
+const $=s=>document.querySelector(s), cfg=window.RP13_ANCHORS, canvas=$("#map"),ctx=canvas.getContext("2d");
+let gpu=null, points=[];
+function status(s){$("#status").textContent=s;}
+function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="#0b121b";ctx.fillRect(0,0,canvas.width,canvas.height);
+for(let x=0;x<=10;x++){ctx.strokeStyle="#1b2a38";ctx.beginPath();ctx.moveTo(x*96,0);ctx.lineTo(x*96,420);ctx.stroke();}
+for(let y=0;y<=5;y++){ctx.beginPath();ctx.moveTo(0,y*84);ctx.lineTo(960,y*84);ctx.stroke();}
+for(const p of points){const x=(p.lon_e7/1e7-cfg.minLon)/(cfg.maxLon-cfg.minLon)*960,y=(cfg.maxLat-p.lat_e7/1e7)/(cfg.maxLat-cfg.minLat)*420;ctx.fillStyle="#58a6ff";ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();}
+}
+function frameFor(idx){const a=cfg.table[idx%cfg.table.length],f=new Uint8Array(13),v=new DataView(f.buffer);f[0]=0x21;v.setUint16(1,idx%cfg.table.length,false);v.setInt16(3,(idx%9)-4,false);v.setInt16(5,4-(idx%9),false);v.setUint16(7,idx,false);return f;}
+async function run(useGPU){const frames=Array.from({length:256},(_,i)=>frameFor(i));let out;
+if(useGPU){if(!gpu){gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status});await gpu.init();}out=await gpu.resolveBatch(frames);}
+else out=frames.map(f=>resolveCPU(f,cfg.table));
+const good=out.filter(x=>x.status===2);points=good;$("#batch").textContent=out.length;$("#valid").textContent=good.length;$("#log").textContent=JSON.stringify(out.slice(0,3),null,2);draw();}
+if(!cfg?.table?.length){status("anchors.js missing or empty");throw Error("RP13 anchor table unavailable");}
+$("#anchors").textContent=cfg.table.length;status("Anchor table loaded. Select a resolver.");
+$("#sim").onclick=()=>run(true).catch(e=>status("GPU error: "+e.message));
+$("#cpu").onclick=()=>{try{run(false).catch(e=>status(e.message));}catch(e){status(e.message);}};
+$("#clear").onclick=()=>{points=[];draw();};
+draw();
+</script></body></html>
