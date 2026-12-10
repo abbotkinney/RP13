@@ -39,7 +39,7 @@ const FB_WGSL=`
 `;
 function mercator(lat,lon){const p=Math.max(-85.0511,Math.min(85.0511,lat))*Math.PI/180;return{x:(lon+180)/360,y:(1-Math.log(Math.tan(p)+1/Math.cos(p))/Math.PI)/2};}
 export class RP13GPUDisplay{
- constructor({device,anchors,anchorBuffer,mapCanvas,screenCanvas}){this.device=device;this.anchors=anchors;this.anchorBuffer=anchorBuffer;this.mapCanvas=mapCanvas;this.screenCanvas=screenCanvas;this.mapContext=mapCanvas.getContext("webgpu");this.screenContext=screenCanvas.getContext("webgpu");this.peers=null;this.peerCount=0;this.framebuffer=null;this.view={lat:33.985,lon:-118.469,zoom:10};}
+ constructor({device,anchors,anchorBuffer,mapCanvas,screenCanvas}){this.device=device;this.anchors=anchors;this.anchorBuffer=anchorBuffer;this.mapCanvas=mapCanvas;this.screenCanvas=screenCanvas;this.mapContext=mapCanvas.getContext("webgpu");this.screenContext=screenCanvas.getContext("webgpu");this.peers=null;this.peerCount=0;this.framebuffer=null;this.dummyPeerBuffer=null;this.view={lat:33.985,lon:-118.469,zoom:10};}
  async init(){
   const fmt=navigator.gpu.getPreferredCanvasFormat();this.mapFormat=fmt;this.screenFormat=fmt;
   this.mapContext.configure({device:this.device,format:fmt,alphaMode:"premultiplied"});
@@ -58,6 +58,7 @@ export class RP13GPUDisplay{
   this.anchorPipeline=this.device.createRenderPipeline({layout:this.mapPipelineLayout,vertex:{module:mm,entryPoint:"anchor_vs"},fragment:{module:mm,entryPoint:"fs",targets:[{format:fmt,blend:{color:{srcFactor:"src-alpha",dstFactor:"one-minus-src-alpha",operation:"add"},alpha:{srcFactor:"one",dstFactor:"one-minus-src-alpha",operation:"add"}}}]},primitive:{topology:"triangle-list"}});
   this.fbPipeline=this.device.createRenderPipeline({layout:"auto",vertex:{module:fm,entryPoint:"vs"},fragment:{module:fm,entryPoint:"fs",targets:[{format:fmt}]},primitive:{topology:"triangle-list"}});
   this.viewBuffer=this.device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  this.dummyPeerBuffer=this.device.createBuffer({size:16,usage:GPUBufferUsage.STORAGE});
   this.framebuffer=null;this.render();return this;
  }
  setBuffers({peerBuffer,peerCount,framebufferBuffer}){this.peers=peerBuffer;this.peerCount=peerCount;this.framebuffer=framebufferBuffer;this.render();}
@@ -67,7 +68,7 @@ export class RP13GPUDisplay{
   const m=mercator(this.view.lat,this.view.lon),width=this.mapCanvas.width||900,height=this.mapCanvas.height||500,scale=2**this.view.zoom;
   const spanX=width/(256*scale),spanY=height/(256*scale);
   this.device.queue.writeBuffer(this.viewBuffer,0,new Float32Array([m.x,m.y,spanX,spanY]));
-  const peer=this.peers||this.device.createBuffer({size:16,usage:GPUBufferUsage.STORAGE});
+  const peer=this.peers||this.dummyPeerBuffer;
   const bind=this.device.createBindGroup({layout:this.mapBindLayout,entries:[{binding:0,resource:{buffer:peer}},{binding:1,resource:{buffer:this.anchorBuffer}},{binding:2,resource:{buffer:this.viewBuffer}}]});
   const enc=this.device.createCommandEncoder(),pass=enc.beginRenderPass({colorAttachments:[{view:this.mapContext.getCurrentTexture().createView(),clearValue:{r:0,g:0,b:0,a:0},loadOp:"clear",storeOp:"store"}]});
   pass.setPipeline(this.anchorPipeline);pass.setBindGroup(0,bind);pass.draw(6,this.anchors.length);
@@ -76,4 +77,5 @@ export class RP13GPUDisplay{
   if(this.framebuffer){const fbBind=this.device.createBindGroup({layout:this.fbPipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:this.framebuffer}}]});const fbPass=enc.beginRenderPass({colorAttachments:[{view:this.screenContext.getCurrentTexture().createView(),loadOp:"clear",storeOp:"store",clearValue:{r:.025,g:.045,b:.055,a:1}}]});fbPass.setPipeline(this.fbPipeline);fbPass.setBindGroup(0,fbBind);fbPass.draw(3);fbPass.end();}
   this.device.queue.submit([enc.finish()]);
  }
+ destroy(){this.dummyPeerBuffer?.destroy();this.viewBuffer?.destroy();this.device?.destroy();this.device=null;}
 }
