@@ -33,3 +33,6 @@ Open the [live browser viewer](https://raw.githack.com/abbotkinney/RP13/main/ind
 ## Optional WebGPU receiver
 
 The root [`index.html`](index.html) is the live Venice receiver. It uses GPU-resident compute/render for pointer history and the XOR framebuffer, with no framebuffer readback. See [`docs/WEBGPU-RECEIVER.md`](docs/WEBGPU-RECEIVER.md) for the free local WebSocket setup, map scope, USB serial path, security limits, and run instructions. The 13-byte wire format is unchanged.
+
+
+Phone deployment: see [docs/PHONE-LOCAL-HTTPS.md](docs/PHONE-LOCAL-HTTPS.md) for the no-signup local HTTPS/WSS setup using Caddy's local CA.
