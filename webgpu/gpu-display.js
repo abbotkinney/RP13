@@ -27,7 +27,7 @@ fn project(lat:i32,lon:i32)->vec2<f32>{
 @fragment fn fs(i:Out)->@location(0) vec4<f32>{if(dot(i.uv,i.uv)>1.0){discard;}return i.color;}
 `;
 const FB_WGSL=`
-@group(0) @binding(0) var<storage,read> fb:array<atomic<u32>>;
+@group(0) @binding(0) var<storage,read_write> fb:array<atomic<u32>>;
 @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4<f32>{
  let p=array<vec2<f32>,3>(vec2(-1.0,-1.0),vec2(3.0,-1.0),vec2(-1.0,3.0));return vec4(p[i],0.0,1.0);
 }
@@ -45,8 +45,14 @@ export class RP13GPUDisplay{
   this.mapContext.configure({device:this.device,format:fmt,alphaMode:"premultiplied"});
   this.screenCanvas.width=80;this.screenCanvas.height=60;this.screenContext.configure({device:this.device,format:fmt,alphaMode:"opaque"});
   const mm=this.device.createShaderModule({code:MAP_WGSL}),fm=this.device.createShaderModule({code:FB_WGSL});
-  this.mapPipeline=this.device.createRenderPipeline({layout:"auto",vertex:{module:mm,entryPoint:"peer_vs"},fragment:{module:mm,entryPoint:"fs",targets:[{format:fmt,blend:{color:{srcFactor:"src-alpha",dstFactor:"one-minus-src-alpha",operation:"add"},alpha:{srcFactor:"one",dstFactor:"one-minus-src-alpha",operation:"add"}}}]},primitive:{topology:"triangle-list"}});
-  this.anchorPipeline=this.device.createRenderPipeline({layout:"auto",vertex:{module:mm,entryPoint:"anchor_vs"},fragment:{module:mm,entryPoint:"fs",targets:[{format:fmt,blend:{color:{srcFactor:"src-alpha",dstFactor:"one-minus-src-alpha",operation:"add"},alpha:{srcFactor:"one",dstFactor:"one-minus-src-alpha",operation:"add"}}}]},primitive:{topology:"triangle-list"}});
+  this.mapBindLayout=this.device.createBindGroupLayout({entries:[
+   {binding:0,visibility:GPUShaderStage.VERTEX,buffer:{type:"read-only-storage"}},
+   {binding:1,visibility:GPUShaderStage.VERTEX,buffer:{type:"read-only-storage"}},
+   {binding:2,visibility:GPUShaderStage.VERTEX,buffer:{type:"uniform"}}
+  ]});
+  this.mapPipelineLayout=this.device.createPipelineLayout({bindGroupLayouts:[this.mapBindLayout]});
+  this.mapPipeline=this.device.createRenderPipeline({layout:this.mapPipelineLayout,vertex:{module:mm,entryPoint:"peer_vs"},fragment:{module:mm,entryPoint:"fs",targets:[{format:fmt,blend:{color:{srcFactor:"src-alpha",dstFactor:"one-minus-src-alpha",operation:"add"},alpha:{srcFactor:"one",dstFactor:"one-minus-src-alpha",operation:"add"}}}]},primitive:{topology:"triangle-list"}});
+  this.anchorPipeline=this.device.createRenderPipeline({layout:this.mapPipelineLayout,vertex:{module:mm,entryPoint:"anchor_vs"},fragment:{module:mm,entryPoint:"fs",targets:[{format:fmt,blend:{color:{srcFactor:"src-alpha",dstFactor:"one-minus-src-alpha",operation:"add"},alpha:{srcFactor:"one",dstFactor:"one-minus-src-alpha",operation:"add"}}}]},primitive:{topology:"triangle-list"}});
   this.fbPipeline=this.device.createRenderPipeline({layout:"auto",vertex:{module:fm,entryPoint:"vs"},fragment:{module:fm,entryPoint:"fs",targets:[{format:fmt}]},primitive:{topology:"triangle-list"}});
   this.viewBuffer=this.device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   this.framebuffer=null;this.render();return this;
@@ -59,7 +65,7 @@ export class RP13GPUDisplay{
   const spanX=width/(256*scale),spanY=height/(256*scale);
   this.device.queue.writeBuffer(this.viewBuffer,0,new Float32Array([m.x,m.y,spanX,spanY]));
   const peer=this.peers||this.device.createBuffer({size:16,usage:GPUBufferUsage.STORAGE});
-  const bind=this.device.createBindGroup({layout:this.mapPipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:peer}},{binding:1,resource:{buffer:this.anchorBuffer}},{binding:2,resource:{buffer:this.viewBuffer}}]});
+  const bind=this.device.createBindGroup({layout:this.mapBindLayout,entries:[{binding:0,resource:{buffer:peer}},{binding:1,resource:{buffer:this.anchorBuffer}},{binding:2,resource:{buffer:this.viewBuffer}}]});
   const enc=this.device.createCommandEncoder(),pass=enc.beginRenderPass({colorAttachments:[{view:this.mapContext.getCurrentTexture().createView(),clearValue:{r:0,g:0,b:0,a:0},loadOp:"clear",storeOp:"store"}]});
   pass.setPipeline(this.anchorPipeline);pass.setBindGroup(0,bind);pass.draw(6,this.anchors.length);
   if(this.peerCount&&this.peers){pass.setPipeline(this.mapPipeline);pass.setBindGroup(0,bind);pass.draw(6,this.peerCount);}
