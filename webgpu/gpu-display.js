@@ -7,7 +7,7 @@ struct View { cx:f32, cy:f32, span_x:f32, span_y:f32 };
 struct Out { @builtin(position) p:vec4<f32>, @location(0) uv:vec2<f32>, @location(1) color:vec4<f32> };
 fn mercY(latE7:i32)->f32 {
  let lat=clamp(f32(latE7)/10000000.0,-85.0511,85.0511)*0.017453292519943295;
- return (1.0-log(tan(lat)+1.0/cos(lat))/3.141592653589793)/2.0;
+ return (1.0-(log2(tan(lat)+1.0/cos(lat))*0.6931471805599453)/3.141592653589793)/2.0;
 }
 fn project(lat:i32,lon:i32)->vec2<f32>{
  let x=(f32(lon)/10000000.0+180.0)/360.0;
