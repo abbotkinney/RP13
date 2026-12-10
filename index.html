@@ -53,8 +53,8 @@ $("#anchorCount").textContent=cfg.table.length+" ("+cfg.cols+" × "+cfg.rows+")"
 const mapCanvas=$("#mapBase"),gpuCanvas=$("#mapGpu"),fallbackCanvas=$("#mapFallback"),screen=$("#screen"),screenFallback=$("#screenFallback");
 let gpu=null,display=null,gpuReady=false,ws=null,serialPort=null,serialReader=null,simTimer=null,processing=false;
 let queue=[],received=0,byteCount=0,cpuFb=new Uint8Array(600),cpuPeers=new Map();
-const defaultHost=location.hostname||"localhost",defaultScheme=location.protocol==="https:"?"wss":"ws";
-$("#wsUrl").value=defaultScheme+"://"+defaultHost+":8765";
+const defaultHost=location.hostname||"localhost";
+$("#wsUrl").value=location.protocol==="https:"?"wss://"+location.host+"/ws":"ws://"+defaultHost+":8765";
 const tileTemplate=new URLSearchParams(location.search).get("tiles")||"https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const tileMap=new RP13TileMap({canvas:mapCanvas,template:tileTemplate,onView:v=>{if(display)display.setView(v);drawFallbackMap();}});
 const map2d=fallbackCanvas.getContext("2d"),screen2d=screenFallback.getContext("2d"),screenImage=screen2d.createImageData(80,60);
