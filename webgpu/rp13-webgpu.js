@@ -48,6 +48,8 @@ export class RP13WebGPU {
   const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw new Error("No WebGPU adapter.");
   this.device=await adapter.requestDevice();this.device.lost.then(i=>this.onStatus("GPU device lost: "+i.message));
   const mod=this.device.createShaderModule({code:WGSL});
+  const compilation=await mod.getCompilationInfo(),errors=compilation.messages.filter(m=>m.type==="error");
+  if(errors.length)throw new Error("RP13 WGSL compile failed: "+errors.map(e=>e.message).join("; "));
   this.pipeline=this.device.createComputePipeline({layout:"auto",compute:{module:mod,entryPoint:"resolve"}});
   const packed=new Int32Array(this.anchors.length*2);
   this.anchors.forEach((a,i)=>{packed[i*2]=a.lat;packed[i*2+1]=a.lon;});
