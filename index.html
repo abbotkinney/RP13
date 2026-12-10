@@ -74,13 +74,15 @@ async function initGPU(){
  try{gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status});await gpu.init();
   display=new RP13GPUDisplay({device:gpu.device,anchors:cfg.table,anchorBuffer:gpu.anchorBuffer,cols:cfg.cols,rows:cfg.rows,mapCanvas:gpuCanvas,screenCanvas:screen});
   await display.init();display.setView(tileMap.getView());display.setBuffers({peerBuffer:gpu.historyBuffer,peerCount:256,framebufferBuffer:gpu.framebufferBuffer});
-  gpuReady=true;fallbackCanvas.style.display="none";screenFallback.style.display="none";$("#gpuState").textContent="WebGPU active";$("#gpuState").style.borderColor="#2b8a72";status("WebGPU active · anchors, recent peers and XOR framebuffer remain GPU-resident.");return true;
+  gpuReady=true;fallbackCanvas.style.display="none";screenFallback.style.display="none";$("#gpuState").textContent="WebGPU active";$("#gpuState").style.borderColor="#2b8a72";status("WebGPU active · anchors, recent peers and XOR framebuffer remain GPU-resident.");
+  gpu.device.lost.then(info=>{if(!gpuReady)return;gpuReady=false;$("#gpuState").textContent="CPU fallback";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";status("GPU device lost: "+info.message+" · CPU reference restored.");drawFallbackScreen();drawFallbackMap();});
+  return true;
  }catch(e){gpuReady=false;try{gpu?.destroy();}catch{}gpu=null;display=null;gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";$("#gpuState").textContent="CPU fallback";status("WebGPU unavailable: "+e.message+" · CPU fallback active.");return false;}
 }
 function updateFrameUI(f){
  const v=new DataView(f.buffer,f.byteOffset,13),mode=f[0]>>>4,node=f[0]&15,idx=v.getUint16(1,false);
  if(mode===1||mode===2){try{const p=resolveCPU(f,cfg.table);cpuPeers.set(node,{lat:p.lat_e7/1e7,lon:p.lon_e7/1e7});$("#gps").textContent=(p.lat_e7/1e7).toFixed(7)+", "+(p.lon_e7/1e7).toFixed(7);$("#ptr").textContent=mode===2?"node "+node+" · anchor "+idx+" · state "+v.getUint16(7,false):"absolute keyframe · node "+node;}catch(e){$("#ptr").textContent="Rejected: "+e.message;}}
- else if(mode===3){if(idx>=60){$("#ptr").textContent="Rejected scanline row "+idx;return;}if(!gpuReady){try{applyXORCPU(f,cpuFb);drawFallbackScreen();}catch(e){status(e.message);}}$("#frameStatus").textContent="XOR row "+idx+" updated";}
+ else if(mode===3){if(idx>=60){$("#ptr").textContent="Rejected scanline row "+idx;return;}try{applyXORCPU(f,cpuFb);if(!gpuReady)drawFallbackScreen();}catch(e){status(e.message);}$("#frameStatus").textContent="XOR row "+idx+" updated";}
  else $("#ptr").textContent="Unsupported mode "+mode;
 }
 function ingest(data){
