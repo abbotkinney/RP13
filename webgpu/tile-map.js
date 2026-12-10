@@ -2,7 +2,7 @@
 export class RP13TileMap{
  constructor({canvas,attribution,template="https://tile.openstreetmap.org/{z}/{x}/{y}.png",onView=()=>{}}){
   this.canvas=canvas;this.ctx=canvas.getContext("2d");this.attribution=attribution;this.template=template;this.onView=onView;
-  this.center={lat:33.985,lon:-118.469};this.zoom=10;this.cache=new Map();this.queue=[];this.active=0;this.wanted=new Set();this.version=0;this.drag=null;
+  this.center={lat:33.985,lon:-118.469};this.zoom=10;this.cache=new Map();this.queue=[];this.active=0;this.inflight=new Set();this.wanted=new Set();this.version=0;this.drag=null;
   this.bind();this.resize();this.draw();
  }
  resize(){const rect=this.canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);this.canvas.width=Math.max(1,Math.round(rect.width*dpr));this.canvas.height=Math.max(1,Math.round(rect.height*dpr));this.draw();}
@@ -20,13 +20,13 @@ export class RP13TileMap{
  setCenter(lat,lon){this.center={lat,lon};this.draw();this.onView(this.getView());}
  tileKey(z,x,y){const n=2**z;return z+"/"+((x%n+n)%n)+"/"+y;}
  enqueue(key,z,x,y,version){
-  if(this.cache.has(key)||this.queue.some(t=>t.key===key))return;
+  if(this.cache.has(key)||this.inflight.has(key)||this.queue.some(t=>t.key===key))return;
   this.queue.push({key,z,x,y,version});this.pump();
  }
  pump(){
-  while(this.active<2&&this.queue.length){const t=this.queue.shift();if(!this.wanted.has(t.key))continue;this.active++;
-   const img=new Image();img.decoding="async";img.onload=()=>{this.cache.set(t.key,img);this.active--;if(this.wanted.has(t.key))this.drawTilesOnly();this.pump();};
-   img.onerror=()=>{this.active--;this.pump();};img.src=this.template.replace("{z}",t.z).replace("{x}",((t.x%2**t.z)+2**t.z)%2**t.z).replace("{y}",t.y);
+  while(this.active<2&&this.queue.length){const t=this.queue.shift();if(!this.wanted.has(t.key))continue;this.active++;this.inflight.add(t.key);
+   const img=new Image();img.decoding="async";img.onload=()=>{this.cache.set(t.key,img);this.inflight.delete(t.key);this.active--;if(this.cache.size>256)this.cache.delete(this.cache.keys().next().value);if(this.wanted.has(t.key))this.drawTilesOnly();this.pump();};
+   img.onerror=()=>{this.inflight.delete(t.key);this.active--;this.pump();};img.src=this.template.replace("{z}",t.z).replace("{x}",((t.x%2**t.z)+2**t.z)%2**t.z).replace("{y}",t.y);
   }
  }
  drawTilesOnly(){this.draw(false);}
