@@ -1,22 +1,63 @@
-# RP13 WebGPU receiver milestone
+# RP13 live GPU receiver and Venice map
 
-This branch adds an opt-in browser receiver under `webgpu/` without changing the wire protocol, generated anchor table, live bridge, or existing Canvas 2D reference viewer.
+## What the updated viewer does
 
-## What is implemented
+The root `index.html` is now the receiver UI. It loads the generated `anchors.js` table, shows a zoomable Venice/Westside basemap, overlays the shared anchor grid and recent resolved peer positions, and displays the 80×60 XOR surface.
 
-- `webgpu/rp13-webgpu.js`: WGSL compute pipeline for batched mode 0x1 absolute keyframes, mode 0x2 reverse-pointer frames, and mode 0x3 80-bit XOR scanlines. The shared anchor table is uploaded once as a read-only storage buffer; the 80×60 framebuffer remains resident in a GPU atomic storage buffer between batches.
-- Fixed 13-byte input validation occurs before GPU upload. The shader validates anchor bounds and reconstructed coordinate ranges and returns explicit status codes.
-- `resolveCPU()` provides a deterministic CPU reference path using the same byte order and coordinate semantics.
-- `webgpu/index.html`: local 256-frame demonstration and simple live-position plot using the existing `anchors.js`.
+The WebGPU path has no framebuffer readback:
+- incoming 13-byte frames are batched in JavaScript and uploaded once per batch;
+- the compute shader resolves modes 0x1 and 0x2;
+- mode 0x3 atomically XORs the 80-bit scanline into a persistent GPU framebuffer;
+- recent resolved peers are retained in a 256-entry GPU ring;
+- the render shader samples the framebuffer directly and draws anchors/peers from GPU storage buffers.
 
-## Deliberate scope boundary
+The CPU helpers remain the reference/fallback. The map's raster tile underlay is drawn into a separate 2D tile canvas; the anchor grid, peer markers, and scanline surface are rendered by WebGPU. There is no GPU-to-Canvas2D readback.
 
-The existing root `index.html` remains the reference transport/reference implementation for live WebSocket and USB-serial input. The WebGPU page demonstrates GPU compute for all three defined modes, including atomic XOR into an 80×60 bit-packed framebuffer. The framebuffer is read back for the demo's Canvas 2D display; a fully GPU-resident render pipeline, live transport wiring, GPU-side authentication, and production-scale performance are not claimed.
+## Map scale and geographic scope
 
-## Run
+- Initial center: Venice Beach, approximately 33.985, -118.469.
+- Initial zoom: 11, approximately 35 miles across on a desktop-width viewport; phone width varies with display size.
+- Zoom range: 3–18.
+- Anchor grid: 1,590 generated reference points at approximately 500 m spacing.
+- The current anchor grid covers the Venice/Westside region (the generated bounds in `gen_anchors.py`), not a 40-mile radius. The basemap can show the wider region beyond the anchor coverage.
 
-Serve the repository from localhost or HTTPS, then open `/webgpu/`. WebGPU is optional; unsupported browsers retain the CPU reference path. Do not open the page as `file://`.
+The basemap is separate from the RP13 protocol table. It uses the standard OpenStreetMap raster tile endpoint by default and requests only tiles visible in the current viewport. The page displays attribution and does not provide bulk download or offline prefetch. For offline maps, configure a self-hosted or explicitly offline-permitted tile source.
 
-## Status
+## Free local WebSocket
 
-Implemented source; hardware/browser execution and performance measurements are not asserted by this commit. Run `python3 -m unittest discover -s tests -v` and `node --test tests-js/` plus browser/WGSL conformance tests before production use.
+The current `live_bridge.py` is the WebSocket broadcaster; no hosted WebSocket vendor is required.
+
+Install and run:
+
+```sh
+python -m pip install -r requirements.txt
+python live_bridge.py --simulate --host 0.0.0.0 --port 8765
+```
+
+In another terminal, serve the repository root:
+
+```sh
+python -m http.server 8000
+```
+
+Open `http://localhost:8000/index.html`. The default viewer URL is `ws://localhost:8765`. The WebSocket carries binary RP13 frames, exactly 13 bytes each.
+
+For a phone on the same trusted LAN, bind the bridge and static server to the LAN interface, open the computer's LAN address on the phone, and change the WebSocket field to `ws://COMPUTER-LAN-IP:8765`. Ordinary LAN HTTP may disable WebGPU because it is not a secure context; use HTTPS/WSS with a trusted certificate for the phone's GPU path. No paid hosted service is required, but local certificate trust/reverse-proxy setup is a separate deployment step.
+
+**Security:** the current broadcaster has no peer authentication or encryption. Keep it on a trusted local network, firewall the port, and do not expose it to the public internet. WSS termination alone does not add RP13 peer authentication.
+
+## USB serial
+
+The viewer's USB Serial button uses the browser Web Serial API at 115200 baud and assembles the byte stream into 13-byte frames. It is intended for supported desktop Chromium browsers. Android browser support is not assumed; a native Android USB-serial companion is the reliable phone path.
+
+The Python bridge's `--serial DEVICE` option is a separate host-side serial output path that mirrors outgoing frames to an attached device.
+
+## Run and verify
+
+```sh
+python -m unittest discover -s tests -v
+node --test tests-js/
+python gen_anchors.py
+```
+
+These tests validate the CPU reference and existing protocol behavior. They do not compile WGSL or prove browser/device GPU compatibility. Run `index.html` over localhost/HTTPS on each target browser and inspect WebGPU validation errors before production use.
