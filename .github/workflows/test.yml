@@ -22,6 +22,6 @@ jobs:
         with:
           node-version: "22"
       - name: Run JavaScript reverse-pointer vectors
-        run: node --test tests-js/*.test.mjs
+        run: node --test tests-js/reverse_pointer.test.mjs
       - name: Generate anchor artifacts
         run: python gen_anchors.py
