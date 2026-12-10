@@ -98,6 +98,17 @@ export class RP13WebGPU {
  }
  destroy(){for(const b of [this.anchorBuffer,this.framebufferBuffer,this.frameBuffer,this.outputBuffer,this.paramsBuffer,this.historyBuffer,this.historyCounterBuffer])b?.destroy();this.device?.destroy();this.device=null;}
 }
+export function packScanlineWords(frame){
+ const f=frame instanceof Uint8Array?frame:new Uint8Array(frame);
+ if(f.length!==13)throw new Error("RP13 frame must be exactly 13 bytes");
+ if((f[0]>>>4)!==3)throw new Error("Not an XOR scanline");
+ const b=i=>f[i]>>>0;
+ return new Uint32Array([
+  (b(3)|(b(4)<<8)|(b(5)<<16)|(b(6)<<24))>>>0,
+  (b(7)|(b(8)<<8)|(b(9)<<16)|(b(10)<<24))>>>0,
+  (b(11)|(b(12)<<8))>>>0
+ ]);
+}
 export function applyXORCPU(frame,fb,width=80,height=60){
  const f=frame instanceof Uint8Array?frame:new Uint8Array(frame);
  if(f.length!==FRAME_BYTES)throw new Error("RP13 frame must be exactly 13 bytes");
