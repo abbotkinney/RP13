@@ -18,11 +18,8 @@ class SharedReversePointerVectors(unittest.TestCase):
                     continue
                 result = decode_reverse_pointer(frame, VECTORS["anchors"])
                 for key, expected in vector["expected"].items():
-                    actual = result[key].hex() if key == "aux" else result[key]
-                    if key == "aux_hex":
-                        self.assertEqual(result["aux"].hex(), expected)
-                    else:
-                        self.assertEqual(actual, expected)
+                    actual = result["aux"].hex() if key == "aux_hex" else result[key]
+                    self.assertEqual(actual, expected)
 
 
 if __name__ == "__main__":
