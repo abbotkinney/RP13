@@ -34,6 +34,8 @@ Caddy stores its local CA under its data directory, commonly:
 
 The exact path depends on the Caddy data directory configured on the host.
 
+Copy root.crt to the phone using a trusted local transfer. On Android, open Settings → Security & privacy (wording varies) → More security settings → Encryption & credentials → Install a certificate → CA certificate, then select root.crt and accept the system warning. This installs a local trust anchor; keep the matching Caddy CA private key on the host only.
+
 ## 3. Connect from the phone
 
 1. Put the phone and host on the same trusted Wi-Fi/LAN.
