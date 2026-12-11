@@ -46,11 +46,13 @@ input{background:#07151c;border:1px solid #34505a;color:var(--ink);border-radius
 <script type="module">
 import {RP13WebGPU,resolveCPU,applyXORCPU} from "./webgpu/rp13-webgpu.js";
 import {RP13GPUDisplay} from "./webgpu/gpu-display.js";
-import {RP13TileMap} from "./webgpu/tile-map.js";\nimport {RP13GPUTileLayer} from "./webgpu/gpu-tile-layer.js";
+import {RP13TileMap} from "./webgpu/tile-map.js";
+import {RP13GPUTileLayer} from "./webgpu/gpu-tile-layer.js";
 const $=s=>document.querySelector(s),cfg=window.RP13_ANCHORS;
 if(!cfg?.table?.length){$("#status").textContent="anchors.js missing or empty.";throw Error("Generated anchor table unavailable");}
 $("#anchorCount").textContent=cfg.table.length+" ("+cfg.cols+" × "+cfg.rows+")";
-const mapCanvas=$("#mapBase"),tileGpuCanvas=$("#mapTiles"),gpuCanvas=$("#mapGpu"),fallbackCanvas=$("#mapFallback"),screen=$("#screen"),screenFallback=$("#screenFallback");\nlet tileLayer=null;
+const mapCanvas=$("#mapBase"),tileGpuCanvas=$("#mapTiles"),gpuCanvas=$("#mapGpu"),fallbackCanvas=$("#mapFallback"),screen=$("#screen"),screenFallback=$("#screenFallback");
+let tileLayer=null;
 let gpu=null,display=null,gpuReady=false,ws=null,serialPort=null,serialReader=null,simTimer=null,processing=false;
 let queue=[],received=0,byteCount=0,cpuFb=new Uint8Array(600),cpuPeers=new Map();
 const defaultHost=location.hostname||"localhost";
