@@ -11,7 +11,7 @@ The WebGPU path has no framebuffer readback:
 - recent resolved peers are retained in a 256-entry GPU ring;
 - the render shader samples the framebuffer directly and draws anchors/peers from GPU storage buffers.
 
-The CPU helpers remain the reference/fallback. The map's raster tile underlay is drawn into a separate 2D tile canvas; the anchor grid, peer markers, and scanline surface are rendered by WebGPU. There is no GPU-to-Canvas2D readback.
+The CPU helpers remain the reference/fallback. The visible WebGPU path now uploads each currently visible raster tile directly into a GPU texture and draws textured quads on a dedicated WebGPU canvas. Anchor grid, peer markers, and scanline surface are rendered by WebGPU as well. The hidden 2D map canvas is retained only as the CPU fallback and pointer-interaction surface; it is not part of the visible GPU render path. There is no GPU-to-Canvas2D readback.
 
 ## Map scale and geographic scope
 
@@ -60,4 +60,4 @@ node --test tests-js/
 python gen_anchors.py
 ```
 
-These tests validate the CPU reference and existing protocol behavior. They do not compile WGSL or prove browser/device GPU compatibility. Run `index.html` over localhost/HTTPS on each target browser and inspect WebGPU validation errors before production use.
+These tests validate the CPU reference, protocol behavior, and deterministic GPU tile-quad coordinate packing. They do not compile WGSL or prove browser/device GPU compatibility. The GPU tile layer reports shader compilation errors at runtime; actual browser/device validation and performance benchmarks still require a supported WebGPU browser. Run `index.html` over localhost/HTTPS on each target browser and inspect WebGPU validation errors before production use.
