@@ -62,6 +62,9 @@ const tileMap=new RP13TileMap({canvas:mapCanvas,template:tileTemplate,onView:v=>
 tileGpuCanvas.style.display="none";
 const map2d=fallbackCanvas.getContext("2d"),screen2d=screenFallback.getContext("2d"),screenImage=screen2d.createImageData(80,60);
 function status(t){$("#status").textContent=t;}
+function updateTileDiagnostics(){if(!tileLayer||!gpuReady)return;const s=tileLayer.report();$("#mapScale").textContent=`GPU tiles · ${s.visibleTiles} visible · ${s.cacheEntries} cached · ${s.uploads} uploads · ${Math.round(s.totalUploadBytes/1048576*10)/10} MiB uploaded · ${s.lastRenderMs.toFixed(2)} ms last render`;}
+setInterval(updateTileDiagnostics,1000);
+window.RP13_TILE_DIAGNOSTICS=()=>tileLayer?.report()??{renderer:"cpu",reason:"GPU tile layer unavailable"};
 function resize(){tileMap.resize();gpuCanvas.width=mapCanvas.width;gpuCanvas.height=mapCanvas.height;tileGpuCanvas.width=mapCanvas.width;tileGpuCanvas.height=mapCanvas.height;fallbackCanvas.width=mapCanvas.width;fallbackCanvas.height=mapCanvas.height;tileLayer?.resize(tileGpuCanvas.width,tileGpuCanvas.height);if(display)display.render();drawFallbackMap();}
 new ResizeObserver(resize).observe($("#mapWrap"));
 function drawFallbackMap(){
