@@ -98,9 +98,10 @@ async def main(args):
         cap = None
         print("Camera unavailable; using synthetic scanlines.")
     print(f"RP13 anchors: {len(ANCHORS)} entries; grid {COLS} x {ROWS}")
-    print("WebSocket ws://0.0.0.0:8765 | UDP broadcast :9150")
+    print(f"WebSocket ws://{args.host}:{args.port} | UDP broadcast :9150")
+    print("Security: unauthenticated binary broadcast; keep this endpoint on a trusted LAN and do not expose it to the public internet.")
     print(f"Reverse-pointer origin: {args.lat:.6f}, {args.lon:.6f}")
-    async with websockets.serve(ws_handler, "0.0.0.0", 8765, max_size=1024):
+    async with websockets.serve(ws_handler, args.host, args.port, max_size=1024, ping_interval=20, ping_timeout=20):
         tick = 0
         try:
             while True:
@@ -133,6 +134,8 @@ async def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", help="USB serial device, e.g. /dev/ttyUSB0 or COM3")
+    parser.add_argument("--host", default="0.0.0.0", help="WebSocket bind address (default: 0.0.0.0 for LAN clients)")
+    parser.add_argument("--port", type=int, default=8765, help="WebSocket TCP port (default: 8765)")
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--simulate", action="store_true", help="use synthetic scanlines")
     parser.add_argument("--lat", type=float, default=34.0000, help="starting latitude within RP13 grid")

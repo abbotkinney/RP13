@@ -28,3 +28,11 @@ The test creates a shared anchor grid, encodes known coordinates as a 13-byte re
 Open the [live browser viewer](https://raw.githack.com/abbotkinney/RP13/main/index.html) (the CDN preview may show a one-time confirmation page). Click **Run local simulator** to watch the browser create and resolve real 13-byte reverse-pointer frames against all 1,590 generated anchors. To connect a live local bridge, install `websockets`, `pyserial`, and optionally `opencv-python`; run `python3 live_bridge.py --simulate`, then click **Connect live bridge** in the viewer. The bridge emits reverse-pointer GPS references plus XOR scanline updates over WebSocket, UDP broadcast, and optional USB serial.
 
 **Prototype warning:** RP13 has no authentication, encryption, integrity check, acknowledgements, or retransmission. Do not send sensitive data. Configure LoRa pins and regional radio parameters for the exact board and comply with local spectrum rules. XOR video requires a shared baseline and can diverge after packet loss; periodic full-row refresh/resynchronization is needed. Both ends must use identical anchor tables and ordering.
+
+
+## Optional WebGPU receiver
+
+The root [`index.html`](index.html) is the live Venice receiver. It uses GPU-resident compute/render for pointer history and the XOR framebuffer, with no framebuffer readback. See [`docs/WEBGPU-RECEIVER.md`](docs/WEBGPU-RECEIVER.md) for the free local WebSocket setup, map scope, USB serial path, security limits, and run instructions. The 13-byte wire format is unchanged.
+
+
+Phone deployment: see [docs/PHONE-LOCAL-HTTPS.md](docs/PHONE-LOCAL-HTTPS.md) for the no-signup local HTTPS/WSS setup using Caddy's local CA.
