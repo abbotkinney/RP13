@@ -105,7 +105,7 @@ static const Module::RfSwitchMode_t xiaoRfSwitchTable[] = {
   {Module::MODE_IDLE, {LOW, LOW, LOW, LOW, LOW}},
   {Module::MODE_RX,   {HIGH, LOW, LOW, LOW, LOW}},
   {Module::MODE_TX,   {LOW, LOW, LOW, LOW, LOW}},
-  Module::END_OF_MODE_TABLE
+  END_OF_MODE_TABLE
 };
 #endif
 
