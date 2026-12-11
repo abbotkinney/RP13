@@ -23,3 +23,13 @@ A gateway token authenticates the gateway only; it does not enroll its peers.
 
 The panel does not send, subscribe-to-radio, or scan frequencies. The SSE
 stream is a read-only feed of gateway-reported events.
+
+The same read-only R-LINK summary is embedded in the legacy `lora_web.html`
+index so the LoRa index link also exposes the live R-LINK view. Both pages use
+the same-origin `/rlink` proxy convention and only GET snapshot/SSE endpoints.
+
+The authorized count intentionally remains zero until a separately verified
+Phonecian Supervisor lease/grant view is connected. A gateway's signed event
+report proves which gateway reported an observation; it does not authorize the
+reported node. No node-provided or gateway-provided `authorized=true` claim is
+accepted by the collector.
