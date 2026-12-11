@@ -1,0 +1,25 @@
+# LWeb13 read-only R-LINK panel
+
+The panel is an independent HTTP client layered beside the unchanged 13-byte
+RP13 v1 WebSocket. It never sends RP13 frames and exposes no R-LINK write,
+enrollment, transmit, radio configuration or admin action.
+
+Configure the API base in the panel. The default is `/rlink`, intended for a
+same-origin reverse proxy mapping to the R-LINK collector. The collector must
+be served over HTTPS in production. A different origin requires explicit
+CORS policy at the collector/reverse proxy; the browser does not send
+credentials. The panel uses only GET `/api/v1/snapshot` and GET
+`/api/v1/events` (SSE).
+
+The snapshot displays gateway online state, node inventory, RTile summary and
+transport telemetry. Node states are intentionally distinct:
+- OBSERVED: a gateway reported hearing/seeing the node.
+- ENROLLED: a separate authenticated enrollment record exists.
+- AUTHORIZED: a valid scoped grant has been issued and is currently accepted.
+
+The R-LINK collector's gateway event ingest marks every remotely reported node
+as OBSERVED, `enrolled=false`, `qualified=false`, `authorized=false`.
+A gateway token authenticates the gateway only; it does not enroll its peers.
+
+The panel does not send, subscribe-to-radio, or scan frequencies. The SSE
+stream is a read-only feed of gateway-reported events.
