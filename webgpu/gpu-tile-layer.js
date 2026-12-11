@@ -78,17 +78,22 @@ export class RP13GPUTileLayer {
       format:"rgba8unorm",
       usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST
     });
-    this.device.queue.copyExternalImageToTexture(
-      {source:tile.image||tile.img},
-      {texture},
-      {width:256,height:256}
-    );
-    const bindGroup=this.device.createBindGroup({layout:this.layout,entries:[
-      {binding:0,resource:texture.createView()},
-      {binding:1,resource:this.sampler}
-    ]});
-    entry={texture,bindGroup};this.textures.set(tile.key,entry);
-    return entry;
+    try {
+      this.device.queue.copyExternalImageToTexture(
+        {source:tile.image||tile.img},
+        {texture},
+        {width:256,height:256}
+      );
+      const bindGroup=this.device.createBindGroup({layout:this.layout,entries:[
+        {binding:0,resource:texture.createView()},
+        {binding:1,resource:this.sampler}
+      ]});
+      entry={texture,bindGroup};this.textures.set(tile.key,entry);
+      return entry;
+    } catch(error) {
+      texture.destroy();
+      throw error;
+    }
   }
   setTiles(tiles,width=this.width,height=this.height) {
     this.visible=Array.isArray(tiles)?tiles.slice():[];
