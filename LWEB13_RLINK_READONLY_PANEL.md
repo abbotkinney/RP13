@@ -33,3 +33,11 @@ Phonecian Supervisor lease/grant view is connected. A gateway's signed event
 report proves which gateway reported an observation; it does not authorize the
 reported node. No node-provided or gateway-provided `authorized=true` claim is
 accepted by the collector.
+
+When the optional Phonecian Supervisor read-only view is configured, the panel
+also shows Supervisor-leased worker nodes. That label is not radio authority:
+the feed explicitly reports `identity_verified:false` and
+`radio_privileges_enabled:false`. Radio-authorized count remains zero while
+R-LINK security gates are closed. Without the server-side Supervisor read
+token, the feed status is `not_configured`; the browser never receives that
+token.
