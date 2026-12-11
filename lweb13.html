@@ -78,7 +78,7 @@ async function rlinkSnapshot(base){
   rlinkEls.observed.textContent=nodes.filter(n=>n.enrolled!==true).length;
   rlinkEls.enrolled.textContent=nodes.filter(n=>n.enrolled===true).length;
   rlinkEls.supervisor.textContent=nodes.filter(n=>n.supervisor_lease_active===true).length;
-  rlinkEls["supervisor-status"].textContent=(data.supervisor_authorization||{}).status||"unavailable";
+  const supervisorView=data.supervisor_authorization||{};rlinkEls["supervisor-status"].textContent=(supervisorView.status||"unavailable")+" · identity "+(supervisorView.identity_verified?"verified":"not verified")+" · radio privileges "+(supervisorView.radio_privileges_enabled?"on":"off");
   rlinkEls.authorized.textContent=nodes.filter(n=>n.authorized===true && n.enrolled===true && n.qualified===true).length;
   rlinkEls["node-list"].textContent=nodes.length?nodes.map(n=>[n.node_id||"?",n.transport||"unknown",n.locality||"locality withheld",rlinkNodeState(n),n.last_seen||n.updated_at||"time unavailable",n.rtile?("tile "+n.rtile.tile_hex+" / "+n.rtile.precision):"tile unknown"].join(" · ")).join("\n"):"No node observations.";
   rlinkEls["transport-health"].textContent=gateways.length?gateways.map(g=>[g.gateway_id,g.transport,g.online?"ONLINE":"STALE/OFFLINE",g.last_seen||"last-seen unknown"].join(" · ")).join("\n"):"No gateway telemetry.";
