@@ -37,7 +37,7 @@ export class RP13GPUTileLayer {
     this.device=device; this.canvas=canvas; this.onStatus=onStatus; this.onError=onError; this.disabled=false;
     this.context=null; this.pipeline=null; this.sampler=null;
     this.textures=new Map(); this.visible=[]; this.vertexBuffer=null;
-    this.width=1; this.height=1; this.format=null;
+    this.width=1; this.height=1; this.format=null; this.destroyed=false; this.stats={uploads:0,cacheHits:0,cacheMisses:0,evictions:0,drawCalls:0,renderCount:0,lastRenderMs:0,totalUploadBytes:0};
   }
   async init() {
     this.context=this.canvas.getContext("webgpu");
@@ -72,7 +72,8 @@ export class RP13GPUTileLayer {
   }
   textureFor(tile) {
     let entry=this.textures.get(tile.key);
-    if(entry)return entry;
+    if(entry){this.stats.cacheHits++;return entry;}
+    this.stats.cacheMisses++;
     const texture=this.device.createTexture({
       size:{width:256,height:256,depthOrArrayLayers:1},
       format:"rgba8unorm",
@@ -88,7 +89,7 @@ export class RP13GPUTileLayer {
         {binding:0,resource:texture.createView()},
         {binding:1,resource:this.sampler}
       ]});
-      entry={texture,bindGroup};this.textures.set(tile.key,entry);
+      entry={texture,bindGroup};this.textures.set(tile.key,entry);this.stats.uploads++;this.stats.totalUploadBytes+=256*256*4;
       return entry;
     } catch(error) {
       texture.destroy();
@@ -101,7 +102,8 @@ export class RP13GPUTileLayer {
     this.render();
   }
   render() {
-    if(!this.pipeline||!this.context||this.disabled)return;
+    if(!this.pipeline||!this.context||this.disabled||this.destroyed)return;
+    const started=globalThis.performance?.now?.()??Date.now();
     try {
     const visible=this.visible.filter(t=>t&&(t.image||t.img));
     const packed=new Float32Array(visible.length*24);
@@ -123,7 +125,7 @@ export class RP13GPUTileLayer {
       visible.forEach((tile,i)=>{
         const entry=this.textureFor(tile);
         pass.setBindGroup(0,entry.bindGroup);
-        pass.draw(6,1,i*6,0);
+        pass.draw(6,1,i*6,0);this.stats.drawCalls++;
       });
     }
     pass.end();this.device.queue.submit([encoder.finish()]);
@@ -134,17 +136,22 @@ export class RP13GPUTileLayer {
         if(this.textures.size<=192)break;
         if(!keep.has(key)){retired.push(entry.texture);this.textures.delete(key);}
       }
-      if(retired.length)this.device.queue.onSubmittedWorkDone().then(()=>retired.forEach(texture=>texture.destroy())).catch(()=>retired.forEach(texture=>texture.destroy()));
+      if(retired.length){this.stats.evictions+=retired.length;this.device.queue.onSubmittedWorkDone().then(()=>retired.forEach(texture=>texture.destroy())).catch(()=>retired.forEach(texture=>texture.destroy()));}
     }
+    this.stats.renderCount++;this.stats.lastRenderMs=(globalThis.performance?.now?.()??Date.now())-started;
     } catch(error) {
       this.disabled=true;
       this.onStatus("GPU tile upload/render failed: "+error.message+" · using the CPU map layer.");
       this.onError(error);
     }
   }
+  report(){return {...this.stats,cacheEntries:this.textures.size,visibleTiles:this.visible.length,renderer:"webgpu",disabled:this.disabled,destroyed:this.destroyed};}
   destroy() {
-    this.vertexBuffer?.destroy();
-    for(const entry of this.textures.values())entry.texture.destroy();
-    this.textures.clear();this.visible=[];
+    if(this.destroyed)return;
+    this.destroyed=true;this.disabled=true;
+    const vertex=this.vertexBuffer,textures=[...this.textures.values()].map(entry=>entry.texture);
+    this.vertexBuffer=null;this.textures.clear();this.visible=[];
+    const release=()=>{vertex?.destroy();for(const texture of textures)texture.destroy();};
+    this.device.queue.onSubmittedWorkDone().then(release).catch(release);
   }
 }
