@@ -58,7 +58,8 @@ let queue=[],received=0,byteCount=0,cpuFb=new Uint8Array(600),cpuPeers=new Map()
 const defaultHost=location.hostname||"localhost";
 $("#wsUrl").value=location.protocol==="https:"?"wss://"+location.host+"/ws":"ws://"+defaultHost+":8765";
 const tileTemplate=new URLSearchParams(location.search).get("tiles")||"https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const tileMap=new RP13TileMap({canvas:mapCanvas,template:tileTemplate,onView:v=>{if(display)display.setView(v);drawFallbackMap();},onTiles:(tiles,w,h)=>{if(tileLayer)tileLayer.setTiles(tiles,w,h);}});\ntileGpuCanvas.style.display="none";
+const tileMap=new RP13TileMap({canvas:mapCanvas,template:tileTemplate,onView:v=>{if(display)display.setView(v);drawFallbackMap();},onTiles:(tiles,w,h)=>{if(tileLayer)tileLayer.setTiles(tiles,w,h);}});
+tileGpuCanvas.style.display="none";
 const map2d=fallbackCanvas.getContext("2d"),screen2d=screenFallback.getContext("2d"),screenImage=screen2d.createImageData(80,60);
 function status(t){$("#status").textContent=t;}
 function resize(){tileMap.resize();gpuCanvas.width=mapCanvas.width;gpuCanvas.height=mapCanvas.height;tileGpuCanvas.width=mapCanvas.width;tileGpuCanvas.height=mapCanvas.height;fallbackCanvas.width=mapCanvas.width;fallbackCanvas.height=mapCanvas.height;tileLayer?.resize(tileGpuCanvas.width,tileGpuCanvas.height);if(display)display.render();drawFallbackMap();}
@@ -75,9 +76,9 @@ function drawFallbackScreen(){
 async function initGPU(){
  try{gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status});await gpu.init();
   display=new RP13GPUDisplay({device:gpu.device,anchors:cfg.table,anchorBuffer:gpu.anchorBuffer,cols:cfg.cols,rows:cfg.rows,mapCanvas:gpuCanvas,screenCanvas:screen});
-  await display.init();display.setView(tileMap.getView());display.setBuffers({peerBuffer:gpu.historyBuffer,peerCount:256,framebufferBuffer:gpu.framebufferBuffer});
+  await display.init();tileLayer=new RP13GPUTileLayer({device:gpu.device,canvas:tileGpuCanvas,onStatus:status});await tileLayer.init();tileLayer.setTiles(tileMap.visibleTiles,mapCanvas.width,mapCanvas.height);display.setView(tileMap.getView());display.setBuffers({peerBuffer:gpu.historyBuffer,peerCount:256,framebufferBuffer:gpu.framebufferBuffer});
   gpuReady=true;mapCanvas.style.display="none";tileGpuCanvas.style.display="block";fallbackCanvas.style.display="none";screenFallback.style.display="none";$("#gpuState").textContent="WebGPU active";$("#gpuState").style.borderColor="#2b8a72";status("WebGPU active · anchors, recent peers and XOR framebuffer remain GPU-resident.");
-  gpu.device.lost.then(info=>{if(!gpuReady)return;gpuReady=false;$("#gpuState").textContent="CPU fallback";tileGpuCanvas.style.display="none";mapCanvas.style.display="block";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";status("GPU device lost: "+info.message+" · CPU reference restored.");drawFallbackScreen();drawFallbackMap();});
+  gpu.device.lost.then(info=>{if(!gpuReady)return;gpuReady=false;try{tileLayer?.destroy();}catch{}tileLayer=null;$("#gpuState").textContent="CPU fallback";tileGpuCanvas.style.display="none";mapCanvas.style.display="block";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";status("GPU device lost: "+info.message+" · CPU reference restored.");drawFallbackScreen();drawFallbackMap();});
   return true;
  }catch(e){gpuReady=false;try{tileLayer?.destroy();}catch{}tileLayer=null;try{gpu?.destroy();}catch{}gpu=null;display=null;tileGpuCanvas.style.display="none";mapCanvas.style.display="block";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";$("#gpuState").textContent="CPU fallback";status("WebGPU unavailable: "+e.message+" · CPU fallback active.");return false;}
 }
