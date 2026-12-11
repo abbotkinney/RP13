@@ -124,11 +124,12 @@ export class RP13GPUTileLayer {
     pass.end();this.device.queue.submit([encoder.finish()]);
     if(previous)this.device.queue.onSubmittedWorkDone().then(()=>previous.destroy()).catch(()=>previous.destroy());
     if(this.textures.size>256){
-      const keep=new Set(visible.map(t=>t.key));
+      const keep=new Set(visible.map(t=>t.key)),retired=[];
       for(const [key,entry] of this.textures){
         if(this.textures.size<=192)break;
-        if(!keep.has(key)){entry.texture.destroy();this.textures.delete(key);}
+        if(!keep.has(key)){retired.push(entry.texture);this.textures.delete(key);}
       }
+      if(retired.length)this.device.queue.onSubmittedWorkDone().then(()=>retired.forEach(texture=>texture.destroy())).catch(()=>retired.forEach(texture=>texture.destroy()));
     }
     } catch(error) {
       this.disabled=true;
