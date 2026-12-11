@@ -1,0 +1,56 @@
+{
+  "schema": "rp13.reverse-pointer-v1/1",
+  "anchors": [
+    {
+      "lat_e7": 339911000,
+      "lon_e7": -1184695000
+    }
+  ],
+  "cases": [
+    {
+      "id": "positive-longitude-negative-latitude",
+      "frame_hex": "2300000002fffd001100000000",
+      "expected": {
+        "mode": 2,
+        "node": 3,
+        "rev_ptr": 0,
+        "dx_e7": 2,
+        "dy_e7": -3,
+        "state_id": 17,
+        "aux_hex": "00000000",
+        "lat_e7": 339910997,
+        "lon_e7": -1184694998
+      }
+    },
+    {
+      "id": "negative-longitude-positive-latitude",
+      "frame_hex": "210000fffd0004001201020304",
+      "expected": {
+        "mode": 2,
+        "node": 1,
+        "rev_ptr": 0,
+        "dx_e7": -3,
+        "dy_e7": 4,
+        "state_id": 18,
+        "aux_hex": "01020304",
+        "lat_e7": 339911004,
+        "lon_e7": -1184695003
+      }
+    },
+    {
+      "id": "wrong-mode",
+      "frame_hex": "13000000000000001100000000",
+      "expected_error": "frame is not a reverse-pointer frame"
+    },
+    {
+      "id": "unknown-anchor",
+      "frame_hex": "23000100000000001100000000",
+      "expected_error": "reverse pointer is outside receiver anchor table"
+    },
+    {
+      "id": "invalid-length",
+      "frame_hex": "2300000002fffd0011000000",
+      "expected_error": "RP13 frame must be exactly 13 bytes"
+    }
+  ]
+}
