@@ -70,7 +70,16 @@ new ResizeObserver(resize).observe($("#mapWrap"));
 function drawFallbackMap(){
  if(gpuReady)return;map2d.clearRect(0,0,fallbackCanvas.width,fallbackCanvas.height);
  const c=tileMap.world(tileMap.center.lat,tileMap.center.lon),left=c.x-fallbackCanvas.width/2,top=c.y-fallbackCanvas.height/2;
- for(const p of cpuPeers.values()){const q=tileMap.world(p.lat,p.lon),x=q.x-left,y=q.y-top;if(x<0||y<0||x>fallbackCanvas.width||y>fallbackCanvas.height)continue;map2d.fillStyle="#62e6bd";map2d.beginPath();map2d.arc(x,y,5,0,Math.PI*2);map2d.fill();}
+ const point=(lat,lon)=>{const q=tileMap.world(lat,lon);return{x:q.x-left,y:q.y-top};};
+ if(cfg.rows>1&&cfg.cols>1){
+  map2d.beginPath();map2d.strokeStyle="rgba(104,190,202,.28)";map2d.lineWidth=1;
+  for(let r=0;r<cfg.rows;r++)for(let col=0;col<cfg.cols-1;col++){const a=cfg.table[r*cfg.cols+col],b=cfg.table[r*cfg.cols+col+1],p=point(a.lat/1e7,a.lon/1e7),q=point(b.lat/1e7,b.lon/1e7);map2d.moveTo(p.x,p.y);map2d.lineTo(q.x,q.y);}
+  for(let r=0;r<cfg.rows-1;r++)for(let col=0;col<cfg.cols;col++){const a=cfg.table[r*cfg.cols+col],b=cfg.table[(r+1)*cfg.cols+col],p=point(a.lat/1e7,a.lon/1e7),q=point(b.lat/1e7,b.lon/1e7);map2d.moveTo(p.x,p.y);map2d.lineTo(q.x,q.y);}
+  map2d.stroke();
+ }
+ map2d.fillStyle="rgba(126,190,201,.72)";
+ for(const a of cfg.table){const p=point(a.lat/1e7,a.lon/1e7);if(p.x<0||p.y<0||p.x>fallbackCanvas.width||p.y>fallbackCanvas.height)continue;map2d.beginPath();map2d.arc(p.x,p.y,2,0,Math.PI*2);map2d.fill();}
+ for(const p of cpuPeers.values()){const q=point(p.lat,p.lon);if(q.x<0||q.y<0||q.x>fallbackCanvas.width||q.y>fallbackCanvas.height)continue;map2d.fillStyle="#62e6bd";map2d.beginPath();map2d.arc(q.x,q.y,5,0,Math.PI*2);map2d.fill();}
 }
 function drawFallbackScreen(){
  for(let y=0;y<60;y++)for(let x=0;x<80;x++){const on=(cpuFb[y*10+(x>>3)]>>(7-(x&7)))&1,i=(y*80+x)*4;screenImage.data[i]=on?70:8;screenImage.data[i+1]=on?230:24;screenImage.data[i+2]=on?165:34;screenImage.data[i+3]=255;}
@@ -79,7 +88,7 @@ function drawFallbackScreen(){
 async function initGPU(){
  try{gpu=new RP13WebGPU({anchors:cfg.table,onStatus:status});await gpu.init();
   display=new RP13GPUDisplay({device:gpu.device,anchors:cfg.table,anchorBuffer:gpu.anchorBuffer,cols:cfg.cols,rows:cfg.rows,mapCanvas:gpuCanvas,screenCanvas:screen});
-  await display.init();tileLayer=new RP13GPUTileLayer({device:gpu.device,canvas:tileGpuCanvas,onStatus:status,onError:()=>{tileMap.setRendererMode("cpu");tileGpuCanvas.style.display="none";mapCanvas.style.opacity="1";}});await tileLayer.init();tileMap.setRendererMode("gpu");tileLayer.setTiles(tileMap.visibleTiles,mapCanvas.width,mapCanvas.height);display.setView(tileMap.getView());display.setBuffers({peerBuffer:gpu.historyBuffer,peerCount:256,framebufferBuffer:gpu.framebufferBuffer});
+  await display.init();tileLayer=new RP13GPUTileLayer({device:gpu.device,canvas:tileGpuCanvas,onStatus:status,onError:()=>{const failed=tileLayer;tileLayer=null;tileMap.setRendererMode("cpu");tileGpuCanvas.style.display="none";mapCanvas.style.opacity="1";failed?.destroy();}});await tileLayer.init();tileMap.setRendererMode("gpu");tileLayer.setTiles(tileMap.visibleTiles,mapCanvas.width,mapCanvas.height);display.setView(tileMap.getView());display.setBuffers({peerBuffer:gpu.historyBuffer,peerCount:256,framebufferBuffer:gpu.framebufferBuffer});
   gpuReady=true;mapCanvas.style.opacity="0";tileGpuCanvas.style.display="block";fallbackCanvas.style.display="none";screenFallback.style.display="none";$("#gpuState").textContent="WebGPU active";$("#gpuState").style.borderColor="#2b8a72";status("WebGPU active · anchors, recent peers and XOR framebuffer remain GPU-resident.");
   gpu.device.lost.then(info=>{if(!gpuReady)return;gpuReady=false;tileMap.setRendererMode("cpu");try{tileLayer?.destroy();}catch{}tileLayer=null;$("#gpuState").textContent="CPU fallback";tileGpuCanvas.style.display="none";mapCanvas.style.opacity="1";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";status("GPU device lost: "+info.message+" · CPU reference restored.");drawFallbackScreen();drawFallbackMap();});
   return true;
@@ -87,7 +96,7 @@ async function initGPU(){
 }
 function updateFrameUI(f){
  const v=new DataView(f.buffer,f.byteOffset,13),mode=f[0]>>>4,node=f[0]&15,idx=v.getUint16(1,false);
- if(mode===1||mode===2){try{const p=resolveCPU(f,cfg.table);cpuPeers.set(node,{lat:p.lat_e7/1e7,lon:p.lon_e7/1e7});$("#gps").textContent=(p.lat_e7/1e7).toFixed(7)+", "+(p.lon_e7/1e7).toFixed(7);$("#ptr").textContent=mode===2?"node "+node+" · anchor "+idx+" · state "+v.getUint16(7,false):"absolute keyframe · node "+node;}catch(e){$("#ptr").textContent="Rejected: "+e.message;}}
+ if(mode===1||mode===2){try{const p=resolveCPU(f,cfg.table);cpuPeers.set(node,{lat:p.lat_e7/1e7,lon:p.lon_e7/1e7});if(!gpuReady)drawFallbackMap();$("#gps").textContent=(p.lat_e7/1e7).toFixed(7)+", "+(p.lon_e7/1e7).toFixed(7);$("#ptr").textContent=mode===2?"node "+node+" · anchor "+idx+" · state "+v.getUint16(7,false):"absolute keyframe · node "+node;}catch(e){$("#ptr").textContent="Rejected: "+e.message;}}
  else if(mode===3){if(idx>=60){$("#ptr").textContent="Rejected scanline row "+idx;return;}try{applyXORCPU(f,cpuFb);if(!gpuReady)drawFallbackScreen();}catch(e){status(e.message);}$("#frameStatus").textContent="XOR row "+idx+" updated";}
  else $("#ptr").textContent="Unsupported mode "+mode;
 }
@@ -104,7 +113,6 @@ async function flush(){
   status("GPU dispatch failed: "+e.message+" · switching to CPU reference.");
   gpuReady=false;tileMap.setRendererMode("cpu");$("#gpuState").textContent="CPU fallback";
   tileGpuCanvas.style.display="none";mapCanvas.style.opacity="1";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";
-  for(const frame of batch)if((frame[0]>>>4)===3){try{applyXORCPU(frame,cpuFb);}catch{}}
   try{tileLayer?.destroy();}catch{}tileLayer=null;try{gpu?.destroy();}catch{}gpu=null;display=null;drawFallbackScreen();drawFallbackMap();
  }
  finally{processing=false;}
