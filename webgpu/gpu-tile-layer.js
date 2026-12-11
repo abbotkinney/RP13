@@ -104,42 +104,44 @@ export class RP13GPUTileLayer {
   render() {
     if(!this.pipeline||!this.context||this.disabled||this.destroyed)return;
     const started=globalThis.performance?.now?.()??Date.now();
+    let next=null;
     try {
-    const visible=this.visible.filter(t=>t&&(t.image||t.img));
-    const packed=new Float32Array(visible.length*24);
-    visible.forEach((tile,i)=>packed.set(
-      tileQuadVertices(tile.x,tile.y,tile.width||256,tile.height||256,this.width,this.height),i*24
-    ));
-    const next=packed.length?this.device.createBuffer({
-      size:packed.byteLength,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST
-    }):null;
-    if(next)this.device.queue.writeBuffer(next,0,packed);
-    const previous=this.vertexBuffer;this.vertexBuffer=next;
-    const encoder=this.device.createCommandEncoder();
-    const pass=encoder.beginRenderPass({colorAttachments:[{
-      view:this.context.getCurrentTexture().createView(),
-      clearValue:{r:0.035,g:0.075,b:0.09,a:1},loadOp:"clear",storeOp:"store"
-    }]});
-    if(next){
-      pass.setPipeline(this.pipeline);pass.setVertexBuffer(0,next);
-      visible.forEach((tile,i)=>{
-        const entry=this.textureFor(tile);
-        pass.setBindGroup(0,entry.bindGroup);
-        pass.draw(6,1,i*6,0);this.stats.drawCalls++;
-      });
-    }
-    pass.end();this.device.queue.submit([encoder.finish()]);
-    if(previous)this.device.queue.onSubmittedWorkDone().then(()=>previous.destroy()).catch(()=>previous.destroy());
-    if(this.textures.size>256){
-      const keep=new Set(visible.map(t=>t.key)),retired=[];
-      for(const [key,entry] of this.textures){
-        if(this.textures.size<=192)break;
-        if(!keep.has(key)){retired.push(entry.texture);this.textures.delete(key);}
+      const visible=this.visible.filter(t=>t&&(t.image||t.img));
+      const packed=new Float32Array(visible.length*24);
+      visible.forEach((tile,i)=>packed.set(
+        tileQuadVertices(tile.x,tile.y,tile.width||256,tile.height||256,this.width,this.height),i*24
+      ));
+      next=packed.length?this.device.createBuffer({
+        size:packed.byteLength,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST
+      }):null;
+      if(next)this.device.queue.writeBuffer(next,0,packed);
+      const encoder=this.device.createCommandEncoder();
+      const pass=encoder.beginRenderPass({colorAttachments:[{
+        view:this.context.getCurrentTexture().createView(),
+        clearValue:{r:0.035,g:0.075,b:0.09,a:1},loadOp:"clear",storeOp:"store"
+      }]});
+      if(next){
+        pass.setPipeline(this.pipeline);pass.setVertexBuffer(0,next);
+        visible.forEach((tile,i)=>{
+          const entry=this.textureFor(tile);
+          pass.setBindGroup(0,entry.bindGroup);
+          pass.draw(6,1,i*6,0);this.stats.drawCalls++;
+        });
       }
-      if(retired.length){this.stats.evictions+=retired.length;this.device.queue.onSubmittedWorkDone().then(()=>retired.forEach(texture=>texture.destroy())).catch(()=>retired.forEach(texture=>texture.destroy()));}
-    }
-    this.stats.renderCount++;this.stats.lastRenderMs=(globalThis.performance?.now?.()??Date.now())-started;
+      pass.end();this.device.queue.submit([encoder.finish()]);
+      const previous=this.vertexBuffer;this.vertexBuffer=next;next=null;
+      if(previous)this.device.queue.onSubmittedWorkDone().then(()=>previous.destroy()).catch(()=>previous.destroy());
+      if(this.textures.size>96){
+        const keep=new Set(visible.map(t=>t.key)),retired=[];
+        for(const [key,entry] of this.textures){
+          if(this.textures.size<=72)break;
+          if(!keep.has(key)){retired.push(entry.texture);this.textures.delete(key);}
+        }
+        if(retired.length){this.stats.evictions+=retired.length;this.device.queue.onSubmittedWorkDone().then(()=>retired.forEach(texture=>texture.destroy())).catch(()=>retired.forEach(texture=>texture.destroy()));}
+      }
+      this.stats.renderCount++;this.stats.lastRenderMs=(globalThis.performance?.now?.()??Date.now())-started;
     } catch(error) {
+      if(next){const release=()=>next?.destroy();this.device.queue.onSubmittedWorkDone().then(release).catch(release);}
       this.disabled=true;
       this.onStatus("GPU tile upload/render failed: "+error.message+" · using the CPU map layer.");
       this.onError(error);
