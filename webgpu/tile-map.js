@@ -1,10 +1,11 @@
 /* Lightweight slippy-map base. Requests only currently visible OSM tiles; no prefetch/offline download. */
 export class RP13TileMap{
  constructor({canvas,attribution,template="https://tile.openstreetmap.org/{z}/{x}/{y}.png",onView=()=>{},onTiles=()=>{}}){
-  this.canvas=canvas;this.ctx=canvas.getContext("2d");this.attribution=attribution;this.template=template;this.onView=onView;this.onTiles=onTiles;this.visibleTiles=[];
+  this.canvas=canvas;this.ctx=canvas.getContext("2d");this.rendererMode="cpu";this.attribution=attribution;this.template=template;this.onView=onView;this.onTiles=onTiles;this.visibleTiles=[];
   this.center={lat:33.985,lon:-118.469};this.zoom=10;this.cache=new Map();this.queue=[];this.active=0;this.inflight=new Set();this.wanted=new Set();this.version=0;this.drag=null;
   this.bind();this.resize();this.draw();
  }
+ setRendererMode(mode){if(mode!=="cpu"&&mode!=="gpu")throw new RangeError("renderer mode must be cpu or gpu");if(this.rendererMode!==mode){this.rendererMode=mode;this.draw();}}
  resize(){const rect=this.canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);this.canvas.width=Math.max(1,Math.round(rect.width*dpr));this.canvas.height=Math.max(1,Math.round(rect.height*dpr));this.draw();}
  world(lat,lon,z=this.zoom){const n=256*2**z,p=Math.max(-85.0511,Math.min(85.0511,lat))*Math.PI/180;return{x:(lon+180)/360*n,y:(1-Math.asinh(Math.tan(p))/Math.PI)/2*n};}
  fromWorld(x,y,z=this.zoom){const n=256*2**z,lon=x/n*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;return{lat,lon};}
@@ -35,7 +36,7 @@ export class RP13TileMap{
   ctx.clearRect(0,0,w,h);ctx.fillStyle="#17232a";ctx.fillRect(0,0,w,h);
   const x0=Math.floor(left/256),x1=Math.floor((left+w)/256),y0=Math.floor(top/256),y1=Math.floor((top+h)/256);
   this.version++;const version=this.version;this.wanted.clear();const visible=[];
-  for(let ty=y0;ty<=y1;ty++){if(ty<0||ty>=2**z)continue;for(let tx=x0;tx<=x1;tx++){const key=this.tileKey(z,tx,ty);this.wanted.add(key);const img=this.cache.get(key),sx=tx*256-left,sy=ty*256-top;if(img){ctx.drawImage(img,sx,sy,256,256);visible.push({key,image:img,x:sx,y:sy,width:256,height:256});}else this.enqueue(key,z,tx,ty,version);}}
+  for(let ty=y0;ty<=y1;ty++){if(ty<0||ty>=2**z)continue;for(let tx=x0;tx<=x1;tx++){const key=this.tileKey(z,tx,ty);this.wanted.add(key);const img=this.cache.get(key),sx=tx*256-left,sy=ty*256-top;if(img){if(this.rendererMode==="cpu")ctx.drawImage(img,sx,sy,256,256);visible.push({key,image:img,x:sx,y:sy,width:256,height:256});}else this.enqueue(key,z,tx,ty,version);}}
   this.visibleTiles=visible;if(this.onTiles)this.onTiles(visible,w,h);
   if(notify)this.onView(this.getView());
  }
