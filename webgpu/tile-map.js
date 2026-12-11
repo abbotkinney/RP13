@@ -36,6 +36,7 @@ export class RP13TileMap{
   const x0=Math.floor(left/256),x1=Math.floor((left+w)/256),y0=Math.floor(top/256),y1=Math.floor((top+h)/256);
   this.version++;const version=this.version;this.wanted.clear();const visible=[];
   for(let ty=y0;ty<=y1;ty++){if(ty<0||ty>=2**z)continue;for(let tx=x0;tx<=x1;tx++){const key=this.tileKey(z,tx,ty);this.wanted.add(key);const img=this.cache.get(key),sx=tx*256-left,sy=ty*256-top;if(img){ctx.drawImage(img,sx,sy,256,256);visible.push({key,image:img,x:sx,y:sy,width:256,height:256});}else this.enqueue(key,z,tx,ty,version);}}
-  this.visibleTiles=visible;if(this.onTiles)this.onTiles(visible,w,h);\n  if(notify)this.onView(this.getView());
+  this.visibleTiles=visible;if(this.onTiles)this.onTiles(visible,w,h);
+  if(notify)this.onView(this.getView());
  }
 }
