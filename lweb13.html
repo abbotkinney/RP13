@@ -45,7 +45,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
     <div class="tile">RADIO-AUTHORIZED NODES<div id="rlink-authorized" class="value">—</div></div>
     <div class="tile">RECENT EVENTS<div id="rlink-events" class="value">0</div></div>
   </div>
-  <p><b>Node inventory</b> <span class="muted">Observed is not enrolled; enrolled is not automatically authorized.</span></p>
+  <p><b>Supervisor authorization feed:</b> <span id="rlink-supervisor-status" class="muted">Not configured</span></p>
+  <p><b>Node inventory</b> <span class="muted">Observed is not enrolled. A Supervisor lease is not radio authorization.</span></p>
   <pre id="rlink-node-list">No snapshot loaded.</pre>
   <p><b>Transport health</b></p><pre id="rlink-transport-health">No gateway telemetry loaded.</pre>
   <p><b>Regional capacity / RTile</b></p><pre id="rlink-capacity">No tile observations loaded.</pre>
@@ -54,7 +55,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
 \n<script type="module">
 import {StateEngine,OP} from "./rp13_state_engine.js";
 const $=id=>document.getElementById(id);
-const rlinkEls=Object.fromEntries(["api","connect","status","gateways","observed","enrolled","supervisor","authorized","events","node-list","transport-health","capacity","feed"].map(k=>[k,document.getElementById("rlink-"+k)]));
+const rlinkEls=Object.fromEntries(["api","connect","status","gateways","observed","enrolled","supervisor","supervisor-status","authorized","events","node-list","transport-health","capacity","feed"].map(k=>[k,document.getElementById("rlink-"+k)]));
 let rlinkSource=null,rlinkEventCount=0;
 function rlinkBase(){
   const raw=rlinkEls.api.value.trim()||"/rlink";
@@ -77,6 +78,7 @@ async function rlinkSnapshot(base){
   rlinkEls.observed.textContent=nodes.filter(n=>n.enrolled!==true).length;
   rlinkEls.enrolled.textContent=nodes.filter(n=>n.enrolled===true).length;
   rlinkEls.supervisor.textContent=nodes.filter(n=>n.supervisor_lease_active===true).length;
+  rlinkEls["supervisor-status"].textContent=(data.supervisor_authorization||{}).status||"unavailable";
   rlinkEls.authorized.textContent=nodes.filter(n=>n.authorized===true && n.enrolled===true && n.qualified===true).length;
   rlinkEls["node-list"].textContent=nodes.length?nodes.map(n=>[n.node_id||"?",n.transport||"unknown",n.locality||"locality withheld",rlinkNodeState(n),n.last_seen||n.updated_at||"time unavailable",n.rtile?("tile "+n.rtile.tile_hex+" / "+n.rtile.precision):"tile unknown"].join(" · ")).join("\n"):"No node observations.";
   rlinkEls["transport-health"].textContent=gateways.length?gateways.map(g=>[g.gateway_id,g.transport,g.online?"ONLINE":"STALE/OFFLINE",g.last_seen||"last-seen unknown"].join(" · ")).join("\n"):"No gateway telemetry.";
