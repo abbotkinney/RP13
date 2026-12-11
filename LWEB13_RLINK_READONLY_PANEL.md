@@ -1,43 +1,25 @@
-# LWeb13 read-only R-LINK panel
+# LWeb13 public R-LINK summary panel
 
-The panel is an independent HTTP client layered beside the unchanged 13-byte
-RP13 v1 WebSocket. It never sends RP13 frames and exposes no R-LINK write,
-enrollment, transmit, radio configuration or admin action.
+The R-LINK panel embedded in the RP13/LWeb13 prototype is deliberately a
+**public aggregate-only view**. It uses only unauthenticated GET
+`/api/v1/snapshot` and accepts only the `rlink-public-summary/1` schema.
 
-Configure the API base in the panel. The default is `/rlink`, intended for a
-same-origin reverse proxy mapping to the R-LINK collector. The collector must
-be served over HTTPS in production. A different origin requires explicit
-CORS policy at the collector/reverse proxy; the browser does not send
-credentials. The panel uses only GET `/api/v1/snapshot` and GET
-`/api/v1/events` (SSE).
+Public fields are limited to:
+- total and online gateway counts;
+- observed-node count (a count only, not identities);
+- aggregate traffic totals over 1, 5 and 60 minutes;
+- generation timestamp and the `aggregate-only` privacy marker.
 
-The snapshot displays gateway online state, node inventory, RTile summary and
-transport telemetry. Node states are intentionally distinct:
-- OBSERVED: a gateway reported hearing/seeing the node.
-- ENROLLED: a separate authenticated enrollment record exists.
-- AUTHORIZED: a valid scoped grant has been issued and is currently accepted.
+The public panel does not display individual node inventory, enrollment,
+authorization, Supervisor leases, RTile coordinates, route details, spectrum
+observations, channel details, or event payloads. It does not open the SSE
+endpoint: `/api/v1/events` requires private room authorization.
 
-The R-LINK collector's gateway event ingest marks every remotely reported node
-as OBSERVED, `enrolled=false`, `qualified=false`, `authorized=false`.
-A gateway token authenticates the gateway only; it does not enroll its peers.
+The detailed inventory and live event feed belong in the separate LWeb private
+R-LINK panel. That panel uses the server-side authenticated proxy and never
+exposes the collector bearer token to browser JavaScript. See
+`abbotkinney/lweb` PR #5 and its `docs/LWEB13-RLINK-READONLY-PANEL.md`.
 
-The panel does not send, subscribe-to-radio, or scan frequencies. The SSE
-stream is a read-only feed of gateway-reported events.
-
-The same read-only R-LINK summary is embedded in the legacy `lora_web.html`
-index so the LoRa index link also exposes the live R-LINK view. Both pages use
-the same-origin `/rlink` proxy convention and only GET snapshot/SSE endpoints.
-
-The authorized count intentionally remains zero until a separately verified
-Phonecian Supervisor lease/grant view is connected. A gateway's signed event
-report proves which gateway reported an observation; it does not authorize the
-reported node. No node-provided or gateway-provided `authorized=true` claim is
-accepted by the collector.
-
-When the optional Phonecian Supervisor read-only view is configured, the panel
-also shows Supervisor-leased worker nodes. That label is not radio authority:
-the feed explicitly reports `identity_verified:false` and
-`radio_privileges_enabled:false`. Radio-authorized count remains zero while
-R-LINK security gates are closed. Without the server-side Supervisor read
-token, the feed status is `not_configured`; the browser never receives that
-token.
+Both public and private panels are read-only. Neither sends RP13 frames,
+enrolls nodes, transmits radio messages, configures radios, or scans frequencies.
+A gateway-reported observation is not proof of enrollment or authorization.
