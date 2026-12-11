@@ -147,11 +147,11 @@ export class RP13GPUTileLayer {
   }
   report(){return {...this.stats,cacheEntries:this.textures.size,visibleTiles:this.visible.length,renderer:"webgpu",disabled:this.disabled,destroyed:this.destroyed};}
   destroy() {
-    if(this.destroyed)return;
+    if(this.destroyed)return Promise.resolve();
     this.destroyed=true;this.disabled=true;
     const vertex=this.vertexBuffer,textures=[...this.textures.values()].map(entry=>entry.texture);
     this.vertexBuffer=null;this.textures.clear();this.visible=[];
     const release=()=>{vertex?.destroy();for(const texture of textures)texture.destroy();};
-    this.device.queue.onSubmittedWorkDone().then(release).catch(release);
+    return this.device.queue.onSubmittedWorkDone().then(release).catch(release);
   }
 }
