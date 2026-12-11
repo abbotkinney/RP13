@@ -33,8 +33,8 @@ export function tileQuadVertices(x, y, width, height, viewportWidth, viewportHei
 }
 
 export class RP13GPUTileLayer {
-  constructor({device, canvas, onStatus=()=>{}}) {
-    this.device=device; this.canvas=canvas; this.onStatus=onStatus;
+  constructor({device, canvas, onStatus=()=>{}, onError=()=>{}}) {
+    this.device=device; this.canvas=canvas; this.onStatus=onStatus; this.onError=onError; this.disabled=false;
     this.context=null; this.pipeline=null; this.sampler=null;
     this.textures=new Map(); this.visible=[]; this.vertexBuffer=null;
     this.width=1; this.height=1; this.format=null;
@@ -96,7 +96,8 @@ export class RP13GPUTileLayer {
     this.render();
   }
   render() {
-    if(!this.pipeline||!this.context)return;
+    if(!this.pipeline||!this.context||this.disabled)return;
+    try {
     const visible=this.visible.filter(t=>t&&(t.image||t.img));
     const packed=new Float32Array(visible.length*24);
     visible.forEach((tile,i)=>packed.set(
@@ -128,6 +129,11 @@ export class RP13GPUTileLayer {
         if(this.textures.size<=192)break;
         if(!keep.has(key)){entry.texture.destroy();this.textures.delete(key);}
       }
+    }
+    } catch(error) {
+      this.disabled=true;
+      this.onStatus("GPU tile upload/render failed: "+error.message+" · using the CPU map layer.");
+      this.onError(error);
     }
   }
   destroy() {
