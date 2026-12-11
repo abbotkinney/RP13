@@ -51,7 +51,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
 </div>
 \n<script type="module">
 import {StateEngine,OP} from "./rp13_state_engine.js";
-const $=id=>document.getElementById(id);\n
+const $=id=>document.getElementById(id);
 const rlinkEls=Object.fromEntries(["api","connect","status","gateways","observed","enrolled","events","node-list","transport-health","capacity","feed"].map(k=>[k,document.getElementById("rlink-"+k)]));
 let rlinkSource=null,rlinkEventCount=0;
 function rlinkBase(){
