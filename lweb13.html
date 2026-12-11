@@ -30,9 +30,70 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
   <div id="directory">No active pages</div>
   <pre id="hex">—</pre><div id="detail">Waiting for a 13-byte frame…</div>
 </div>
-<script type="module">
+
+<div class="card" id="rlink-panel">
+  <b>R-LINK network view · read only</b>
+  <p class="muted">Separate from RP-13 v1 frames. Reads gateway snapshots and live observations only. No enrollment, transmit, radio configuration or control actions.</p>
+  <p><label for="rlink-api">R-LINK API base</label> <input id="rlink-api" value="/rlink" aria-label="R-LINK API base"></p>
+  <button id="rlink-connect" type="button">Connect read-only</button>
+  <span id="rlink-status" class="muted">Not connected</span>
+  <div class="grid">
+    <div class="tile">GATEWAYS ONLINE<div id="rlink-gateways" class="value">—</div></div>
+    <div class="tile">OBSERVED NODES<div id="rlink-observed" class="value">—</div></div>
+    <div class="tile">ENROLLED NODES<div id="rlink-enrolled" class="value">—</div></div>
+    <div class="tile">SUPERVISOR-LEASED NODES<div id="rlink-supervisor" class="value">—</div></div>
+    <div class="tile">RADIO-AUTHORIZED NODES<div id="rlink-authorized" class="value">—</div></div>
+    <div class="tile">RECENT EVENTS<div id="rlink-events" class="value">0</div></div>
+  </div>
+  <p><b>Supervisor authorization feed:</b> <span id="rlink-supervisor-status" class="muted">Not configured</span></p>
+  <p><b>Node inventory</b> <span class="muted">Observed is not enrolled. A Supervisor lease is not radio authorization.</span></p>
+  <pre id="rlink-node-list">No snapshot loaded.</pre>
+  <p><b>Transport health</b></p><pre id="rlink-transport-health">No gateway telemetry loaded.</pre>
+  <p><b>Regional capacity / RTile</b></p><pre id="rlink-capacity">No tile observations loaded.</pre>
+  <p><b>Live observation feed</b></p><pre id="rlink-feed">Waiting for R-LINK events.</pre>
+</div>
+\n<script type="module">
 import {StateEngine,OP} from "./rp13_state_engine.js";
 const $=id=>document.getElementById(id);
+const rlinkEls=Object.fromEntries(["api","connect","status","gateways","observed","enrolled","supervisor","supervisor-status","authorized","events","node-list","transport-health","capacity","feed"].map(k=>[k,document.getElementById("rlink-"+k)]));
+let rlinkSource=null,rlinkEventCount=0;
+function rlinkBase(){
+  const raw=rlinkEls.api.value.trim()||"/rlink";
+  const u=new URL(raw,location.href);
+  if(u.protocol!=="https:" && u.hostname!=="localhost" && u.hostname!=="127.0.0.1") throw new Error("R-LINK API must use HTTPS (or localhost for development).");
+  return u.href.replace(/\/$/,"");
+}
+function rlinkNodeState(n){
+  if(n.authorized===true && n.enrolled===true && n.qualified===true)return "AUTHORIZED";
+  if(n.supervisor_lease_active===true)return "SUPERVISOR-LEASED · RADIO NOT AUTHORIZED";
+  if(n.enrolled===true)return "ENROLLED · NOT AUTHORIZED";
+  return "OBSERVED · NOT ENROLLED";
+}
+async function rlinkSnapshot(base){
+  const response=await fetch(base+"/api/v1/snapshot",{method:"GET",headers:{Accept:"application/json"},cache:"no-store",credentials:"omit"});
+  if(!response.ok)throw new Error("Snapshot HTTP "+response.status);
+  const data=await response.json();
+  if(data.schema!=="rlink-public-summary/1"||data.privacy!=="aggregate-only")throw new Error("Expected aggregate-only public R-LINK snapshot");
+  rlinkEls.gateways.textContent=(data.online_gateway_count??0)+" / "+(data.gateway_count??0);
+  rlinkEls.observed.textContent=String(data.observed_node_count??0);
+  rlinkEls.enrolled.textContent="Private";
+  rlinkEls.supervisor.textContent="Private";
+  rlinkEls.authorized.textContent="Private";
+  rlinkEls["supervisor-status"].textContent="Supervisor and radio authorization details are not part of the public summary.";
+  rlinkEls["node-list"].textContent="Individual node inventory is private. Use the authenticated LWeb R-LINK panel.";
+  rlinkEls["transport-health"].textContent="Public summary only; per-gateway transport telemetry is private.";
+  rlinkEls.capacity.textContent=JSON.stringify({privacy:data.privacy,traffic_1m:data.traffic_1m,traffic_5m:data.traffic_5m,traffic_60m:data.traffic_60m},null,2);
+  rlinkEls.feed.textContent="Public aggregate mode does not expose the live event stream. Authenticated event access is available through the LWeb private panel.";
+  rlinkEls.events.textContent="Private";
+  rlinkEls.status.textContent="Public aggregate snapshot · "+(data.generated_at||"");
+}
+function rlinkConnect(){
+  let base;
+  try{base=rlinkBase()}catch(e){rlinkEls.status.textContent=e.message;return;}
+  rlinkSnapshot(base).then(()=>{rlinkEls.status.textContent="Public aggregate view connected · read only";}).catch(e=>{rlinkEls.status.textContent="Snapshot unavailable: "+e.message;});
+}
+rlinkEls.connect.addEventListener("click",rlinkConnect);
+
 const cfg=window.RP13_ANCHORS;
 if(!cfg?.table?.length){$("status").textContent="anchors.js missing";throw Error("anchor table missing");}
 const anchorsBin=new Uint8Array(cfg.table.length*8),av=new DataView(anchorsBin.buffer);
