@@ -117,7 +117,7 @@ export class RP13GPUTileLayer {
       visible.forEach((tile,i)=>{
         const entry=this.textureFor(tile);
         pass.setBindGroup(0,entry.bindGroup);
-        pass.draw(6,i,0,i*6);
+        pass.draw(6,1,i*6,0);
       });
     }
     pass.end();this.device.queue.submit([encoder.finish()]);
