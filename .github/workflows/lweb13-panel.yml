@@ -1,0 +1,43 @@
+name: LWeb13 public R-LINK panel contract
+on:
+  push:
+    branches: ["feat/lweb13-rlink-readonly-panel-v1"]
+    paths:
+      - "lweb13.html"
+      - "lora_web.html"
+      - "tests-js/rlink-public-summary.test.mjs"
+      - ".github/workflows/lweb13-panel.yml"
+  pull_request:
+    paths:
+      - "lweb13.html"
+      - "lora_web.html"
+      - "tests-js/rlink-public-summary.test.mjs"
+      - ".github/workflows/lweb13-panel.yml"
+
+jobs:
+  public-panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Extract inline browser scripts
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for source, output, pattern in [
+              ("lweb13.html", "/tmp/lweb13-panel.mjs", r'<script type="module">(.*?)</script>'),
+              ("lora_web.html", "/tmp/lora-panel.js", r'<script>(.*?)</script>'),
+          ]:
+              html = Path(source).read_text(encoding="utf-8")
+              match = re.search(pattern, html, re.S)
+              if not match:
+                  raise SystemExit(f"missing inline script in {source}")
+              Path(output).write_text(match.group(1), encoding="utf-8")
+          PY
+      - name: Check browser script syntax
+        run: node --check /tmp/lweb13-panel.mjs && node --check /tmp/lora-panel.js
+      - name: Test public/private API boundary
+        run: node --test tests-js/rlink-public-summary.test.mjs
