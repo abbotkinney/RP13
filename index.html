@@ -100,9 +100,9 @@ async function flush(){
  }catch(e){
   status("GPU dispatch failed: "+e.message+" · switching to CPU reference.");
   gpuReady=false;$("#gpuState").textContent="CPU fallback";
-  gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";
+  tileGpuCanvas.style.display="none";mapCanvas.style.opacity="1";gpuCanvas.style.display="none";screen.style.display="none";fallbackCanvas.style.display="block";screenFallback.style.display="block";
   for(const frame of batch)if((frame[0]>>>4)===3){try{applyXORCPU(frame,cpuFb);}catch{}}
-  try{gpu?.destroy();}catch{}gpu=null;display=null;drawFallbackScreen();drawFallbackMap();
+  try{tileLayer?.destroy();}catch{}tileLayer=null;try{gpu?.destroy();}catch{}gpu=null;display=null;drawFallbackScreen();drawFallbackMap();
  }
  finally{processing=false;}
 }
