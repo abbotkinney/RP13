@@ -73,36 +73,24 @@ async function rlinkSnapshot(base){
   const response=await fetch(base+"/api/v1/snapshot",{method:"GET",headers:{Accept:"application/json"},cache:"no-store",credentials:"omit"});
   if(!response.ok)throw new Error("Snapshot HTTP "+response.status);
   const data=await response.json();
-  const gateways=data.gateways||[],nodes=data.nodes||[];
-  rlinkEls.gateways.textContent=gateways.filter(g=>g.online===true).length+" / "+gateways.length;
-  rlinkEls.observed.textContent=nodes.filter(n=>n.enrolled!==true).length;
-  rlinkEls.enrolled.textContent=nodes.filter(n=>n.enrolled===true).length;
-  rlinkEls.supervisor.textContent=nodes.filter(n=>n.supervisor_lease_active===true).length;
-  const supervisorView=data.supervisor_authorization||{};rlinkEls["supervisor-status"].textContent=(supervisorView.status||"unavailable")+" · identity "+(supervisorView.identity_verified?"verified":"not verified")+" · radio privileges "+(supervisorView.radio_privileges_enabled?"on":"off");
-  rlinkEls.authorized.textContent=nodes.filter(n=>n.authorized===true && n.enrolled===true && n.qualified===true).length;
-  rlinkEls["node-list"].textContent=nodes.length?nodes.map(n=>[n.node_id||"?",n.transport||"unknown",n.locality||"locality withheld",rlinkNodeState(n),n.last_seen||n.updated_at||"time unavailable",n.rtile?("tile "+n.rtile.tile_hex+" / "+n.rtile.precision):"tile unknown"].join(" · ")).join("\n"):"No node observations.";
-  rlinkEls["transport-health"].textContent=gateways.length?gateways.map(g=>[g.gateway_id,g.transport,g.online?"ONLINE":"STALE/OFFLINE",g.last_seen||"last-seen unknown"].join(" · ")).join("\n"):"No gateway telemetry.";
-  rlinkEls.capacity.textContent=JSON.stringify(data.regional_capacity||{note:"Collector has not published regional capacity yet."},null,2);
-  rlinkEls.status.textContent="Snapshot updated "+(data.generated_at||"");
+  if(data.schema!=="rlink-public-summary/1"||data.privacy!=="aggregate-only")throw new Error("Expected aggregate-only public R-LINK snapshot");
+  rlinkEls.gateways.textContent=(data.online_gateway_count??0)+" / "+(data.gateway_count??0);
+  rlinkEls.observed.textContent=String(data.observed_node_count??0);
+  rlinkEls.enrolled.textContent="Private";
+  rlinkEls.supervisor.textContent="Private";
+  rlinkEls.authorized.textContent="Private";
+  rlinkEls["supervisor-status"].textContent="Supervisor and radio authorization details are not part of the public summary.";
+  rlinkEls["node-list"].textContent="Individual node inventory is private. Use the authenticated LWeb R-LINK panel.";
+  rlinkEls["transport-health"].textContent="Public summary only; per-gateway transport telemetry is private.";
+  rlinkEls.capacity.textContent=JSON.stringify({privacy:data.privacy,traffic_1m:data.traffic_1m,traffic_5m:data.traffic_5m,traffic_60m:data.traffic_60m},null,2);
+  rlinkEls.feed.textContent="Public aggregate mode does not expose the live event stream. Authenticated event access is available through the LWeb private panel.";
+  rlinkEls.events.textContent="Private";
+  rlinkEls.status.textContent="Public aggregate snapshot · "+(data.generated_at||"");
 }
 function rlinkConnect(){
-  if(rlinkSource){rlinkSource.close();rlinkSource=null;}
   let base;
-  try{base=rlinkBase();}catch(e){rlinkEls.status.textContent=e.message;return;}
-  rlinkSnapshot(base).then(()=>{rlinkEls.status.textContent="Read-only snapshot connected";}).catch(e=>{rlinkEls.status.textContent="Snapshot unavailable: "+e.message;});
-  rlinkSource=new EventSource(base+"/api/v1/events",{withCredentials:false});
-  rlinkSource.onopen=()=>{rlinkEls.status.textContent="Live R-LINK event stream connected · read only";};
-  rlinkSource.onmessage=e=>{
-    try{
-      const item=JSON.parse(e.data);if(item.type!=="traffic")return;
-      rlinkEventCount++;rlinkEls.events.textContent=String(rlinkEventCount);
-      const ev=item.event||{};
-      const line=[ev.transport||"unknown",ev.node_id||"unknown node",ev.discovery_state||"OBSERVED",ev.delivery_state||"observed",ev.observed_at||""].join(" · ");
-      const old=rlinkEls.feed.textContent.split("\n").filter(Boolean);old.unshift(line);rlinkEls.feed.textContent=old.slice(0,30).join("\n");
-    }catch(_){/* Ignore malformed/unknown read-only event payloads. */}
-  };
-  rlinkSource.onerror=()=>{rlinkEls.status.textContent="R-LINK event stream disconnected; browser will retry.";};
-  rlinkSnapshot(base).catch(()=>{});
+  try{base=rlinkBase()}catch(e){rlinkEls.status.textContent=e.message;return;}
+  rlinkSnapshot(base).then(()=>{rlinkEls.status.textContent="Public aggregate view connected · read only";}).catch(e=>{rlinkEls.status.textContent="Snapshot unavailable: "+e.message;});
 }
 rlinkEls.connect.addEventListener("click",rlinkConnect);
 
