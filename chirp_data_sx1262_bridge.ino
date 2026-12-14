@@ -131,15 +131,16 @@ static void pollRadio() {
   rxReady = false;
 
   const size_t length = radio.getPacketLength();
-  if (length >= CDF_HEADER_SIZE + 1 && length <= RADIO_MAX_PACKET) {
+  if (length > 0 && length <= RADIO_MAX_PACKET) {
     uint8_t packet[RADIO_MAX_PACKET];
-    if (radio.readData(packet, length) == RADIOLIB_ERR_NONE &&
+    const int state = radio.readData(packet, length);
+    if (state == RADIOLIB_ERR_NONE &&
         isCdfPacket(packet, static_cast<uint16_t>(length))) {
       writeSerialPacket(packet, static_cast<uint16_t>(length));
     }
   } else {
-    // Consume the packet even when its size is outside the supported budget.
-    radio.readData(nullptr, 0);
+    // Oversized/empty radio frames are ignored; receive mode is restarted.
+    // SX1262 packet length is hardware-bounded to its supported buffer size.
   }
 
   radio.startReceive();
@@ -152,6 +153,7 @@ void setup() {
   // SX1262 DIO2 controls the RF switch on the standard reference module.
   // Do not copy this profile to a different carrier board without checking
   // its RF-switch/TCXO wiring and RadioLib board configuration.
+  radio.setDio2AsRfSwitch(true);
   int state = radio.begin(
       CDF_LORA_FREQ_MHZ,
       CDF_LORA_BW_KHZ,
@@ -165,7 +167,6 @@ void setup() {
     while (true) delay(1000);
   }
 
-  radio.setDio2AsRfSwitch(true);
   radio.setDio1Action(onRadioPacket);
   radio.startReceive();
 }
