@@ -98,3 +98,19 @@ The first 13 bytes are the header; the final four are payload. The receiver can 
 7. Keep receipts optional and out-of-band.
 8. Respect the actual packet budget of each transport.
 
+
+
+## Reference runtime behavior
+
+The companion reference runtime uses the following conservative defaults; these are receiver implementation defaults, not mandatory wire constants:
+
+- Maximum reassembled object: 65,536 bytes.
+- Maximum simultaneous incomplete objects: 8.
+- Maximum fragments per object: 255.
+- Partial-object lifetime: 60 seconds from first fragment.
+- Identical duplicate fragments are ignored.
+- A conflicting duplicate or inconsistent fragment metadata discards that partial object.
+- If the in-flight limit is reached, a new fragmented object is rejected rather than evicting an existing one.
+- The sender computes fragment payload size from the transport's configured complete-packet budget minus the 13-byte CDF header.
+
+The UDP adapter is a software reference transport. It maps one UDP datagram to one CDF packet and is intended for automated localhost tests and integration experiments, not as a radio driver or secure channel.
