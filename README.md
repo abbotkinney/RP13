@@ -5,7 +5,11 @@ Experimental fixed-length 13-byte binary protocol for receiver-side lookup table
 **Important meaning:** RP13 is a reverse-pointer protocol, not a text-message or chat protocol. A frame carries compact references (such as an anchor index, row index, state ID, and deltas). The receiver resolves those references against matching local tables/state. The bytes are not intended to be rendered as received text.
 
 ## Files
-- `SPEC.md`: byte-level draft specification.
+- `SPEC.md`: byte-level draft specification for the fixed 13-byte RP13 frames.
+- `CHIRP-ALPHABET.md`: research and protocol-family design for Chirp packet traffic.
+- `CHIRP-DATA-FRAME.md`: independent one-way-capable Chirp Data Frame v1 specification.
+- `chirp_data_codec.py`: binary CDF v1 encoder/decoder; independent of RP13 and radio hardware.
+- `tests/test_chirp_data_codec.py`: CDF golden-vector, validation, fragmentation-metadata, and unknown-kind tests.
 - `rp13_codec.py`: strict reverse-pointer encoder and receiver-side resolver.
 - `tests/test_reverse_pointer.py`: repeatable round-trip and rejection tests.
 - `gen_anchors.py`: geographic anchor-grid generator.
