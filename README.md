@@ -9,7 +9,9 @@ Experimental fixed-length 13-byte binary protocol for receiver-side lookup table
 - `CHIRP-ALPHABET.md`: research and protocol-family design for Chirp packet traffic.
 - `CHIRP-DATA-FRAME.md`: independent one-way-capable Chirp Data Frame v1 specification.
 - `chirp_data_codec.py`: binary CDF v1 encoder/decoder; independent of RP13 and radio hardware.
+- `chirp_data_runtime.py`: transport-neutral packet sender and bounded fragment reassembler with expiry, duplicate handling, and memory limits.
 - `tests/test_chirp_data_codec.py`: CDF golden-vector, validation, fragmentation-metadata, and unknown-kind tests.
+- `tests/test_chirp_data_runtime.py`: sender budgeting, out-of-order reassembly, duplicate/conflict handling, expiry, and resource-limit tests.
 - `rp13_codec.py`: strict reverse-pointer encoder and receiver-side resolver.
 - `tests/test_reverse_pointer.py`: repeatable round-trip and rejection tests.
 - `gen_anchors.py`: geographic anchor-grid generator.
