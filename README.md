@@ -145,3 +145,16 @@ LoraBell also includes a separate continuous HF WEFAX image receiver (`wefax_mod
 ### Satellite reception
 
 A receive-only continuous WEFAX-to-LWeb adapter is available in `satellite_wefax_adapter.py`. It consumes precomputed LEO pass windows, applies first-order Doppler correction as an RF tuning target, requires a complete WEFAX capture by default, and publishes the decoded PGM through the LWeb Resource Engine. It does not transmit, predict SGP4 passes, power-control an SDR, or decode GOES HRIT/EMWIN. See [SATELLITE_WEFAX.md](SATELLITE_WEFAX.md).
+
+
+## Chirp Data Frame (CDF) v1 — independent stateless packet transport
+
+CDF v1 is a separate one-way-capable binary packet envelope for transporting opaque data over packet transports. It is not an RP13 opcode, does not alter RP13's fixed 13-byte frame, and does not require HELLO, discovery, a session, or an acknowledgement. Its sender/receiver and bounded fragment reassembler are in `chirp_data_runtime.py`; packet encoding is in `chirp_data_codec.py`; UDP and USB CDC/UART adapters are in `chirp_data_udp.py` and `chirp_data_serial.py`. The SX1262 serial bridge is `chirp_data_sx1262_bridge.ino`, with board pins and PHY profile supplied explicitly rather than guessed.
+
+CDF can carry complete files or resource objects; an LWeb adapter can bind a successfully reassembled object to a versioned LWeb resource. Keep CDF transport framing separate from RP13 state/pointer semantics.
+
+See `CHIRP-ALPHABET.md`, `CHIRP-DATA-FRAME.md`, and `CHIRP-SX1262-BRIDGE.md`. Tests are in `tests/test_chirp_data_*.py`.
+
+## Phone-friendly local access
+
+The free local HTTPS/WSS deployment is documented in `docs/PHONE-LOCAL-HTTPS.md` and `deploy/Caddyfile`. The browser can connect through a same-origin secure WebSocket without a hosted relay service. This is a LAN deployment path, not public hosting.
