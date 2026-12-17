@@ -113,9 +113,12 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.apply_(c.pack_hello(7, caps, self.engine.anchor_hash, 2))
         self.assertEqual(bytes(self.engine.fax[7]), custom)
 
-    def test_hello_without_fax_capability_does_not_allocate_framebuffer(self):
+    def test_hello_without_fax_capability_does_not_allocate_or_accept_fax(self):
         self.apply_(c.pack_hello(7, c.CAP_TABLE, self.engine.anchor_hash, 1))
         self.assertNotIn(7, self.engine.fax)
+        self.engine.install_fax_baseline(7, bytes(600))
+        self.assertEqual(self.apply_(c.pack_fax_delta(0, bytes(10)), 7).reason,
+                         ApplyResult.DROP_PREREQ_MISMATCH)
 
     def test_fax_prerequisite_bounds_and_no_renewal(self):
         self.apply_(c.pack_hello(7, c.CAP_FAX, self.engine.anchor_hash, 1))
