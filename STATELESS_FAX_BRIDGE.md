@@ -12,35 +12,40 @@ Resource Engine. It does not introduce a new RP13 opcode or audio packet codec.
    grayscale, and packs a canonical 600-byte 1bpp framebuffer. A set bit means
    white/on; bits are MSB-first.
 3. `build_transfer()` creates one existing `OP_HELLO` and exactly 60 existing
-   `OP_FAX_DELTA` frames. Every row is sent, including unchanged rows. This
-   makes missing and duplicate rows detectable without changing the 13-byte
-   RP13 format. The optional callback receives each canonical 13-byte frame;
-   it can hand those frames to an existing transport such as
+   `OP_FAX_DELTA` frames. Every row is sent, including all-zero rows. The
+   sender and receiver both use a deterministic all-zero 600-byte baseline.
+   Thus every image snapshot is independently reconstructable; the previous
+   framebuffer state is irrelevant.
+4. The optional callback receives each canonical 13-byte frame; it can hand
+   those frames to an existing transport such as
    `audio_fsk_transport.modulate_pcm()` or a UDP/RF sender.
-4. `receive_and_publish()` checks the baseline digest, HELLO capability and
-   anchor hash, all 60 unique row indices, every RP13 admission result, and
-   the final reconstructed-image digest.
-5. Reconstruction occurs in a temporary, isolated `UnifiedRP13Engine`. A
+5. `receive_and_publish()` checks HELLO node ID, FAX capability and anchor
+   hash, all 60 unique row indices, and every RP13 admission result.
+6. Reconstruction occurs in a temporary, isolated `UnifiedRP13Engine`. A
    rejected or incomplete transfer cannot mutate the live runtime's peer
    leases or framebuffer.
-6. Only a fully verified reconstruction is published under a namespace that
-   the caller has already registered. The next resource revision is strictly
+7. Only a complete reconstruction is published under a namespace that the
+   caller has already registered. The next resource revision is strictly
    greater than the existing maximum revision.
 
-## Stateless means stateless on the transfer path
+## Why the zero baseline matters
 
-RP13 `FAX_DELTA` is an XOR delta against a known 600-byte baseline. Therefore
-the sender and receiver must agree on the baseline. The adapter makes that
-precondition explicit with SHA-256 baseline and target digests in a local
-`FaxTransfer` manifest. These digests are transfer metadata, not new RP13
-wire fields and not cryptographic sender authentication.
+RP13 `FAX_DELTA` is an XOR operation. A sparse update depends on both sides
+having exactly the same previous 600-byte framebuffer. That is a stateful
+contract and makes lost or duplicate packets dangerous.
 
-The transfer itself contains 61 RP13 packets (one HELLO + 60 rows). This is
-deliberately more traffic than sending only changed rows, but it gives the
-receiver a simple completeness rule: every row 0..59 must appear exactly once.
-A lost or duplicated row fails closed. There is no ACK/retransmission protocol
-in RP13 v1; a caller can retry the complete transfer on a later reading.
-Do not call this authenticated or reliable delivery.
+This adapter instead sends a full image snapshot as 60 row XORs against a
+fixed zero baseline. XOR against zero is the row data itself. The receiver
+requires every row 0..59 exactly once and stages reconstruction in an isolated
+engine. Missing or duplicated rows fail closed. Each image can be received
+without remembering any previous image, and a sender can retry the complete
+snapshot on the next reading.
+
+The cost is fixed: 61 RP13 frames per image (one HELLO plus 60 rows), even when
+only a few pixels changed. That is a deliberate first implementation tradeoff
+for simple completeness semantics. A future sparse mode would need a
+versioned transfer manifest, transfer identity, baseline identity, row bitmap,
+duplicate/retry handling, and completion semantics.
 
 ## Namespace and trust
 
@@ -50,12 +55,17 @@ are appropriate for isolated development tests only. Production deployments
 must configure the resource engine's verifier and transport/peer identity
 policy independently. A node ID inside HELLO is not cryptographic identity.
 
+The RP13 frame itself has no CRC. The existing Audio FSK transport adds
+CRC-16/CCITT-FALSE around each 13-byte frame. Other transports (UDP/RF, serial,
+etc.) must provide their own frame integrity and sender attribution. The
+adapter does not pretend the RP13 payload alone authenticates a sender.
+
 ## API
 
 - `image_rows_to_600b(rows)`
 - `grayscale_image_to_600b(image, threshold=128)`
 - `wefax_pcm_to_600b(pcm, sample_rate, ...)`
-- `diff_600b_to_rp13_deltas(baseline, target)`
+- `diff_600b_to_rp13_deltas(zero_baseline, image)`
 - `StatelessFaxResourceBridge.build_transfer(..., transport_send_fn=None)`
 - `StatelessFaxResourceBridge.receive_and_publish(...)`
 
@@ -72,13 +82,10 @@ prediction.
   per burst.
 - No satellite uplink, command channel, or spacecraft control is implemented.
 - No live radio hardware is claimed or tested by these software tests.
-- The transfer metadata is local adapter state. A future interoperable
-  multi-hop transfer needs an agreed outer transfer manifest or a new
-  versioned resource-transfer protocol; do not smuggle it into RP13 v1.
+- The `FaxTransfer` object groups the 61 frames for the local adapter API; it
+  is not a new RP13 packet or a standardized on-air envelope. A receiver over
+  a streaming transport must group one HELLO followed by its 60 rows.
 - Full 60-row transfers prioritize correctness and simplicity over airtime.
-  A future optimized sparse-row mode needs explicit transfer identity,
-  baseline identity, expected-row bitmap/count, duplicate handling, and
-  completion semantics before it can safely publish.
 
 ## Tests
 
