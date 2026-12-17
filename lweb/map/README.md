@@ -20,3 +20,7 @@ MNP is intentionally not connected in v1. Version 3 must define identity binding
 
 ## Host integration and limits
 Python `lweb_map_runtime.py` delegates frame admission to `UnifiedRP13Engine` and resource resolution to `LWebResourceEngine`. Its snapshot can be injected as `window.__LWEB_MAP_BOOTSTRAP__` (HOST-INTEGRATION.md). The stateless page runs the map engine and public discovery adapter but cannot itself host those Python processes or connect to local radios. No CMOM/R-LINK production endpoint is configured.
+
+
+## Resource Engine topology connection
+The Python host bridge adds a resource node after a successful Resource Engine resolution and links it to the RP13 node/page/slot that referenced it. The map stores RID, CID, revision, media type, publisher, freshness, verification and provenance metadata; it does not copy resource bodies into the map. Failed resolutions become observations rather than fabricated resource nodes.
