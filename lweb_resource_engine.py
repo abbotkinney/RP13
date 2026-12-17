@@ -125,7 +125,7 @@ class LWebResourceEngine:
             raise ResourceError("authority and non-empty path are required")
         if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):
             raise ResourceError("control characters are forbidden")
-        if "%" in name or "\\\\" in name or "\\x00" in name:
+        if "%" in name or "\\" in name or "\x00" in name:
             raise ResourceError("percent escapes, backslashes and NUL are forbidden")
         segments = path.split("/")
         if any(segment in ("", ".", "..") for segment in segments):
