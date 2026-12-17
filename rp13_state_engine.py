@@ -38,6 +38,7 @@ class PeerLease:
     node_id: int
     table_hash: int
     expires_at_ms: int
+    caps_mask: int = 0
     hello_expires_at_ms: int | None = None
     last_keyframe: dict | None = None
 
@@ -318,7 +319,12 @@ class StateEngine:
             node = decoded["node_id"]
             self.peers[node] = PeerLease(node, decoded["table_hash"],
                                          now_ms + self.peer_lease_ms,
+                                         caps_mask=decoded["caps_mask"],
                                          hello_expires_at_ms=now_ms + self.peer_lease_ms)
+            # A FAX-capable peer starts from a deterministic blank baseline.
+            # Never overwrite a baseline explicitly installed by the host.
+            if decoded["caps_mask"] & codec.CAP_FAX and node not in self.fax:
+                self.fax[node] = bytearray(600)
             self._expired_peers.discard(node)
             return self._result(ApplyResult.APPLIED, op, node_id=node,
                                 value={"table_match": decoded["table_hash"] == self.anchor_hash})
