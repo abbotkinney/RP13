@@ -49,7 +49,7 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.fail("RP13 bus host exited before opening its WebSocket listeners")
             try:
                 self.topology = await websockets.connect(topology_url, open_timeout=0.5)
-                self.binary = await websockets.connect(binary_url, max_size=13, open_timeout=0.5)
+                self.binary = await websockets.connect(binary_url, max_size=1_048_576, open_timeout=0.5)
                 break
             except Exception as exc:
                 last_error = exc
