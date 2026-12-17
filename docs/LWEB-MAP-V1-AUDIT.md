@@ -2,7 +2,7 @@
 
 **Candidate:** integration/lweb-map-v1  
 **Review:** PR #17 (draft; not merged)  
-**Latest candidate head at this audit:** 13aa3950f847587744fe03c0a1963b514431607c  
+**Latest candidate head at this audit:** 43bf0afaa1a82c398960f9d9a3c506403db324d1  
 **Wire contract:** RP13 v1 remains exactly 13 bytes; no opcode or wire changes.
 
 ## Architecture
@@ -15,12 +15,12 @@ LWeb Topology is the shared infrastructure data model. It is not a website, a ge
 - The topology model owns its projection of nodes, relationships, observations, provenance and reverse adjacency; it does not duplicate frame decoding or resource resolution.
 - R-LINK and CMOM remain external source domains/adapters.
 - MNP hydration remains disabled in this candidate; no substitute pointer protocol is added.
-- Canoe can display the same shared topology, but machine operation does not require Canoe.
+- Canoe can display the same shared topology, but machine operation does not require Canoe. The browser projection exposes the same-page host handoff as `window.__LWEB_TOPOLOGY__`.
 - WebGPU remains optional presentation/acceleration; CPU data is authoritative.
 
 ## RF-online and DTN semantics
 
-The model now distinguishes membership, delivery mode, current reachability and authorization. A member using store-and-forward or intermittent delivery remains participating-deferred between contacts. It is not described as offline merely because no immediate path exists. A fresh round trip with measured latency is required to classify a node as reachable-now. Third-party discovery records remain discovered and not-authorized.
+The model now distinguishes membership, delivery mode, current reachability and authorization. A member using store-and-forward or intermittent delivery remains participating-deferred between contacts. It is not described as offline merely because no immediate path exists. A fresh round trip with measured latency is required to classify a node as reachable-now. Third-party discovery records remain discovered and not-authorized. The R-LINK adapter maps only explicit `lweb_membership`; membership in an unrelated radio mesh is not treated as LWeb membership.
 
 Transport metadata supports RF, Wi-Fi, Ethernet, USB, UDP, WebSocket and Internet. These are paths into one LWeb topology, not separate protocol stacks. No transport status is inferred from geography or a node count.
 
@@ -36,6 +36,7 @@ The projection distinguishes discovered relationships, verified relationships, e
 - New tests cover DTN participation without a fresh round trip, current reachability from a recent round trip, stale round-trip behavior, conservative treatment of third-party observations, and topology health counts.
 - Candidate head 13aa3950f847587744fe03c0a1963b514431607c has new GitHub Actions runs queued/in progress at the time of this update. Its final result must be checked before calling the latest UI/documentation changes CI-verified.
 - No RF hardware, live LWeb round trip, deployed local host, real RF WAN, or production browser/radio integration has been tested.
+- The three memory labels (operational, encounter, learned) are record classifications in this candidate, not a persistent learned-memory database. Topology persistence is not implemented.
 - The current host bridge is a software adapter. A static browser page cannot host the Python engines or access a radio by itself.
 
 ## Important limitations
