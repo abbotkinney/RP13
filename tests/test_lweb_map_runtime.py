@@ -1,0 +1,46 @@
+import unittest
+import rp13_codec as codec
+from rp13_engine import UnifiedRP13Engine
+from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatus
+from lweb_map_runtime import LWebMapRuntime
+
+class LWebMapRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.engine=UnifiedRP13Engine(codec.pack_anchor(339872400,-1184491600))
+        self.engine.register_template(1,slots={1,2},actions={1})
+        self.resources=LWebResourceEngine(); self.resources.register_namespace("venice",allow_unsigned=True)
+        self.body=b"real local resource object"
+        self.resources.publish_local(name="lweb://venice/home",body=self.body,revision=1,issued_at=1,publisher="test-publisher")
+        self.resources.bind_rp13_slot(7,1,2,"lweb://venice/home")
+        self.runtime=LWebMapRuntime(self.engine,self.resources)
+
+    def test_only_admitted_engine_state_becomes_map_observation(self):
+        rejected=self.runtime.process_frame(bytes(12),now_ms=1000)
+        self.assertFalse(rejected.engine_result.accepted)
+        self.assertEqual(self.runtime.snapshot()["observations"],[])
+        self.runtime.process_frame(codec.pack_hello(7,0,self.engine.anchor_hash,1),now_ms=1010,peer_context=7)
+        result=self.runtime.process_frame(codec.pack_keyframe(7,339872400,-1184491600,1),now_ms=1020,peer_context=7)
+        self.assertTrue(result.engine_result.accepted)
+        snap=self.runtime.snapshot(); node=next(n for n in snap["nodes"] if n["id"]=="rp13:7")
+        self.assertAlmostEqual(node["lat"],33.98724)
+        self.assertEqual(node["authorization"],"not-authorized")
+        self.assertTrue(snap["observations"])
+
+    def test_resource_engine_resolves_only_accepted_applied_patch(self):
+        self.runtime.process_frame(codec.pack_hello(7,0,self.engine.anchor_hash,1),now_ms=1000,peer_context=7)
+        self.runtime.process_frame(codec.pack_web_open(1,1,7,0,0,"home"),now_ms=1010,peer_context=7)
+        patch=codec.pack_web_patch_ex(7,1,2,"VENICE")
+        result=self.runtime.process_frame(patch,now_ms=1020,peer_context=7)
+        resolved=self.runtime.resolve_resource(result.engine_result,now_s=2,policy=ResolvePolicy(allow_unverified=True))
+        self.assertEqual(resolved.status,ResolveStatus.FOUND_LOCAL_CURRENT)
+        self.assertEqual(resolved.body,self.body)
+
+    def test_cmom_and_rlink_records_remain_non_authoritative(self):
+        self.runtime.import_cmom({"nodes":[{"id":"asset-1"},{"id":"asset-2"}],"links":[{"id":"rel-1","from":"asset-1","to":"asset-2"}]})
+        self.runtime.import_rlink({"nodes":[{"id":"edge-a"},{"id":"edge-b"}],"links":[{"id":"path-1","from":"edge-a","to":"edge-b"}]})
+        snap=self.runtime.snapshot()
+        self.assertTrue(all(n["authorization"]=="not-authorized" for n in snap["nodes"]))
+        self.assertEqual(len(snap["links"]),2)
+        self.assertFalse(snap["mnp"]["enabled"])
+
+if __name__=="__main__":unittest.main()
