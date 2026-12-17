@@ -100,3 +100,15 @@ Generation-2 branch with the most complete conformance evidence, while
 preserving main and all historic branch heads. A second implementation should
 be built independently from this contract, then compared through shared
 vectors and semantic resource tests rather than copied code.
+
+## Second independent component: LWeb Resource Engine
+
+The next independently built component should implement the LWeb Resource Resolution v0.1 and Resource Tables proposal v0.2 contracts. It owns canonical resource names, RID/CID identity, manifests, schemas, table generations, local object storage, cache freshness, locator hints, bounded peer/gateway fallback, and typed OK/DEFER/REFUSE results. It consumes semantic outputs from RP13; it does not add wire opcodes or reinterpret TABLE_PTR (which remains a geographic anchor pointer).
+
+The existing `abbotkinney/oscar-resolve` repository is a useful starting point for the bounded local resolver behavior: verified binary tables, content digests, read capabilities, budgets, and explicit OK/DEFER/REFUSE outcomes. It should be integrated through a narrow adapter, not copied into RP13. Its current OSCTABLE v1 header and row representation are little-endian and are not the RP13 big-endian wire format or a ratified LWeb table bundle. Keep those formats separate until the LWeb table bundle is specified with canonical vectors.
+
+Canoe Browser is the client/presentation layer. It should call the Resource Engine and render its result; it should not become the resolver or absorb Oscar's policy authority.
+
+## Additional experimental evidence not adopted as protocol
+
+The RP13E branch `experiment/two-machine-conformance-v0.1` contains a separate-process receiver and two-machine tests for an experimental 19-byte x256 telemetry envelope (13-byte inner payload plus 6-byte tag). This is useful as a test-method reference for independent implementations, but it is not a ratified RP13E profile and is not merged into this RP13 Engine. The experiment branch is substantially diverged from RP13E main and must remain isolated until its security profile is reviewed.
