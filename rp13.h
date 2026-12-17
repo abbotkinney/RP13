@@ -16,11 +16,11 @@
 #define RP13_OP_WEB_PATCH 0x21u
 #define RP13_OP_WEB_ACTION 0x22u
 #define RP13_OP_WEB_PATCH_EX 0x23u /* Host-attributed LWeb13 DOM patch */
-#define RP13_CAP_GPS (1u<<0)
-#define RP13_CAP_TABLE (1u<<1)
-#define RP13_CAP_FAX (1u<<2)
-#define RP13_CAP_WEB (1u<<3)
-#define RP13_CAP_RELAY (1u<<4)
+#define RP13_CAP_GPS 0x0001u
+#define RP13_CAP_TABLE 0x0002u
+#define RP13_CAP_FAX 0x0004u
+#define RP13_CAP_WEB 0x0008u
+#define RP13_CAP_RELAY 0x0010u
 #pragma pack(push,1)
 typedef struct { uint8_t ver_op; uint8_t body[12]; } rp13_frame_t;
 typedef struct { uint8_t ver_op; uint8_t node_id_be[2]; uint8_t caps_be[2]; uint8_t table_hash_be[4]; uint8_t uptime_be[4]; } rp13_hello_t;
