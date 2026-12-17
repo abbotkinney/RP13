@@ -97,7 +97,9 @@ class Scene96:
         if frame <= keyframes[0][0]:
             return keyframes[0][1], keyframes[0][2], keyframes[0][3]
         for left, right in zip(keyframes, keyframes[1:]):
-            if frame <= right[0]:
+            if frame == right[0]:
+                return right[1], right[2], right[3]
+            if frame < right[0]:
                 lf, lx, ly, lv = left
                 rf, rx, ry, _rv = right
                 span = rf - lf
