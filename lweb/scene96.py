@@ -64,12 +64,20 @@ class Scene96:
     ) -> None:
         if not isinstance(base_framebuffer, bytes) or len(base_framebuffer) != FRAME_BYTES:
             raise ValueError("base framebuffer must be exactly 600 bytes")
+        if not isinstance(sprites, Mapping) or not isinstance(tracks, Mapping):
+            raise TypeError("sprites and tracks must be mappings")
         self.base = base_framebuffer
         self.sprites = dict(sprites)
+        if any(not isinstance(key, str) or not key for key in self.sprites):
+            raise ValueError("sprite IDs must be non-empty strings")
+        if any(not isinstance(value, Sprite) for value in self.sprites.values()):
+            raise TypeError("sprite values must be Sprite instances")
         self.tracks = {}
         for track_id, raw in tracks.items():
             if not isinstance(track_id, str) or not track_id:
                 raise ValueError("track IDs must be non-empty strings")
+            if not isinstance(raw, Mapping):
+                raise TypeError("track definitions must be mappings")
             sprite_id = raw.get("sprite")
             if sprite_id not in self.sprites:
                 raise ValueError(f"unknown sprite: {sprite_id}")
