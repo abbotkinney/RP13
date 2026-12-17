@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runCpuOperation, OP_COPY, OP_XOR, OP_FAX, equalBytes, ComputeError } from "../cgpu-core.js";
 import { LWebCGPUCPUBackend } from "../cgpu-cpu.js";
-import { planReversePointerSchedule } from "../cgpu-schedule.js";
+import { planReversePointerSchedule } from "../cgpu-schedule.js";\nimport { LWebCompute } from "../cgpu-runtime.js";
 
 test("CPU copy preserves exact bytes", () => {
   const a = Uint8Array.from([0, 1, 127, 255]);
@@ -21,7 +21,7 @@ test("FAX rejects duplicate rows and invalid masks", () => {
   assert.throws(() => runCpuOperation(OP_FAX, { framebuffer: new Uint8Array(600), rows: [row, row] }), e => e instanceof ComputeError && e.code === "DUPLICATE_ROW");
   assert.throws(() => runCpuOperation(OP_FAX, { framebuffer: new Uint8Array(600), rows: [{ row_y: 0, xor_mask: new Uint8Array(9) }] }), /10 bytes/);
 });
-test("CPU backend advertises supported profiles", async () => {
+test("runtime returns CPU reference output and an honest receipt", async () => {\n  const runtime = new LWebCompute({ minGpuBytes: 0 });\n  const result = await runtime.run({ id: "copy-1", operation: OP_COPY, input: { bytes: Uint8Array.of(9, 8, 7) } });\n  assert.deepEqual(result.output, Uint8Array.of(9, 8, 7));\n  assert.equal(result.receipt.backend, "cpu");\n  assert.equal(result.receipt.verification, "CPU_REFERENCE");\n  assert.equal(result.receipt.timing.type, "end-to-end-host-observed-ms");\n});\ntest("CPU backend advertises supported profiles", async () => {
   const cpu = new LWebCGPUCPUBackend();
   assert.equal((await cpu.run({ operation: OP_COPY, input: { bytes: Uint8Array.of(4, 5) } })).length, 2);
   assert.equal(cpu.capabilities().acceleration, false);
