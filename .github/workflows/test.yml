@@ -42,6 +42,8 @@ jobs:
         run: node --test tests-js/*.test.mjs
       - name: LWeb Map contract tests
         run: node --test lweb/map/tests/*.test.js
+      - name: LWeb C-GPU v1 reference and scheduling tests
+        run: node --test lweb/compute/tests/*.test.js
       - name: Check LoRa index inline script syntax
         run: |
           python -c "from pathlib import Path; import re; s=Path('lora_web.html').read_text(); m=re.search(r'<script>(.*?)</script>', s, re.S); assert m, 'classic script missing'; Path('/tmp/lora-web-inline.js').write_text(m.group(1))"

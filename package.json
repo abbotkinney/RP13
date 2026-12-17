@@ -1,6 +1,10 @@
 {
-  "name":"rp13-reference-port",
-  "private":true,
-  "type":"module",
-  "scripts":{"test:js":"node --test tests-js/*.test.mjs","test:lweb-map":"node --test lweb/map/tests/*.test.js"}
+  "name": "rp13-reference-port",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:js": "node --test tests-js/*.test.mjs",
+    "test:lweb-map": "node --test lweb/map/tests/*.test.js",
+    "test:cgpu": "node --test lweb/compute/tests/*.test.js"
+  }
 }
