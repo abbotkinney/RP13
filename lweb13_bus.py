@@ -19,6 +19,7 @@ TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
 RUNTIME = None
 PEER_IDS = {}
+INGRESS_TRANSPORT = "udp"
 
 
 def valid(frame):
@@ -70,6 +71,13 @@ class UDPProtocol(asyncio.DatagramProtocol):
             )
             if result.engine_result.accepted:
                 outcome = result.engine_result.outcome
+                if outcome is not None and outcome.node_id is not None:
+                    node = RUNTIME.nodes.get(f"rp13:{outcome.node_id}")
+                    if node is not None:
+                        transports = set(node.get("transports") or [])
+                        transports.add(INGRESS_TRANSPORT)
+                        node["transports"] = sorted(transports)
+                        node["transport_provenance"] = "explicit-host-ingress-configuration"
                 if outcome is not None and outcome.opcode in (0x21, 0x23):
                     RUNTIME.resolve_resource(
                         result.engine_result, now_s=int(time.time())
@@ -147,8 +155,9 @@ def create_runtime(args):
 
 
 async def main(args):
-    global UDP_TRANSPORT, RUNTIME
+    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT
     loop = asyncio.get_running_loop()
+    INGRESS_TRANSPORT = args.ingress_transport
     RUNTIME = create_runtime(args)
     transport, _ = await loop.create_datagram_endpoint(
         UDPProtocol, local_addr=(args.udp_host, 9150)
@@ -191,4 +200,10 @@ if __name__ == "__main__":
     parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
     parser.add_argument("--topology-host", default="127.0.0.1")
     parser.add_argument("--topology-port", type=int, default=8766)
+    parser.add_argument(
+        "--ingress-transport",
+        choices=("rf", "wifi", "ethernet", "usb", "udp", "websocket", "internet"),
+        default="udp",
+        help="explicitly configured transport behind the UDP ingress; defaults to udp",
+    )
     asyncio.run(main(parser.parse_args()))
