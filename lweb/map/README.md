@@ -39,11 +39,11 @@ Solid lines represent verified relationships, dotted lines discovered relationsh
 
 ## Host integration and status
 
-The integrated host runs through the existing lweb13_bus.py relay. With --anchors enabled, UDP ingress is admitted by UnifiedRP13Engine, applied events update LWebMapRuntime, and accepted page patches are passed to LWebResourceEngine. The host publishes a separate read-only JSON snapshot WebSocket on port 8766. The map connects to that feed; Canoe's Venice Connect panel consumes the same schema. The static page still cannot host Python processes or access a radio by itself; those remain host responsibilities. See HOST-INTEGRATION.md for exact setup and network boundaries.
+The integrated host runs through the existing lweb13_bus.py relay. With --anchors enabled, UDP ingress is admitted by UnifiedRP13Engine, applied events update LWebMapRuntime, and accepted page patches are passed to LWebResourceEngine. The host publishes a separate read-only JSON snapshot WebSocket on port 8766. The map connects to that feed; Canoe's Venice Connect panel consumes the same schema. live_bridge.py now forwards validated USB-serial receive frames into that same UDP ingress and no longer competes for the canonical WebSocket port. The static page still cannot host Python processes or access a radio by itself; those remain host responsibilities. See HOST-INTEGRATION.md for exact setup and network boundaries.
 
 Implemented in this candidate: conservative online/DTN semantics, transport and round-trip fields, topology health summary, offline SVG relationship projection, authoritative host snapshot import/replacement, optional external discovery, and the RP13 → Resource Engine → Topology host feed. Canoe PR #7 adds a read-only consumer of the same host feed.
 
-Not established: a deployed LWeb RF WAN, a real RF round trip, automatic live R-LINK/CMOM source pollers, persistence, or production authorization. The Python runtime exposes in-process import_rlink() and import_cmom() adapters, but no remote source poller is configured. These require authorized source connections and actual local host observations.
+Not established: a deployed LWeb RF WAN, a real RF round trip, multi-peer attribution behind one transparent raw serial radio bridge, automatic live R-LINK/CMOM source pollers, persistence, or production authorization. The 13-byte TABLE_PTR and FAX_DELTA frames do not carry a node ID; a single-peer serial link may use an explicitly configured peer ID, but a multiplexed radio gateway needs trustworthy transport-side peer context. The Python runtime exposes in-process import_rlink() and import_cmom() adapters, but no remote source poller is configured.
 
 ## Live host handoff
 
