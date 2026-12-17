@@ -1,3 +1,4 @@
+import { initGeoMap } from "../geo-map.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -28,4 +29,8 @@ test("USGS imagery and NASA global satellite tile endpoints are explicit", () =>
 
 test("NASA imagery date is a UTC date one day behind to avoid incomplete current-day tiles", () => {
   assert.equal(imageryDate(new Date("2026-12-17T12:00:00Z")), "2026-12-16");
+});
+
+test("geographic map browser module loads without a third-party map library", () => {
+  assert.equal(typeof initGeoMap, "function");
 });
