@@ -11,6 +11,11 @@ OP_WEB_OPEN=0x20
 OP_WEB_PATCH=0x21
 OP_WEB_ACTION=0x22
 OP_WEB_PATCH_EX=0x23
+CAP_GPS=0x0001
+CAP_TABLE=0x0002
+CAP_FAX=0x0004
+CAP_WEB=0x0008
+CAP_RELAY=0x0010
 KNOWN_OPS={OP_HELLO,OP_KEYFRAME,OP_TABLE_PTR,OP_FAX_DELTA,OP_WEB_OPEN,OP_WEB_PATCH,OP_WEB_ACTION,OP_WEB_PATCH_EX}
 def make_header(opcode:int,version:int=0)->int:
     if not 0<=version<=3 or not 0<=opcode<=63: raise ValueError("version/opcode out of range")
