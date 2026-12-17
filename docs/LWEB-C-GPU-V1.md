@@ -21,7 +21,7 @@ C-GPU is designed for:
 - deterministic comparison between reference and accelerated implementations;
 - continuous, evidence-based Kaizen improvement.
 
-C-GPU v1 is local execution only. Remote execution and machine-to-machine scheduling are explicitly deferred.
+C-GPU v1 executes workloads locally. It defines a deterministic local reverse-resource scheduling plan, but does not execute remote work or perform machine-to-machine scheduling. Remote execution and federation are explicitly deferred.
 
 ## 2. Design invariants
 
@@ -168,7 +168,25 @@ Every device and task MUST have bounded memory budgets. The scheduler SHOULD:
 
 The scheduler MUST be able to choose CPU execution when the GPU path is unavailable, unsupported, or slower for the measured workload.
 
-## 6. Determinism and verification profiles
+## 6. Reverse-pointer scheduling and task lifecycle
+
+C-GPU scheduling consumes LWeb resource identities and the Resource Engine's derived reverse-dependency index. The index direction is dependency RID → dependent RID. A changed resource can therefore identify the dependent resource closure and the local tasks that need to be reconsidered.
+
+This is distinct from RP13 `TABLE_PTR` (opcode `0x11`), which remains a geographic anchor reference. C-GPU MUST NOT reinterpret TABLE_PTR, add an RP13 pointer opcode, or put resource locators into RP13 v1 frames.
+
+The v1 planning lifecycle is **POINTER → ECHO → EXECUTE → VERIFY → RECEIPT**:
+
+1. **POINTER:** accept an already-known changed RID/CID and manifest revision from the Resource Engine.
+2. **ECHO:** expand the bounded reverse-dependency closure, validate that required input manifests/CIDs are known, and derive affected tasks. Missing or stale inputs block a task; they are not guessed or fetched implicitly.
+3. **EXECUTE:** produce a stable topological task order with deterministic tie-breaking. The v1 planner is plan-only; a caller explicitly submits local tasks to the runtime.
+4. **VERIFY:** compare outputs using the operation profile and recheck that input revisions/CIDs did not change during execution.
+5. **RECEIPT:** record input/output identities, task order, execution backend, result, and state digest.
+
+Task records SHOULD carry stable task IDs, operation versions, input RIDs/CIDs, expected manifest revisions, output RID, explicit task dependencies, memory/dispatch budgets, priority, and cancellation policy. Implementations SHOULD use bounded leases and attempt identifiers to prevent stale or duplicate workers from publishing results. A lease is scheduling coordination, not identity or authorization. A result MUST NOT be published if its input state digest no longer matches the state used for execution.
+
+Reverse-index updates and manifest publication SHOULD be atomic. The current Resource Engine candidate maintains an in-memory derived reverse dependency set; it does not yet provide durable atomic index updates, invalidation scheduling, or remote dependency hydration. C-GPU v1 does not claim those capabilities.
+
+## 7. Determinism and verification profiles
 
 C-GPU distinguishes three result profiles:
 
@@ -178,7 +196,7 @@ C-GPU distinguishes three result profiles:
 
 RP13 frame parsing, peer attribution, lease checks, admission, authorization, and state-transition decisions MUST remain in the canonical protocol engine. C-GPU may accelerate pure transformations only after admission. A shader MUST NOT become the authority for protocol acceptance.
 
-## 7. Initial standard operation profiles
+## 8. Initial standard operation profiles
 
 C-GPU v1 defines these initial profiles:
 
@@ -195,7 +213,7 @@ The FAX profile MUST receive already-admitted rows with a trusted peer/resource 
 
 The 80x60 1-bit framebuffer is 600 bytes. A GPU implementation MUST NOT be assumed faster for this workload. It SHOULD batch with other GPU-resident visual work or use the CPU reference when that is cheaper.
 
-## 8. Backend profiles
+## 9. Backend profiles
 
 ### 8.1 Browser WebGPU
 Uses the browser WebGPU API. Adapter preference is advisory; actual features and limits MUST be inspected. WebGPU absence or device failure MUST not prevent the topology map from functioning through its CPU renderer.
@@ -209,7 +227,7 @@ A portable CPU implementation is mandatory for every v1 operation profile that c
 ### 8.4 WebGL
 May be used for rendering compatibility. It is not a substitute for general compute capabilities and MUST NOT claim support for compute profiles it cannot implement correctly.
 
-## 9. Kaizen audit protocol
+## 10. Kaizen audit protocol
 
 Every optimization proposal MUST state:
 - observed bottleneck and workload;
@@ -229,13 +247,13 @@ An audit run MUST record warm-up count, sample count, median, p95 and spread whe
 
 A candidate is not an improvement unless it passes correctness, fallback, memory-budget and declared performance criteria. A performance win cannot override a correctness failure. No audit receipt automatically promotes or deploys code.
 
-## 10. Security and isolation
+## 11. Security and isolation
 
 C-GPU v1 is not an authorization system. Workloads MUST be locally admitted by the host/application policy before execution. Untrusted workloads MUST have bounded input sizes, dispatch dimensions, memory budgets and execution/cancellation policy.
 
 GPU buffers and textures MUST NOT be treated as secure storage. Sensitive data should not be copied to shared or remote compute without explicit policy. Device and driver errors MUST be surfaced without leaking unnecessary host details.
 
-## 11. Compatibility and versioning
+## 12. Compatibility and versioning
 
 C-GPU has its own version independent of RP13, RP13E, WebGPU and backend versions. Unknown optional capability fields may be ignored. Unknown required operation/profile IDs MUST be rejected as unsupported; they MUST NOT be guessed.
 
@@ -248,7 +266,7 @@ Version 1 does not define:
 - a browser implementation or browser fork;
 - a universal binary shader format.
 
-## 12. Minimum conformance suite
+## 13. Minimum conformance suite
 
 An implementation claiming C-GPU v1 conformance MUST test:
 1. adapter enumeration and unavailable-adapter behavior;
@@ -264,13 +282,13 @@ An implementation claiming C-GPU v1 conformance MUST test:
 11. offline execution after input resources are locally available;
 12. no changes to RP13 frame length, opcodes, or admission semantics.
 
-## 13. Implementation guidance
+## 14. Implementation guidance
 
-C-GPU is an interface and conformance standard first. The first implementation SHOULD be a small CPU reference plus one browser WebGPU backend and one native Dawn interoperability harness. The native harness is an external comparison target, not a dependency of the LWeb browser or Resource Engine.
+C-GPU is an interface and conformance standard first. The first implementation SHOULD be a small CPU reference plus one optional browser WebGPU backend and deterministic reverse-schedule planner. A native Dawn interoperability harness is a subsequent independent test target, not a dependency of the LWeb browser or Resource Engine. The first code slice implements CPU copy/XOR/FAX semantics, a browser WebGPU buffer/XOR/FAX path, and a plan-only reverse-resource scheduler; map-scene GPU rendering and Dawn are not yet implemented.
 
 Do not vendor Dawn, wgpu, Vulkan drivers, or a browser into the core LWeb repository merely to claim support. Any future code reuse MUST be preceded by per-file license, dependency, notice, and provenance review.
 
-## 14. Design summary
+## 15. Design summary
 
 C-GPU makes compute a local, resource-aware, measurable capability of LWeb machines. It borrows proven execution mechanisms from existing GPU ecosystems while keeping LWeb's resource identity, workload semantics, verification, offline behavior and Kaizen records under LWeb's own standard.
 
