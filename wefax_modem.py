@@ -223,7 +223,7 @@ def decode_pcm(
     rows = min(max_lines, available)
     if rows < 1:
         raise WefaxDecodeError("phasing found but no complete image scan lines follow")
-    width = int(round(ioc * math.pi * 96.0 / 25.4))
+    width = int(round(ioc * math.pi))
     pixels = bytearray()
     for row in range(rows):
         line_start = int(round(image_start + row * line_period))
