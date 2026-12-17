@@ -39,12 +39,12 @@ Solid lines represent verified relationships, dotted lines discovered relationsh
 
 ## Host integration and status
 
-A trusted local host can expose LWebMapRuntime.snapshot() as window.__LWEB_MAP_BOOTSTRAP__ before loading the page. The static page cannot host Python RP13/Resource Engine processes or access a radio by itself; those remain host responsibilities.
+The integrated host runs through the existing lweb13_bus.py relay. With --anchors enabled, UDP ingress is admitted by UnifiedRP13Engine, applied events update LWebMapRuntime, and accepted page patches are passed to LWebResourceEngine. The host publishes a separate read-only JSON snapshot WebSocket on port 8766. The map connects to that feed; Canoe's Venice Connect panel consumes the same schema. The static page still cannot host Python processes or access a radio by itself; those remain host responsibilities. See HOST-INTEGRATION.md for exact setup and network boundaries.
 
-Implemented in this candidate: conservative online/DTN semantics, transport and round-trip fields, topology health summary, offline SVG relationship projection, local snapshot import, optional external discovery, and tests for status derivation.
+Implemented in this candidate: conservative online/DTN semantics, transport and round-trip fields, topology health summary, offline SVG relationship projection, authoritative host snapshot import/replacement, optional external discovery, and the RP13 → Resource Engine → Topology host feed. Canoe PR #7 adds a read-only consumer of the same host feed.
 
-Not established: live RF membership, a deployed LWeb RF WAN, a real RF round trip, live R-LINK/CMOM feeds, persistence, or production authorization. These require actual local host observations and configured transports.
+Not established: a deployed LWeb RF WAN, a real RF round trip, automatic live R-LINK/CMOM source pollers, persistence, or production authorization. The Python runtime exposes in-process import_rlink() and import_cmom() adapters, but no remote source poller is configured. These require authorized source connections and actual local host observations.
 
 ## Live host handoff
 
-The browser projection exposes the same in-memory topology through window.__LWEB_TOPOLOGY__ for a trusted local host bridge. It accepts versioned host snapshots and already-admitted semantic events/bundles. This is an integration surface only; it adds no RP13 opcode, transport, identity system, or second topology database.
+The browser projection exposes the same in-page topology through window.__LWEB_TOPOLOGY__ for same-page consumers. The live host feed is a separate WebSocket endpoint, and its JSON is internal host-to-view interchange only. Neither interface adds an RP13 opcode, changes the binary wire, creates an identity system, or introduces a second topology database.
