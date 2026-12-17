@@ -1,0 +1,106 @@
+import asyncio
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import websockets
+
+import rp13_codec as codec
+from rp13_engine import UnifiedRP13Engine
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(__file__).resolve().parents[1]
+        self.anchors_path = Path(self.temp.name) / "anchors.bin"
+        anchors = codec.pack_anchor(339872400, -1184491600)
+        self.anchors_path.write_bytes(anchors)
+        self.anchor_hash = UnifiedRP13Engine(anchors).anchor_hash
+        self.ws_port = free_port()
+        self.topology_port = free_port()
+        self.process = subprocess.Popen(
+            [
+                sys.executable, str(root / "lweb13_bus.py"),
+                "--anchors", str(self.anchors_path),
+                "--ws-port", str(self.ws_port),
+                "--topology-port", str(self.topology_port),
+            ],
+            cwd=root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.binary = None
+        self.topology = None
+        binary_url = f"ws://127.0.0.1:{self.ws_port}"
+        topology_url = f"ws://127.0.0.1:{self.topology_port}"
+        last_error = None
+        for _ in range(60):
+            if self.process.poll() is not None:
+                self.fail("RP13 bus host exited before opening its WebSocket listeners")
+            try:
+                self.topology = await websockets.connect(topology_url, open_timeout=0.5)
+                self.binary = await websockets.connect(binary_url, max_size=13, open_timeout=0.5)
+                break
+            except Exception as exc:
+                last_error = exc
+                if self.topology is not None:
+                    await self.topology.close()
+                    self.topology = None
+                await asyncio.sleep(0.1)
+        else:
+            self.fail(f"RP13 bus host did not become ready: {last_error}")
+        initial = await asyncio.wait_for(self.topology.recv(), timeout=2)
+        self.assertEqual(__import__("json").loads(initial)["nodes"], [])
+
+    async def asyncTearDown(self):
+        for socket_client in (self.binary, self.topology):
+            if socket_client is not None:
+                await socket_client.close()
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=3)
+        self.temp.cleanup()
+
+    async def _next_snapshot(self):
+        for _ in range(5):
+            value = __import__("json").loads(
+                await asyncio.wait_for(self.topology.recv(), timeout=3)
+            )
+            if value.get("nodes"):
+                return value
+        self.fail("topology feed did not publish the admitted RP13 node")
+
+    async def test_binary_rp13_frame_updates_shared_topology_snapshot(self):
+        hello = codec.pack_hello(7, 0x000F, self.anchor_hash, 1)
+        await self.binary.send(hello)
+        self.assertEqual(await asyncio.wait_for(self.binary.recv(), timeout=3), hello)
+        snapshot = await self._next_snapshot()
+        node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:7")
+        self.assertEqual(node["authorization"], "not-authorized")
+        self.assertEqual(node["transports"], ["udp"])
+
+        keyframe = codec.pack_keyframe(7, 339872400, -1184491600, 2)
+        await self.binary.send(keyframe)
+        self.assertEqual(await asyncio.wait_for(self.binary.recv(), timeout=3), keyframe)
+        snapshot = await self._next_snapshot()
+        node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:7")
+        self.assertAlmostEqual(node["lat"], 33.98724)
+        self.assertAlmostEqual(node["lon"], -118.44916)
+
+
+if __name__ == "__main__":
+    unittest.main()
