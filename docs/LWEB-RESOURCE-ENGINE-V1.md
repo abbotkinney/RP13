@@ -87,6 +87,8 @@ These are separate additions after the shared semantic contract is proven.
 
 ## Current validation status (2026-12-17)
 
-Fourteen focused Resource Engine tests are committed, including the real RP13 Engine semantic handoff. The PR is open as draft #15. The connected GitHub status/run lookup has not returned a workflow run or status check for the candidate head yet. Therefore these tests are **authored but not yet reported as executed**; do not treat this candidate as CI-passing until GitHub Actions reports a completed run. The inherited RP13 Engine CI result does not validate this new component.
+Fourteen focused Resource Engine tests are committed, including the real RP13 Engine semantic handoff. GitHub Actions run #489 completed successfully on this candidate: Python compile, atom source check, golden vectors/fuzzer, 100 discovered unit tests (including all 14 Resource Engine tests), Game Mode demo, C dispatch and vectors, C atom decoder, anchor generation, JavaScript parity, and browser syntax checks all passed. The log confirms `Ran 100 tests ... OK`. The inherited RP13 Engine tests are included in that total.
 
-Latest candidate head at this note: `ed3e58e9e1909fef9c4f49aae531c5e8a09cfadc`.
+A separate legacy firmware workflow was also triggered by the PR; its Python conformance job passed, while its two PlatformIO builds were still running at last inspection. Those are compile checks only, not radio tests.
+
+Latest candidate head before this documentation-only update: `ed3e58e9e1909fef9c4f49aae531c5e8a09cfadc`. Workflow run: https://github.com/abbotkinney/RP13/actions/runs/50097406693.
