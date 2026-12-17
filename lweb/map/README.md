@@ -44,3 +44,7 @@ A trusted local host can expose LWebMapRuntime.snapshot() as window.__LWEB_MAP_B
 Implemented in this candidate: conservative online/DTN semantics, transport and round-trip fields, topology health summary, offline SVG relationship projection, local snapshot import, optional external discovery, and tests for status derivation.
 
 Not established: live RF membership, a deployed LWeb RF WAN, a real RF round trip, live R-LINK/CMOM feeds, persistence, or production authorization. These require actual local host observations and configured transports.
+
+## Live host handoff
+
+The browser projection exposes the same in-memory topology through window.__LWEB_TOPOLOGY__ for a trusted local host bridge. It accepts versioned host snapshots and already-admitted semantic events/bundles. This is an integration surface only; it adds no RP13 opcode, transport, identity system, or second topology database.

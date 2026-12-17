@@ -24,3 +24,8 @@ A current round trip establishes reachability only for its freshness window. A m
 The stateless page can render and inspect topology without conventional Internet access, but it cannot host Python processes or access a local radio by itself. A trusted local host must supply observations and transport events. Optional public discovery is a manual, separate action and never becomes LWeb membership or transit authorization.
 
 R-LINK boundary: the adapter maps only an explicit `lweb_membership` field into LWeb membership. A generic membership claim from another radio mesh is not LWeb membership. Round-trip timestamps without explicit LWeb membership do not make a node reachable-now. This prevents an external node report from being mistaken for participation in the LWeb RF network.
+
+
+## Same-page live handoff
+
+After map-view.js loads, it exposes window.__LWEB_TOPOLOGY__ with snapshot(), health(), importHostSnapshot(snapshot), importRP13Event(result, options), importRLink(snapshot), and importBundle(bundle, options). A trusted local host that already has a permitted browser bridge can call importHostSnapshot with a newer versioned snapshot or push admitted semantic events/bundles. These are in-process JavaScript integration methods, not a new wire protocol or a replacement for the existing host transport. Updates are upserted into the shared model; stale/unreachable state must be supplied explicitly by the authoritative source rather than inferred from disappearance.
