@@ -117,7 +117,9 @@ def load_scene96_resource(
         payload = json.loads(result.body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise Scene96ResourceError("Scene96 manifest is not valid UTF-8 JSON") from exc
-    if not isinstance(payload, dict) or set(payload) != {"version", "base_hex", "sprites", "tracks"} or payload["version"] != 1:
+    if (not isinstance(payload, dict) or
+            set(payload) != {"version", "base_hex", "sprites", "tracks"} or
+            type(payload["version"]) is not int or payload["version"] != 1):
         raise Scene96ResourceError("Scene96 manifest shape or version is unsupported")
     base_hex = payload["base_hex"]
     if not isinstance(base_hex, str) or len(base_hex) != FRAME_BYTES * 2:
