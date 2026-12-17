@@ -41,6 +41,9 @@ The adapter accepts externally computed pass windows. A real LEO predictor must 
 
 The Doppler result is a tuning target for the RF receiver chain. Do not add the RF shift directly to recovered audio tone frequencies. Audio correction depends on the receiver's RF-to-audio conversion, tuning mode, AFC and demodulator behavior.
 
+
+Pass-window AOS/LOS values are UTC epoch milliseconds and must already be computed for the configured minimum-elevation mask. The adapter checks that interval and the pass maximum; it does not compute instantaneous elevation at the current time. If a predictor supplies horizon AOS/LOS while the adapter is configured for a 15-degree mask, the caller must first clip the window to the 15-degree crossings.
+
 The pure pass predicate is not an SDR power manager. A later receiver-controller adapter must own wake/sleep, device readiness, capture boundaries and measured power behavior. Geostationary GOES reception is a persistent footprint/visibility problem, not an AOS/LOS LEO pass schedule.
 
 ## Next protocol adapters
