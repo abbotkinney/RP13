@@ -61,8 +61,6 @@ class UDPProtocol(asyncio.DatagramProtocol):
         decoded = decode(data, strict=False)
         if RUNTIME is not None:
             explicit_id = decoded.get("node_id")
-            if decoded["opcode"] == 0x01 and explicit_id is not None:
-                PEER_IDS[addr] = explicit_id
             peer_id = explicit_id if explicit_id is not None else PEER_IDS.get(addr)
             peer_context = {"node_id": peer_id} if peer_id is not None else None
             now_ms = int(asyncio.get_running_loop().time() * 1000)
@@ -70,6 +68,8 @@ class UDPProtocol(asyncio.DatagramProtocol):
                 data, now_ms=now_ms, peer_context=peer_context
             )
             if result.engine_result.accepted:
+                if decoded["opcode"] == 0x01 and explicit_id is not None:
+                    PEER_IDS[addr] = explicit_id
                 outcome = result.engine_result.outcome
                 if outcome is not None and outcome.node_id is not None:
                     node = RUNTIME.nodes.get(f"rp13:{outcome.node_id}")
