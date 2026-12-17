@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 import rp13_codec as codec
-from rp13_state_engine import ApplyOutcome, ApplyResult, StateEngine
+from rp13_state_engine import ApplyOutcome, StateEngine
 
 
 PROFILE_RP13_V1 = "rp13-v1"
@@ -39,7 +39,7 @@ class EngineResult:
     protected_result: Any = None
 
 
-class UnifiedRPEngine:
+class UnifiedRP13Engine:
     """One runtime with strict, explicitly selected wire-profile boundaries."""
 
     _PROFILE_RANK = {PROFILE_RP13_V1: 1, PROFILE_RP13E: 2}
