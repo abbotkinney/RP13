@@ -16,7 +16,7 @@ from lweb_map_runtime import LWebMapRuntime
 from lweb_resource_engine import ResourceManifest
 from wefax_modem import (
     SUPPORTED_IOC, SUPPORTED_LPM, WefaxDecodeError, decode_pcm,
-    find_stop_tone, fm_discriminator, find_phasing_end,
+    find_aligned_stop_boundary, fm_discriminator, find_phasing_end,
 )
 
 SPEED_OF_LIGHT_KM_S = 299_792.458
@@ -133,7 +133,8 @@ class SatelliteWefaxAdapter:
             image_start = find_phasing_end(
                 gray, sample_rate, lpm=lpm, phasing_lines=phasing_lines
             )
-            if find_stop_tone(gray, sample_rate, image_start) is None:
+            line_period = sample_rate * 60.0 / lpm
+            if find_aligned_stop_boundary(gray, sample_rate, image_start, line_period) is None:
                 raise WefaxDecodeError("capture has no verified WEFAX stop-tone sequence")
 
         image = decode_pcm(
