@@ -20,6 +20,8 @@ UDP_TRANSPORT = None
 RUNTIME = None
 PEER_IDS = {}
 INGRESS_TRANSPORT = "udp"
+SERIAL_SOURCE_ADDR = ("127.0.0.1", 9151)
+SERIAL_PEER_ID = None
 
 
 def valid(frame):
@@ -61,15 +63,27 @@ class UDPProtocol(asyncio.DatagramProtocol):
         decoded = decode(data, strict=False)
         if RUNTIME is not None:
             explicit_id = decoded.get("node_id")
-            peer_id = explicit_id if explicit_id is not None else PEER_IDS.get(addr)
+            is_serial_ingress = addr == SERIAL_SOURCE_ADDR
+            if is_serial_ingress:
+                if SERIAL_PEER_ID is not None and explicit_id is not None and explicit_id != SERIAL_PEER_ID:
+                    print("UDP DROP", addr, "serial peer ID does not match configured peer")
+                    return
+                peer_id = explicit_id if explicit_id is not None else SERIAL_PEER_ID
+            else:
+                peer_id = explicit_id if explicit_id is not None else PEER_IDS.get(addr)
             peer_context = {"node_id": peer_id} if peer_id is not None else None
             now_ms = int(asyncio.get_running_loop().time() * 1000)
             result = RUNTIME.process_frame(
                 data, now_ms=now_ms, peer_context=peer_context
             )
             if result.engine_result.accepted:
-                if decoded["opcode"] == 0x01 and explicit_id is not None:
-                    PEER_IDS[addr] = explicit_id
+                if not is_serial_ingress and decoded["opcode"] == 0x01 and explicit_id is not None:
+                    existing = PEER_IDS.get(addr)
+                    if addr not in PEER_IDS:
+                        PEER_IDS[addr] = explicit_id
+                    elif existing != explicit_id:
+                        PEER_IDS.pop(addr, None)
+                        print("UDP PEER CONTEXT AMBIGUOUS", addr, "multiple RP13 HELLO identities; no-ID frames will be rejected")
                 outcome = result.engine_result.outcome
                 if outcome is not None and outcome.node_id is not None:
                     node = RUNTIME.nodes.get(f"rp13:{outcome.node_id}")
@@ -155,9 +169,11 @@ def create_runtime(args):
 
 
 async def main(args):
-    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT
+    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID
     loop = asyncio.get_running_loop()
     INGRESS_TRANSPORT = args.ingress_transport
+    SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
+    SERIAL_PEER_ID = args.serial_peer_id
     RUNTIME = create_runtime(args)
     transport, _ = await loop.create_datagram_endpoint(
         UDPProtocol, local_addr=(args.udp_host, 9150)
@@ -200,6 +216,9 @@ if __name__ == "__main__":
     parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
     parser.add_argument("--topology-host", default="127.0.0.1")
     parser.add_argument("--topology-port", type=int, default=8766)
+    parser.add_argument("--serial-source-host", default="127.0.0.1")
+    parser.add_argument("--serial-source-port", type=int, default=9151)
+    parser.add_argument("--serial-peer-id", type=int, help="fixed peer identity for a single-node serial RF link")
     parser.add_argument(
         "--ingress-transport",
         choices=("rf", "wifi", "ethernet", "usb", "udp", "websocket", "internet"),
