@@ -166,5 +166,41 @@ class LWebResourceEngineTests(unittest.TestCase):
         self.assertEqual(result.status, ResolveStatus.RESOURCE_BINDING_MISSING)
 
 
+    def test_tampered_local_object_is_rejected(self):
+        manifest = self.publish(body=b"ORIGINAL")
+        self.resources.objects[manifest.cid] = b"TAMPERED"
+        result = self.resources.resolve(
+            manifest.canonical_name, now_s=2000,
+            policy=ResolvePolicy(allow_unverified=True),
+        )
+        self.assertEqual(result.status, ResolveStatus.HASH_MISMATCH)
+
+    def test_future_manifest_and_invalid_budget_are_rejected(self):
+        manifest = self.publish(issued_at=1000)
+        future = self.resources.resolve(
+            manifest.canonical_name, now_s=999,
+            policy=ResolvePolicy(allow_unverified=True),
+        )
+        self.assertEqual(future.status, ResolveStatus.INVALID_MANIFEST)
+        bad_budget = self.resources.resolve(
+            manifest.canonical_name, now_s=2000,
+            policy=ResolvePolicy(allow_unverified=True, max_bytes=-1),
+        )
+        self.assertEqual(bad_budget.status, ResolveStatus.INVALID_MANIFEST)
+
+    def test_dependency_cycle_is_rejected(self):
+        first = self.publish(name="lweb://venice/graph/a", body=b"A")
+        second = self.publish(
+            name="lweb://venice/graph/b", body=b"B", dependencies=(first.rid,)
+        )
+        with self.assertRaises(ResourceError):
+            self.resources.publish_local(
+                name=first.canonical_name, body=b"A2", revision=2,
+                media_type="text/plain", schema_id="venice.status",
+                schema_version=1, issued_at=2000, expires_at=6000,
+                publisher="venice-test", dependencies=(second.rid,),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
