@@ -1,6 +1,6 @@
 import { asBytes, ComputeError, OP_COPY, OP_XOR, OP_FAX } from "./cgpu-core.js";
 
-// Browser-only adapter. It owns its device and temporary buffers; it never owns LWeb resources.
+// Browser-only backend. GPU allocations are temporary working memory, never an LWeb object store.
 const WGSL = `
 struct Params { length: u32 };
 @group(0) @binding(0) var<storage, read> source: array<u32>;
@@ -14,9 +14,8 @@ fn xor_main(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 function align4(n) { return Math.max(4, (n + 3) & ~3); }
-function paddedWords(bytes) {
-  const n = align4(bytes.length), out = new Uint8Array(n); out.set(bytes); return out;
-}
+function padded(bytes) { const out = new Uint8Array(align4(bytes.length)); out.set(bytes); return out; }
+
 export class LWebCGPUWebGPUBackend {
   constructor({ powerPreference = "high-performance", maxTaskBytes = 16 * 1024 * 1024 } = {}) {
     this.kind = "webgpu"; this.powerPreference = powerPreference; this.maxTaskBytes = maxTaskBytes;
@@ -29,7 +28,8 @@ export class LWebCGPUWebGPUBackend {
       if (!this.adapter) { this.status = "unavailable"; return false; }
       this.device = await this.adapter.requestDevice();
       this.device.lost.then(info => { this.lost = info; this.status = "lost"; });
-      this.pipeline = this.device.createComputePipeline({ layout: "auto", compute: { module: this.device.createShaderModule({ code: WGSL }), entryPoint: "xor_main" } });
+      const module = this.device.createShaderModule({ code: WGSL });
+      this.pipeline = this.device.createComputePipeline({ layout: "auto", compute: { module, entryPoint: "xor_main" } });
       this.status = "ready"; return true;
     } catch (error) { this.status = "failed"; this.error = String(error?.message || error); return false; }
   }
@@ -39,13 +39,17 @@ export class LWebCGPUWebGPUBackend {
       backend: this.kind, status: this.status, operations: [OP_COPY, OP_XOR, OP_FAX],
       features: this.adapter ? [...this.adapter.features].sort() : [],
       limits: limits ? { maxBufferSize: limits.maxBufferSize, maxStorageBufferBindingSize: limits.maxStorageBufferBindingSize, maxComputeWorkgroupsPerDimension: limits.maxComputeWorkgroupsPerDimension } : {},
-      powerPreference: this.powerPreference, // preference requested, not proof of discrete/high-end hardware
+      powerPreference: this.powerPreference,
     });
   }
   async run(task) {
     if (this.status !== "ready" || !this.device) throw new ComputeError("DEVICE_UNAVAILABLE", "WebGPU device is not ready");
+    if (task.operation === OP_COPY) {
+      const bytes = asBytes(task.input.bytes, "bytes");
+      if (bytes.length > this.maxTaskBytes) throw new ComputeError("TASK_TOO_LARGE", "task exceeds configured byte budget");
+      return this._copy(bytes);
+    }
     let source, mask;
-    if (task.operation === OP_COPY) return this._copy(asBytes(task.input.bytes, "bytes"));
     if (task.operation === OP_XOR) {
       source = asBytes(task.input.bytes, "bytes"); mask = asBytes(task.input.mask, "mask");
       if (source.length !== mask.length) throw new ComputeError("LENGTH_MISMATCH", "bytes and mask must have equal lengths");
@@ -65,32 +69,47 @@ export class LWebCGPUWebGPUBackend {
     if (source.length > this.maxTaskBytes) throw new ComputeError("TASK_TOO_LARGE", "task exceeds configured byte budget");
     return this._xor(source, mask);
   }
-  _copy(bytes) {
-    const out = new Uint8Array(bytes.length); out.set(bytes); return out;
+  async _copy(bytes) {
+    const device = this.device, data = padded(bytes);
+    const src = device.createBuffer({ size: data.length, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const dst = device.createBuffer({ size: data.length, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    try {
+      device.queue.writeBuffer(src, 0, data);
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(src, 0, dst, 0, data.length);
+      device.queue.submit([encoder.finish()]);
+      await dst.mapAsync(GPUMapMode.READ);
+      const result = new Uint8Array(dst.getMappedRange().slice(0, bytes.length));
+      dst.unmap(); return result;
+    } finally { src.destroy(); dst.destroy(); }
   }
   async _xor(sourceBytes, maskBytes) {
-    const device = this.device, byteLength = sourceBytes.length, words = Math.max(1, align4(byteLength) / 4);
-    const src = paddedWords(sourceBytes), msk = paddedWords(maskBytes), usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;\n    if (src.length > this.device.limits.maxBufferSize || src.length > this.device.limits.maxStorageBufferBindingSize) throw new ComputeError("BUFFER_LIMIT", "task exceeds WebGPU storage-buffer limits");\n    if (Math.ceil(words / 64) > this.device.limits.maxComputeWorkgroupsPerDimension) throw new ComputeError("DISPATCH_LIMIT", "task exceeds WebGPU dispatch limits");
-    const a = device.createBuffer({ size: src.length || 4, usage }), b = device.createBuffer({ size: msk.length || 4, usage });
-    const out = device.createBuffer({ size: src.length || 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const device = this.device, byteLength = sourceBytes.length;
+    const src = padded(sourceBytes), msk = padded(maskBytes), words = src.length / 4;
+    if (src.length > device.limits.maxBufferSize || src.length > device.limits.maxStorageBufferBindingSize) throw new ComputeError("BUFFER_LIMIT", "task exceeds WebGPU storage-buffer limits");
+    if (Math.ceil(words / 64) > device.limits.maxComputeWorkgroupsPerDimension) throw new ComputeError("DISPATCH_LIMIT", "task exceeds WebGPU dispatch limits");
+    const storageUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+    const a = device.createBuffer({ size: src.length, usage: storageUsage });
+    const b = device.createBuffer({ size: msk.length, usage: storageUsage });
+    const out = device.createBuffer({ size: src.length, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const readback = device.createBuffer({ size: src.length || 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const readback = device.createBuffer({ size: src.length, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     try {
       device.queue.writeBuffer(a, 0, src); device.queue.writeBuffer(b, 0, msk);
-      const p = new Uint32Array([words, 0, 0, 0]); device.queue.writeBuffer(params, 0, p);
-      const bind = device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [
+      device.queue.writeBuffer(params, 0, new Uint32Array([words, 0, 0, 0]));
+      const bindGroup = device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: a } }, { binding: 1, resource: { buffer: b } },
         { binding: 2, resource: { buffer: out } }, { binding: 3, resource: { buffer: params } },
       ]});
-      const enc = device.createCommandEncoder();
-      const pass = enc.beginComputePass(); pass.setPipeline(this.pipeline); pass.setBindGroup(0, bind);
+      const encoder = device.createCommandEncoder(), pass = encoder.beginComputePass();
+      pass.setPipeline(this.pipeline); pass.setBindGroup(0, bindGroup);
       pass.dispatchWorkgroups(Math.ceil(words / 64)); pass.end();
-      enc.copyBufferToBuffer(out, 0, readback, 0, src.length || 4);
-      device.queue.submit([enc.finish()]); await readback.mapAsync(GPUMapMode.READ);
-      const result = new Uint8Array(readback.getMappedRange().slice(0, byteLength)); readback.unmap(); return result;
-    } finally {
-      for (const bfr of [a, b, out, params, readback]) bfr.destroy();
-    }
+      encoder.copyBufferToBuffer(out, 0, readback, 0, src.length);
+      device.queue.submit([encoder.finish()]);
+      await readback.mapAsync(GPUMapMode.READ);
+      const result = new Uint8Array(readback.getMappedRange().slice(0, byteLength));
+      readback.unmap(); return result;
+    } finally { for (const buffer of [a, b, out, params, readback]) buffer.destroy(); }
   }
   destroy() { this.status = "destroyed"; this.device?.destroy(); this.device = null; this.adapter = null; this.pipeline = null; }
 }
