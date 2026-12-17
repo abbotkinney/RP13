@@ -9,7 +9,7 @@ struct Edge{ax:f32,ay:f32,bx:f32,by:f32,direction:u32,kind:u32,reserved0:u32,res
 @group(0) @binding(3) var thumbnailSampler:sampler;
 struct NodeOut{@builtin(position) position:vec4f,@location(0) local:vec2f,@interpolate(flat) @location(1) kind:u32};
 @vertex fn nodeVertex(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->NodeOut{let c=array<vec2f,6>(vec2f(-1.0,-1.0),vec2f(1.0,-1.0),vec2f(-1.0,1.0),vec2f(-1.0,1.0),vec2f(1.0,-1.0),vec2f(1.0,1.0));let n=nodes[ii];let p=c[vi];var o:NodeOut;o.position=vec4f(n.x+p.x*n.size,n.y+p.y*n.size,0.0,1.0);o.local=p;o.kind=n.kind;return o;}
-@fragment fn nodeFragment(i:NodeOut)->@location(0) vec4f{if(dot(i.local,i.local)>1.0){discard;}if(i.kind==1u){return vec4f(0.95,0.69,0.25,0.95);}if(i.kind==2u){return vec4f(0.32,0.82,0.98,0.95);}if(i.kind==3u){return vec4f(0.72,0.62,0.95,0.95);}if(i.kind==4u){return vec4f(0.35,0.78,0.66,0.95);}return vec4f(0.27,0.72,0.60,0.9);}
+@fragment fn nodeFragment(i:NodeOut)->@location(0) vec4f{if(dot(i.local,i.local)>1.0){discard;}if(i.kind==1u){return vec4f(0.95,0.69,0.25,0.95);}if(i.kind==2u){return vec4f(0.32,0.82,0.98,0.95);}if(i.kind==3u){return vec4f(0.72,0.62,0.95,0.95);}if(i.kind==4u){return vec4f(0.35,0.78,0.66,0.95);}if(i.kind==5u){return vec4f(0.82,0.52,0.92,0.95);}return vec4f(0.27,0.72,0.60,0.9);}
 @vertex fn edgeVertex(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{let e=edges[ii];let p=select(vec2f(e.ax,e.ay),vec2f(e.bx,e.by),vi==1u);return vec4f(p,0.1,1.0);}
 @fragment fn edgeFragment()->@location(0) vec4f{return vec4f(0.27,0.48,0.58,0.58);}
 `;
