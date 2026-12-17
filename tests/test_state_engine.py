@@ -118,10 +118,8 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.assertNotIn(7, self.engine.fax)
 
     def test_fax_prerequisite_bounds_and_no_renewal(self):
-        self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
-        self.assertEqual(self.apply_(c.pack_fax_delta(0, bytes(10)), 7).reason,
-                         ApplyResult.DROP_PREREQ_MISMATCH)
-        self.engine.install_fax_baseline(7, bytes(600))
+        self.apply_(c.pack_hello(7, c.CAP_FAX, self.engine.anchor_hash, 1))
+        self.assertEqual(len(self.engine.fax[7]), 600)
         expiry = self.engine.peers[7].expires_at_ms
         self.assertEqual(self.apply_(c.pack_fax_delta(60, bytes(10)), 7).reason,
                          ApplyResult.DROP_OUT_OF_BOUNDS)
