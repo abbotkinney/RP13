@@ -338,7 +338,9 @@ class StateEngine:
             previous = self.peers.get(node)
             table_hash = previous.table_hash if previous else 0
             hello_expiry = previous.hello_expires_at_ms if previous else None
+            caps_mask = previous.caps_mask if previous else 0
             self.peers[node] = PeerLease(node, table_hash, now_ms + self.peer_lease_ms,
+                                         caps_mask=caps_mask,
                                          hello_expires_at_ms=hello_expiry,
                                          last_keyframe=decoded)
             self._expired_peers.discard(node)
