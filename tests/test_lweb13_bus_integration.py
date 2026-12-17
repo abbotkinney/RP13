@@ -28,10 +28,13 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.anchor_hash = UnifiedRP13Engine(anchors).anchor_hash
         self.ws_port = free_port()
         self.topology_port = free_port()
+        self.serial_udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.serial_udp.bind(("127.0.0.1", 9151))
         self.process = subprocess.Popen(
             [
                 sys.executable, str(root / "lweb13_bus.py"),
                 "--anchors", str(self.anchors_path),
+                "--serial-peer-id", "8",
                 "--ws-port", str(self.ws_port),
                 "--topology-port", str(self.topology_port),
             ],
@@ -66,6 +69,8 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         for socket_client in (self.binary, self.topology):
             if socket_client is not None:
                 await socket_client.close()
+        if hasattr(self, "serial_udp"):
+            self.serial_udp.close()
         if self.process.poll() is None:
             self.process.terminate()
             try:
@@ -100,6 +105,22 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:7")
         self.assertAlmostEqual(node["lat"], 33.98724)
         self.assertAlmostEqual(node["lon"], -118.44916)
+
+        # The serial bridge uses a stable UDP source port. The configured
+        # single-peer ID supplies context for TABLE_PTR, whose RP13 payload
+        # deliberately contains no node ID.
+        serial_hello = codec.pack_hello(8, 0x000F, self.anchor_hash, 1)
+        self.serial_udp.sendto(serial_hello, ("127.0.0.1", 9150))
+        snapshot = await self._next_snapshot()
+        serial_node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:8")
+        self.assertEqual(serial_node["transports"], ["rf"])
+        previous_revision = snapshot["revision"]
+
+        table_ptr = codec.pack_table_ptr(0, 0, 0, 2)
+        self.serial_udp.sendto(table_ptr, ("127.0.0.1", 9150))
+        snapshot = await self._next_snapshot()
+        self.assertGreater(snapshot["revision"], previous_revision)
+        self.assertTrue(any(item["subject"] == "rp13:8" for item in snapshot["observations"]))
 
 
 if __name__ == "__main__":
