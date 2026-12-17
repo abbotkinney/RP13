@@ -130,7 +130,7 @@ class StatelessFaxBridgeTests(unittest.TestCase):
             transfer.sender_node_id, transfer.baseline_sha256,
             hashlib.sha256(bytes(600)).hexdigest(), transfer.frames,
         )
-        with self.assertRaisesRegex(FaxTransferError, "target digest"):
+        with self.assertRaisesRegex(FaxTransferError, "image digest"):
             self.bridge.receive_and_publish(
                 transfer=corrupted, baseline_600b=self.baseline,
                 resource_path="living-room/display", now_ms=10_000,
