@@ -50,7 +50,6 @@
 #define CDF_LORA_PREAMBLE 8
 #endif
 
-static constexpr uint16_t SERIAL_MAX_PACKET = 255;
 static constexpr uint16_t RADIO_MAX_PACKET = 255;
 static constexpr uint8_t CDF_HEADER_SIZE = 13;
 static constexpr uint8_t CDF_MAGIC = 0xC7;
@@ -60,12 +59,6 @@ SX1262 radio = new Module(
     CDF_LORA_NSS, CDF_LORA_DIO1, CDF_LORA_RST, CDF_LORA_BUSY);
 
 static volatile bool rxReady = false;
-static uint8_t serialPacket[SERIAL_MAX_PACKET];
-static uint16_t serialExpected = 0;
-static uint16_t serialUsed = 0;
-static uint16_t serialDiscard = 0;
-static uint8_t serialLengthBytes[2];
-static uint8_t serialLengthUsed = 0;
 
 void onRadioPacket() { rxReady = true; }
 
@@ -87,51 +80,6 @@ static void writeSerialPacket(const uint8_t *packet, uint16_t length) {
   Serial.write(prefix, sizeof(prefix));
   Serial.write(packet, length);
   Serial.flush();
-}
-
-static void resumeReceive() {
-  rxReady = false;
-  radio.startReceive();
-}
-
-static void handleSerialPacket() {
-  // Fail closed: host-to-radio forwarding is intentionally disabled.
-  // This adapter only receives CDF packets and forwards them to USB serial.
-  (void)isCdfPacket(serialPacket, serialExpected);
-}
-
-static void pollSerial() {
-  while (Serial.available() > 0) {
-    const uint8_t value = static_cast<uint8_t>(Serial.read());
-
-    if (serialDiscard > 0) {
-      --serialDiscard;
-      continue;
-    }
-
-    if (serialExpected == 0) {
-      serialLengthBytes[serialLengthUsed++] = value;
-      if (serialLengthUsed < 2) continue;
-
-      serialExpected = (static_cast<uint16_t>(serialLengthBytes[0]) << 8) |
-                       serialLengthBytes[1];
-      serialLengthUsed = 0;
-
-      if (serialExpected < CDF_HEADER_SIZE + 1 ||
-          serialExpected > SERIAL_MAX_PACKET) {
-        serialDiscard = serialExpected;
-        serialExpected = 0;
-      }
-      continue;
-    }
-
-    serialPacket[serialUsed++] = value;
-    if (serialUsed == serialExpected) {
-      handleSerialPacket();
-      serialExpected = 0;
-      serialUsed = 0;
-    }
-  }
 }
 
 static void pollRadio() {
@@ -180,6 +128,5 @@ void setup() {
 }
 
 void loop() {
-  pollSerial();
   pollRadio();
 }
