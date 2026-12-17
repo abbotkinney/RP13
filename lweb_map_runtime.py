@@ -21,10 +21,10 @@ class LWebMapRuntime:
             if node_id is not None and f"rp13:{node_id}" in self.nodes:self.nodes[f"rp13:{node_id}"]["last_seen_ms"]=int(now_ms)
         return MapRuntimeResult(result,self.revision,observation_id)
     def refresh_from_engine(self):
-        state=self.rp13_engine.snapshot();next_nodes={};gps={int(r["node_id"]):r for r in state.get("gps",[])};peers={int(r["node_id"]):r for r in state.get("peer_table",[])}
+        state=self.rp13_engine.snapshot();next_nodes={};gps={int(r["node_id"]):r for r in state.get("gps",[])};peers={int(r["node_id"]):r for r in state.get("peer_table",[])};framebuffers={int(r["node_id"]):r for r in state.get("framebuffer",[])};peer_state=getattr(getattr(self.rp13_engine,"state",None),"peers",{})
         for node_id in sorted(set(peers)|set(gps)):
             p=gps.get(node_id);peer=peers.get(node_id,{});key=f"rp13:{node_id}"
-            next_nodes[key]={"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node","source":"rp13-engine","source_record_id":str(node_id),"lat":p["lat_e7"]/1e7 if p else None,"lon":p["lon_e7"]/1e7 if p else None,"state_id":p.get("state_id") if p else None,"evidence":"observed","memory":"operational","trust":"engine-admitted","availability":"locally-observed","authorization":"not-authorized","last_seen_ms":peer.get("last_seen_ms")}
+            next_nodes[key]={"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node","source":"rp13-engine","source_record_id":str(node_id),"lat":p["lat_e7"]/1e7 if p else None,"lon":p["lon_e7"]/1e7 if p else None,"state_id":p.get("state_id") if p else None,"evidence":"observed","memory":"operational","trust":"engine-admitted","availability":"locally-observed","authorization":"not-authorized","capabilities_mask":getattr(peer_state.get(node_id),"caps_mask",0),"framebuffer":({"width":80,"height":60,"bits_per_pixel":1,"hex":framebuffers[node_id]["hex"]} if node_id in framebuffers else None),"last_seen_ms":peer.get("last_seen_ms")}
         stale={k for k,v in self.nodes.items() if v.get("source")=="rp13-engine" and k not in next_nodes}
         for key in stale: del self.nodes[key]
         for key,value in next_nodes.items():
