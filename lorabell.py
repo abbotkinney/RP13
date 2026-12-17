@@ -353,6 +353,14 @@ def main() -> None:
     dec = sub.add_parser("decode", help="Detect local knock and recover separated RP13 audio-FSK bursts")
     dec.add_argument("wav", type=Path)
 
+    fax = sub.add_parser("wefax-decode", help="Decode continuous HF WEFAX image audio to PGM")
+    fax.add_argument("wav", type=Path)
+    fax.add_argument("-o", "--out", type=Path, default=Path("wefax-image.pgm"))
+    fax.add_argument("--lpm", type=int, default=120, choices=(60, 90, 100, 120, 180, 240))
+    fax.add_argument("--ioc", type=int, default=576, choices=(288, 576))
+    fax.add_argument("--phasing-lines", type=int, default=60)
+    fax.add_argument("--max-lines", type=int, default=2500)
+
     args = parser.parse_args()
     if args.command == "knock":
         args.out.write_bytes(_pcm_to_wav(generate_knock_pcm(args.ms)))
@@ -366,6 +374,14 @@ def main() -> None:
         )
         args.out.write_bytes(wav_blob)
         print(f"Wrote {args.out}: 140 ms attention chirp + {len(frames)} RP13 audio-FSK frames.")
+    elif args.command == "wefax-decode":
+        from wefax_modem import decode_wav
+        image = decode_wav(
+            args.wav, lpm=args.lpm, ioc=args.ioc,
+            phasing_lines=args.phasing_lines, max_lines=args.max_lines,
+        )
+        args.out.write_bytes(image.to_pgm())
+        print(f"Wrote {args.out}: {image.width}x{image.height} IOC {image.ioc} at {image.lpm} LPM.")
     else:
         pcm = read_wav(args.wav)
         has_knock, frames = decode_pcm(pcm)
