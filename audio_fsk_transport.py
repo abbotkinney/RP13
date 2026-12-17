@@ -82,7 +82,11 @@ def _tone_energy(samples, frequency: int) -> float:
 
 
 def demodulate_pcm(pcm: bytes) -> bytes:
-    """Decode a clean, symbol-aligned mono S16LE burst; validate sync and CRC."""
+    """Decode mono S16LE audio with up to one symbol of leading sample offset.
+
+    This is burst-start acquisition, not continuous clock recovery. The sender
+    and receiver still use the canonical 48 kHz / 1,200-symbol/s profile.
+    """
     if len(pcm) % 2:
         raise ValueError("PCM byte count must be even")
     samples = struct.unpack("<" + "h" * (len(pcm) // 2), pcm)
@@ -90,24 +94,31 @@ def demodulate_pcm(pcm: bytes) -> bytes:
     required = total_bits * SAMPLES_PER_SYMBOL
     if len(samples) < required:
         raise ValueError("audio burst is truncated")
-    decoded = bytearray()
-    for bit_index in range(total_bits):
-        start = bit_index * SAMPLES_PER_SYMBOL
-        window = samples[start:start + SAMPLES_PER_SYMBOL]
-        bit = 1 if _tone_energy(window, MARK_HZ) > _tone_energy(window, SPACE_HZ) else 0
-        if bit_index % 8 == 0:
-            decoded.append(0)
-        decoded[-1] = ((decoded[-1] << 1) | bit) & 0xFF
-    raw = bytes(decoded)
     expected_prefix = PREAMBLE + SYNC
-    if raw[:len(expected_prefix)] != expected_prefix:
-        raise ValueError("audio preamble/sync not found at burst start")
-    frame_start = len(expected_prefix)
-    frame = raw[frame_start:frame_start + FRAME_BYTES]
-    received_crc = int.from_bytes(raw[frame_start + FRAME_BYTES:frame_start + FRAME_BYTES + 2], "big")
-    if len(frame) != FRAME_BYTES or crc16_ccitt(frame) != received_crc:
-        raise ValueError("audio FSK CRC mismatch")
-    return frame
+    # A microphone or file splice can introduce an arbitrary sample offset.
+    # Search one complete symbol period; never accept a frame without its CRC.
+    for offset in range(SAMPLES_PER_SYMBOL):
+        if len(samples) - offset < required:
+            continue
+        decoded = bytearray()
+        for bit_index in range(total_bits):
+            start = offset + bit_index * SAMPLES_PER_SYMBOL
+            window = samples[start:start + SAMPLES_PER_SYMBOL]
+            bit = 1 if _tone_energy(window, MARK_HZ) > _tone_energy(window, SPACE_HZ) else 0
+            if bit_index % 8 == 0:
+                decoded.append(0)
+            decoded[-1] = ((decoded[-1] << 1) | bit) & 0xFF
+        raw = bytes(decoded)
+        if raw[:len(expected_prefix)] != expected_prefix:
+            continue
+        frame_start = len(expected_prefix)
+        frame = raw[frame_start:frame_start + FRAME_BYTES]
+        received_crc = int.from_bytes(
+            raw[frame_start + FRAME_BYTES:frame_start + FRAME_BYTES + 2], "big"
+        )
+        if len(frame) == FRAME_BYTES and crc16_ccitt(frame) == received_crc:
+            return frame
+    raise ValueError("audio preamble/sync or CRC not found within burst")
 
 
 def read_wav(path: str | Path) -> bytes:
