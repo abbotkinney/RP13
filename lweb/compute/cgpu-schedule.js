@@ -12,7 +12,7 @@ export function planReversePointerSchedule({ changedRids, reverseIndex = {}, tas
     const dependents = reverseIndex[rid] instanceof Set ? [...reverseIndex[rid]] : (reverseIndex[rid] || []);
     for (const child of [...dependents].sort()) if (!affected.has(child)) queue.push(child);
   }
-  const selected = tasks.filter(t => Array.isArray(t.inputRids) && t.inputRids.some(r => affected.has(r)) || Array.isArray(t.outputRid) && affected.has(t.outputRid));
+  const selected = tasks.filter(t => Array.isArray(t.inputRids) && t.inputRids.some(r => affected.has(r)) || typeof t.outputRid === "string" && affected.has(t.outputRid));
   if (selected.length > maxTasks) throw new ComputeError("SCHEDULE_LIMIT", "affected task count exceeds limit");
   const byId = new Map(selected.map(t => [t.id, t]));
   if (byId.size !== selected.length || [...byId.keys()].some(k => typeof k !== "string" || !k)) throw new ComputeError("INVALID_SCHEDULE", "selected task IDs must be unique non-empty strings");
