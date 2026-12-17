@@ -73,7 +73,7 @@ export function makeReceipt({ task, backend, output, verified, elapsedMs, fallba
     schema: "lweb.cgpu.receipt.v1", task_id: task.id, operation: task.operation,
     backend, result_profile: RESULT_PROFILES.BITWISE,
     output_bytes: output.length, diagnostic_checksum32: digestBytes(output),
-    verification: verified ? "BITWISE_MATCH" : "NOT_VERIFIED",
+    verification: verified ? "BITWISE_MATCH" : backend === "cpu" ? "CPU_REFERENCE" : "NOT_VERIFIED",
     timing: { type: "end-to-end-host-observed-ms", value: Number.isFinite(elapsedMs) ? elapsedMs : null },
     fallback, detail,
   });
