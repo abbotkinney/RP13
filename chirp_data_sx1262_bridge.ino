@@ -31,6 +31,15 @@
 #error "Define a legally permitted frequency and complete LoRa PHY profile."
 #endif
 
+// Receive-only safety profile. RF transmission remains disabled until a
+// separate station-identification scheduler is implemented and configured.
+#ifndef CDF_ENABLE_RF_TX
+#define CDF_ENABLE_RF_TX 0
+#endif
+#if CDF_ENABLE_RF_TX
+#error "CDF RF TX is disabled: implement and verify legal station identification before enabling transmission."
+#endif
+
 #ifndef CDF_LORA_POWER_DBM
 #define CDF_LORA_POWER_DBM 10
 #endif
@@ -86,10 +95,9 @@ static void resumeReceive() {
 }
 
 static void handleSerialPacket() {
-  if (!isCdfPacket(serialPacket, serialExpected)) return;
-  radio.standby();
-  radio.transmit(serialPacket, serialExpected);
-  resumeReceive();
+  // Fail closed: host-to-radio forwarding is intentionally disabled.
+  // This adapter only receives CDF packets and forwards them to USB serial.
+  (void)isCdfPacket(serialPacket, serialExpected);
 }
 
 static void pollSerial() {
