@@ -4,14 +4,14 @@ import rp13_codec as codec
 from rp13_engine import (
     PROFILE_RP13E,
     PROFILE_RP13_V1,
-    UnifiedRPEngine,
+    UnifiedRP13Engine,
 )
 
 
 class UnifiedEngineTests(unittest.TestCase):
     def setUp(self):
         self.anchors = codec.pack_anchor(339872400, -1184491600)
-        self.engine = UnifiedRPEngine(self.anchors)
+        self.engine = UnifiedRP13Engine(self.anchors)
         self.engine.register_template(1, slots={1, 2}, actions={1})
 
     def test_v1_hello_web_open_and_patch_share_one_state(self):
