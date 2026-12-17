@@ -40,7 +40,7 @@ test("reverse pointer expansion schedules affected tasks in dependency order", (
   assert.deepEqual(plan.task_order, ["hydrate-derived", "hydrate-tile", "render-tile"]);
   assert.equal(plan.execution, "PLAN_ONLY");
 });
-test("reverse schedule rejects task cycles", () => {
+test("reverse schedule includes downstream consumers and prerequisites", () => {\n  const plan = planReversePointerSchedule({ changedRids: ["source"], reverseIndex: {}, tasks: [\n    { id: "hydrate", inputRids: ["source"] }, { id: "render", inputRids: ["other"], dependsOn: ["hydrate"] }, { id: "publish", dependsOn: ["render"] },\n  ]});\n  assert.deepEqual(plan.task_order, ["hydrate", "render", "publish"]);\n});\ntest("reverse schedule rejects task cycles", () => {
   assert.throws(() => planReversePointerSchedule({ changedRids: ["r"], reverseIndex: {}, tasks: [
     { id: "a", inputRids: ["r"], dependsOn: ["b"] }, { id: "b", inputRids: ["r"], dependsOn: ["a"] },
   ]}), e => e instanceof ComputeError && e.code === "TASK_CYCLE");
