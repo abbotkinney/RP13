@@ -2,7 +2,7 @@
 // These are discovery seeds, not live RF observations, LWeb members, or relay permissions.
 export const RADIO_DIRECTORY_SOURCE = Object.freeze({
   id: "la-amateur-radio-directory",
-  label: "West Los Angeles amateur-radio community directory",
+  label: "Los Angeles amateur-radio community directory",
   policy: "Publicly listed community and repeater records; not live monitoring or authorization."
 });
 
@@ -153,6 +153,86 @@ export function buildRadioDirectoryBundle({ now = Date.now() } = {}) {
         schedule: "First Saturday of each month, 08:00–09:30 local"
       }
     }
+    {
+      id: "external:ham:w6trw",
+      label: "W6TRW Amateur Radio Club",
+      kind: "amateur-radio-community",
+      source,
+      sourceUrl: "https://www.arrl.org/Groups/view/trw-arc",
+      sourceRecordId: "W6TRW",
+      lat: null,
+      lon: null,
+      role: "ARRL-affiliated South Bay club with satellite and packet interests",
+      observedAt,
+      evidence: "declared",
+      memory: "encounter",
+      trust: "public-directory",
+      availability: "directory-listed",
+      authorization: "not-authorized",
+      provenance: "ARRL club directory; annual report dated 2025-03-17",
+      metadata: {
+        arrlAffiliationDate: "1971-02-27",
+        reportedMembers: 95,
+        annualReportDate: "2025-03-17",
+        meeting: "Second Tuesday monthly, 17:30; Zoom and One Space Park, Redondo Beach",
+        specialties: ["digital modes", "public service", "repeaters", "VHF/UHF", "satellite", "packet"],
+        services: ["entry-level license classes", "license test sessions", "mentor", "repeater"],
+        swapMeet: "Last Saturday monthly, 07:00–11:30, Redondo Beach"
+      }
+    },
+    {
+      id: "external:ham:la-arc-w6pch",
+      label: "Los Angeles Amateur Radio Club · W6PCH",
+      kind: "amateur-radio-community",
+      source,
+      sourceUrl: "https://www.arrl.org/Groups/view/los-angeles-amateur-radio-club-1/type%3Aclub",
+      sourceRecordId: "W6PCH",
+      lat: null,
+      lon: null,
+      role: "ARRL-affiliated Los Angeles club with licensing and mentoring",
+      observedAt,
+      evidence: "declared",
+      memory: "encounter",
+      trust: "public-directory",
+      availability: "directory-listed",
+      authorization: "not-authorized",
+      provenance: "ARRL club directory; annual report dated 2026-09-06",
+      metadata: {
+        arrlAffiliationDate: "1979-01-23",
+        reportedMembers: 37,
+        annualReportDate: "2026-09-06",
+        meeting: "First Sunday monthly, 14:00 Pacific, via Zoom",
+        specialties: ["digital modes", "public service", "repeaters", "VHF/UHF"],
+        services: ["entry-level license classes", "general license classes", "license test sessions", "mentor", "repeater"]
+      }
+    },
+    {
+      id: "external:ham:valbarc-ac6va",
+      label: "VALBARC · Veterans Administration Long Beach ARC",
+      kind: "veteran-amateur-radio-community",
+      source,
+      sourceUrl: "https://valbarc.org/",
+      sourceRecordId: "AC6VA",
+      lat: null,
+      lon: null,
+      role: "Veteran-centered amateur-radio club at the Long Beach VA",
+      observedAt,
+      evidence: "declared",
+      memory: "encounter",
+      trust: "public-directory",
+      availability: "directory-listed",
+      authorization: "not-authorized",
+      provenance: "Official VALBARC website",
+      metadata: {
+        reportedMembersApprox: 30,
+        memberCountType: "approximate; club website statement",
+        eligibleCommunity: ["veterans", "VA employees", "VA volunteers", "family members"],
+        monthlyMeeting: "First Saturday, 11:00, Long Beach VA campus ham-radio trailer",
+        weeklyNet: "Wednesday 18:30 local, 146.790 MHz, PL 103.5 Hz, −600 kHz offset",
+        visitorsWelcome: true,
+        purpose: "Hospital emergency communications and amateur-radio community"
+      }
+    },
   ];
   const links = [
     {
