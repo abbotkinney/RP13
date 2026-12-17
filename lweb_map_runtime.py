@@ -61,7 +61,8 @@ class LWebMapRuntime:
         if self.resource_engine is None:raise RuntimeError("LWeb Resource Engine is not attached")
         result=self.resource_engine.resolve_rp13_event(engine_result,now_s=now_s,policy=policy)
         outcome=getattr(engine_result,"outcome",None)
-        if outcome is None:return result
+        admitted=(getattr(engine_result,"accepted",False) is True and outcome is not None and getattr(outcome,"applied",False) is True and getattr(getattr(outcome,"reason",None),"value",None)=="APPLIED")
+        if not admitted:return result
         status=getattr(getattr(result,"status",None),"value",str(getattr(result,"status","unknown")))
         subject=f"rp13:{outcome.node_id}" if getattr(outcome,"node_id",None) is not None else None
         observation_id=f"resource-resolution:{self._event_sequence}:{status}"
