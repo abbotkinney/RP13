@@ -62,3 +62,15 @@ Available layers:
 The map opens centered on the configured Southern California anchor region. Drag to pan and use wheel/zoom controls. Coordinate-bearing LWeb node records are overlaid from the authoritative topology snapshot; nodes without coordinates are not guessed or placed. Tile imagery is optional external context and never becomes network evidence, node identity, coverage, or reachability.
 
 Imagery requests require Internet access. The topology graph, local host feed, and protocol runtime remain independent of the tile providers. The browser map does not cache tiles for offline use yet. For an offline field deployment, imagery must be packaged as an explicitly sourced local tile archive; RP13/RP13E wire data remains unchanged.
+
+
+## West Los Angeles amateur-radio directory
+
+`radio-directory.js` provides an explicit, user-invoked directory layer for:
+- RadioNet LA, its published Monday wellness net, and its published N6GLA repeater use.
+- The N6GLA 447.320 MHz FM repeater listing at the West LA VA campus.
+- Westside Amateur Radio Club and its published club-net and monthly-breakfast information.
+
+Use the **Load LA amateur-radio communities** control in `lweb/map/index.html`. These are declared public-directory records, not live receiver telemetry, LWeb members, verified RF paths, relay offers, or authorization. The N6GLA marker uses the published repeater-site coordinate; the club and meeting-location records remain unmapped where a verified coordinate was not available. Source URLs and radio details remain attached to each record.
+
+The directory is separate from the SoCal Mesh live discovery adapter. It does not open a radio, scan a band, transmit, or require an SDR.
