@@ -52,3 +52,7 @@ jobs:
         run: |
           python -c "from pathlib import Path; import re; s=Path('lweb13.html').read_text(); m=re.search(r'<script type=\"module\">(.*?)</script>', s, re.S); assert m, 'module script missing'; Path('/tmp/lweb13-inline.mjs').write_text(m.group(1))"
           node --check /tmp/lweb13-inline.mjs
+      - name: Check Scene96 browser demo module syntax
+        run: |
+          python -c "from pathlib import Path; import re; s=Path('lweb/scene96-demo.html').read_text(); m=re.search(r'<script type=\"module\">(.*?)</script>', s, re.S); assert m, 'Scene96 module missing'; Path('/tmp/scene96-demo.mjs').write_text(m.group(1))"
+          node --check /tmp/scene96-demo.mjs
