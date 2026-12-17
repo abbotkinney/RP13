@@ -29,6 +29,8 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `tests/test_receiver_state.py` — receiver directory, lease, anchor, FAX, and template lookup tests.
 - `gen_anchors.py` — emits shared tables, anchors.bin, and CRC-32 hash metadata.
 - `live_bridge.py` — HELLO, TABLE_PTR and FAX_DELTA generator/bridge.
+- `audio_fsk_transport.py`, `audio_fsk_bridge.py`, `generate_wav_fixtures.py` — CRC-checked 48 kHz audio-FSK framing, WAV-to-UDP ingress, and reproducible self-hydrating FAX fixtures.
+- `lweb/scene96.py`, `lweb/scene96.js`, `lweb/scene96_resource.py` — deterministic 96-frame CPU/browser rendering and local Resource Engine manifests; `lweb/scene96-demo.html` is the browser demo.
 - `index.html` — RP-13 viewer; `lora_web.html` / `lweb13.html` — LWeb13 UI.
 - `rp13_lora_bridge.ino` — SX1262 serial/radio relay starter.
 - `esp32_portal.ino` — ESP32 AP/captive-portal + WebSocket/UDP + host-attributed LWeb directory and queued CAD/TX starter.
