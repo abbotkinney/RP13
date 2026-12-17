@@ -175,3 +175,6 @@ The West LA map directory also includes the public APRS-IS listing for KF6YQV-10
 
 
 The map's LA amateur-radio directory includes ARRL-listed Westside Amateur Radio Club (WA6RC), Los Angeles Amateur Radio Club (W6PCH), and W6TRW, plus the veteran-centered Long Beach VA club VALBARC (AC6VA). Published membership counts are tagged with their report dates or marked approximate; they are not live member counts. These are community discovery records, not active LWeb nodes or authorization.
+
+
+The SX1262 CDF sketch is receive-only by default. Host-to-radio transmission is fail-closed at compile time until a compliant on-air callsign identification scheduler and board-specific RF profile are implemented and reviewed. No RF transmission is enabled by this consolidation.
