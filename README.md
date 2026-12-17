@@ -169,3 +169,6 @@ Run its tests with the full Python suite: `python -m unittest discover -s tests 
 ## R-LINK compatibility boundary
 
 `RLINK-COMPATIBILITY-BOUNDARY.md` records the protocol boundary: RP13 remains the unchanged 13-byte legacy frame; R-LINK may normalize and carry it but must not reinterpret or silently expand it; RP13E remains a separate security profile. Carrying raw RP13 through R-LINK does not make the frame authenticated.
+
+
+The West LA map directory also includes the public APRS-IS listing for KF6YQV-10, a 433.775 MHz LoRa APRS iGate near Chatsworth. Its last published position is 2026-10-24 and last directly-heard record is 2026-06-09 (per APRS-IS station page); it is explicitly marked stale and is not represented as a live or authorized LWeb peer. See `lweb/map/radio-directory.js`.
