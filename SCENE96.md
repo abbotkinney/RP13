@@ -29,9 +29,12 @@ Sprite zero bits are transparent; one bits set pixels in the base image. Every r
 A host can use the current admitted FAX image as the scene base:
 
 ```python
+from lweb.scene96 import Scene96
+
 base = bytes(unified_engine.state.fax[node_id])  # exactly 600 bytes
+# local_sprites and local_tracks are provisioned scene assets
 scene = Scene96(base, local_sprites, local_tracks)
-display_frame = scene.render(0)
+display_frame = scene.render(0)  # exactly 600 bytes
 ```
 
 A scene can also be loaded from a local `lweb://` resource with `load_scene96_resource()`, then rendered in the same way.
