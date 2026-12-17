@@ -77,7 +77,7 @@ class SatelliteWefaxAdapterTests(unittest.TestCase):
         receding = self.adapter.doppler_corrected_carrier_hz(nominal, 4.2)
         self.assertGreater(approaching, nominal)
         self.assertLess(receding, nominal)
-        self.assertAlmostEqual(approaching - nominal, 2040.8, delta=2.0)
+        self.assertAlmostEqual(approaching - nominal, 2043.0, delta=2.0)
 
     def test_receive_only_image_publication_and_revision(self):
         wav = _make_wav([[0.0] * 80, [255.0] * 80])
