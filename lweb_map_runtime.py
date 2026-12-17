@@ -57,7 +57,7 @@ class LWebMapRuntime:
             if sid is None:continue
             key=f"rlink:{sid}";ids.add(key);lat=r.get("lat");lon=r.get("lon")
             if (lat is None)!=(lon is None) or (lat is not None and (not -90<=lat<=90 or not -180<=lon<=180)):lat=lon=None
-            self.nodes[key]={"id":key,"label":r.get("label",str(sid)),"kind":"rlink-endpoint","source":"rlink","source_record_id":str(sid),"lat":lat,"lon":lon,"evidence":r.get("evidence","observed"),"trust":r.get("identity_status","unknown"),"availability":r.get("availability","discovered-only"),"membership":r.get("membership","unknown"),"delivery_mode":r.get("delivery_mode","unknown"),"transports":list(r.get("transports") or []),"last_round_trip_ms":r.get("last_round_trip_ms"),"round_trip_ms":r.get("round_trip_ms"),"capacity":r.get("capacity"),"reliability":r.get("reliability"),"provenance":r.get("provenance","rlink-normalized-record"),"authorization":"not-authorized"}
+            self.nodes[key]={"id":key,"label":r.get("label",str(sid)),"kind":"rlink-endpoint","source":"rlink","source_record_id":str(sid),"lat":lat,"lon":lon,"evidence":r.get("evidence","observed"),"trust":r.get("identity_status","unknown"),"availability":r.get("availability","discovered-only"),"membership":r.get("lweb_membership","unknown"),"delivery_mode":r.get("delivery_mode","unknown"),"transports":list(r.get("transports") or []),"last_round_trip_ms":r.get("last_round_trip_ms"),"round_trip_ms":r.get("round_trip_ms"),"capacity":r.get("capacity"),"reliability":r.get("reliability"),"provenance":r.get("provenance","rlink-normalized-record"),"authorization":"not-authorized"}
         for r in bundle.get("links",[]):
             a,b=f"rlink:{r.get('from')}",f"rlink:{r.get('to')}"
             if a in ids and b in ids and a!=b:
