@@ -101,6 +101,22 @@ class StateEngineAdmissionTests(unittest.TestCase):
                          ApplyResult.APPLIED)
         self.assertEqual(self.engine.pages[(7, 1)].expires_at_ms, expiry)
 
+    def test_fax_hello_capability_auto_installs_and_preserves_baseline(self):
+        caps = c.CAP_TABLE | c.CAP_FAX
+        result = self.apply_(c.pack_hello(7, caps, self.engine.anchor_hash, 1))
+        self.assertEqual(result.reason, ApplyResult.APPLIED)
+        self.assertEqual(len(self.engine.fax[7]), 600)
+        self.assertEqual(bytes(self.engine.fax[7]), bytes(600))
+        self.assertEqual(self.engine.peers[7].caps_mask, caps)
+        custom = bytes([0xA5]) * 600
+        self.engine.install_fax_baseline(7, custom)
+        self.apply_(c.pack_hello(7, caps, self.engine.anchor_hash, 2))
+        self.assertEqual(bytes(self.engine.fax[7]), custom)
+
+    def test_hello_without_fax_capability_does_not_allocate_framebuffer(self):
+        self.apply_(c.pack_hello(7, c.CAP_TABLE, self.engine.anchor_hash, 1))
+        self.assertNotIn(7, self.engine.fax)
+
     def test_fax_prerequisite_bounds_and_no_renewal(self):
         self.apply_(c.pack_hello(7, 0, self.engine.anchor_hash, 1))
         self.assertEqual(self.apply_(c.pack_fax_delta(0, bytes(10)), 7).reason,
