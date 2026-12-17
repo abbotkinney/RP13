@@ -8,7 +8,7 @@ The existing `lweb13_bus.py` remains the binary RP13 UDP ↔ WebSocket relay. Su
 
 ```sh
 python -m pip install websockets
-python lweb13_bus.py --anchors anchors.bin
+python lweb13_bus.py --anchors anchors.bin --ingress-transport rf  # only when UDP input is an RF gateway
 ```
 
 - RP13 binary WebSocket: `127.0.0.1:8765` (one 13-byte binary frame per message).
