@@ -19,11 +19,11 @@ class LWebResourceEngineTests(unittest.TestCase):
 
     def publish(self, name="lweb://venice/status/board", body=b"OPEN",
                 revision=1, expires_at=5000, schema_id="venice.status",
-                schema_version=1, dependencies=()):
+                schema_version=1, dependencies=(), issued_at=1000):
         return self.resources.publish_local(
             name=name, body=body, revision=revision,
             media_type="text/plain", schema_id=schema_id,
-            schema_version=schema_version, issued_at=1000,
+            schema_version=schema_version, issued_at=issued_at,
             expires_at=expires_at, publisher="venice-test",
             dependencies=dependencies,
         )
