@@ -66,7 +66,7 @@ Imagery requests require Internet access. The topology graph, local host feed, a
 
 ## West Los Angeles amateur-radio directory
 
-`radio-directory.js` provides an explicit, user-invoked directory layer for:
+`radio-directory.js` provides an explicit, user-invoked directory layer sourced from official club pages, the ARRL club directory, and APRS-IS for:
 - RadioNet LA, its published Monday wellness net, and its published N6GLA repeater use.
 - The N6GLA 447.320 MHz FM repeater listing at the West LA VA campus.
 - Westside Amateur Radio Club and its published club-net and monthly-breakfast information.
