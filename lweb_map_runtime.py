@@ -83,5 +83,57 @@ class LWebMapRuntime:
             self.observations[observation_id]={"id":observation_id,"subject":subject,"kind":"resource-resolution","source":"lweb-resource-engine","observed_at_ms":int(now_s)*1000,"evidence":"observed","memory":"operational","detail":f"{status}: {result.detail or result.canonical_name or 'resource resolution attempted'}"}
         self.revision+=1
         return result
+    def record_fax_transfer(self, transfer: dict, *, observed_at_ms: int):
+        """Project fax custody and resource state into the topology graph."""
+        required = ("transfer_id", "origin_id", "destination_id", "baseline_cid",
+                    "result_cid", "rows", "state", "transport")
+        if any(key not in transfer for key in required):
+            raise ValueError("fax transfer projection is missing required fields")
+        transfer_id = str(transfer["transfer_id"])
+        if not transfer_id or len(transfer_id) > 64:
+            raise ValueError("invalid fax transfer ID")
+        origin, destination = int(transfer["origin_id"]), int(transfer["destination_id"])
+        if not 1 <= origin <= 0xFFFE or not 1 <= destination <= 0xFFFE:
+            raise ValueError("fax endpoint IDs must be valid RP13 node IDs")
+        if transfer["state"] not in ("QUEUED", "TRANSMITTED", "RECONSTRUCTED", "VERIFIED"):
+            raise ValueError("invalid fax custody state")
+        if not 0 <= int(transfer["rows"]) <= 60:
+            raise ValueError("fax row count must be in 0..60")
+        a, b = f"rp13:{origin}", f"rp13:{destination}"
+        for peer, key in ((origin, a), (destination, b)):
+            if key not in self.nodes:
+                self.nodes[key] = {"id": key, "label": f"RP13 node {peer}",
+                    "kind": "rp13-node", "source": "lweb-fax-resource",
+                    "source_record_id": str(peer), "lat": None, "lon": None,
+                    "evidence": "authenticated-session", "memory": "operational",
+                    "trust": "session-admitted", "availability": "observed",
+                    "authorization": "not-authorized"}
+        fax = f"fax:{transfer_id}"
+        self.nodes[fax] = {"id": fax, "label": f"Digital fax {transfer_id[:12]}",
+            "kind": "lweb-fax-transfer", "source": "lweb-fax",
+            "source_record_id": transfer_id, "evidence": "resource-record",
+            "memory": "operational",
+            "trust": "receipt-verified" if transfer["state"] == "VERIFIED" else "not-yet-verified",
+            "availability": transfer["state"].lower(), "authorization": "not-authorized",
+            "metadata": {"baselineCid": transfer["baseline_cid"], "resultCid": transfer["result_cid"],
+                "rowsReceived": int(transfer["rows"]), "state": transfer["state"],
+                "transport": transfer["transport"]}}
+        for key, source, target, role in (
+            (f"fax-origin:{transfer_id}", a, fax, "origin"),
+            (f"fax-destination:{transfer_id}", fax, b, "destination")):
+            self.links[key] = {"id": key, "from": source, "to": target,
+                "kind": "fax-resource-transfer", "source": "lweb-fax",
+                "evidence": "observed", "state": transfer["state"].lower(),
+                "transport": transfer["transport"], "authorization": "not-authorized",
+                "metadata": {"transferId": transfer_id, "role": role}}
+        self._event_sequence += 1
+        oid = f"fax-transfer:{self._event_sequence}:{transfer['state'].lower()}"
+        self.observations[oid] = {"id": oid, "subject": fax, "kind": "fax-custody-transition",
+            "source": "lweb-fax", "observed_at_ms": int(observed_at_ms),
+            "evidence": "observed", "memory": "operational",
+            "detail": f"{transfer['state']} · {transfer['rows']}/60 rows · {transfer['transport']}"}
+        self.revision += 1
+        return self.snapshot()
+
     def snapshot(self):
         return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":{"enabled":False,"deferred_to":"Version 3"}}
