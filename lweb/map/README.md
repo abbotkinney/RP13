@@ -71,6 +71,6 @@ Imagery requests require Internet access. The topology graph, local host feed, a
 - The N6GLA 447.320 MHz FM repeater listing at the West LA VA campus.
 - Westside Amateur Radio Club and its published club-net and monthly-breakfast information.
 
-Use the **Load LA amateur-radio communities** control in `lweb/map/index.html`. These are declared public-directory records, not live receiver telemetry, LWeb members, verified RF paths, relay offers, or authorization. The N6GLA marker uses the published repeater-site coordinate; the club and meeting-location records remain unmapped where a verified coordinate was not available. Source URLs and radio details remain attached to each record.
+Use the **Load LA amateur-radio communities** control in `lweb/map/index.html`. These are declared public-directory records, not live receiver telemetry, LWeb members, verified RF paths, relay offers, or authorization. The N6GLA marker uses the published repeater-site coordinate. KF6YQV-10 is plotted from its APRS-IS position record as a stale 433.775 MHz LoRa APRS candidate (last position 2026-10-24; last direct-heard record 2026-06-09), not as a live or currently reachable gateway. The club and meeting-location records remain unmapped where a verified coordinate was not available. Source URLs and radio details remain attached to each record.
 
 The directory is separate from the SoCal Mesh live discovery adapter. It does not open a radio, scan a band, transmit, or require an SDR.
