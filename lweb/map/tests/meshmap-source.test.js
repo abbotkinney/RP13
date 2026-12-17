@@ -1,0 +1,4 @@
+import test from"node:test";import assert from"node:assert/strict";import{normalizePublicMeshNodes,publicMeshLinks}from"../meshmap-source.js";
+test("generalizes third-party public coordinates and never grants authority",()=>{const n=normalizePublicMeshNodes([{id:1,latitude:34.12345,longitude:-118.23456,role:"ROUTER"}],{now:1700000000000});assert.equal(n[0].lat,34.12);assert.equal(n[0].authorization,"not-authorized");assert.equal(n[0].availability,"discovery-only");});
+test("no position means no map marker",()=>assert.equal(normalizePublicMeshNodes([{id:1}]).length,0));
+test("only explicit neighbor reports form edges",()=>{const n=normalizePublicMeshNodes([{id:"a",latitude:34,longitude:-118,neighbors:["b"]},{id:"b",latitude:34.1,longitude:-118.1}],{now:1700000000000});assert.equal(publicMeshLinks(n).length,1);});
