@@ -1,48 +1,194 @@
 #!/usr/bin/env python3
-"""Canonical 13-byte RP-13/LWeb13 UDP <-> WebSocket relay."""
-import argparse, asyncio
+"""Canonical 13-byte RP-13/LWeb13 bus with an optional read-only topology feed.
+
+The binary RP13 WebSocket and UDP relay remain byte-for-byte unchanged.
+The separate topology WebSocket carries host-generated JSON snapshots; it is
+not an RP13 wire protocol and never accepts raw frames.
+"""
+import argparse
+import asyncio
+import json
+import time
+from pathlib import Path
+
 import websockets
 from rp13_codec import decode
-CLIENTS=set()
-UDP_TRANSPORT=None
+
+CLIENTS = set()
+TOPOLOGY_CLIENTS = set()
+UDP_TRANSPORT = None
+RUNTIME = None
+PEER_IDS = {}
+
+
 def valid(frame):
-    return decode(frame,strict=False) is not None
+    return decode(frame, strict=False) is not None
+
+
 async def fanout(frame):
-    stale=[]
+    stale = []
     for ws in tuple(CLIENTS):
-        try: await ws.send(frame)
-        except Exception: stale.append(ws)
-    for ws in stale: CLIENTS.discard(ws)
+        try:
+            await ws.send(frame)
+        except Exception:
+            stale.append(ws)
+    for ws in stale:
+        CLIENTS.discard(ws)
+
+
+async def publish_topology():
+    if RUNTIME is None:
+        return
+    payload = json.dumps(RUNTIME.snapshot(), separators=(",", ":"), sort_keys=True)
+    for queue in tuple(TOPOLOGY_CLIENTS):
+        if queue.full():
+            try:
+                queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+        try:
+            queue.put_nowait(payload)
+        except asyncio.QueueFull:
+            pass
+
+
 class UDPProtocol(asyncio.DatagramProtocol):
-    def datagram_received(self,data,addr):
+    def datagram_received(self, data, addr):
         if not valid(data):
-            print("UDP DROP",addr,"invalid v1 frame")
+            print("UDP DROP", addr, "invalid v1 frame")
             return
-        print("UDP RX",addr,"opcode=0x%02x"%data[0])
+        decoded = decode(data, strict=False)
+        if RUNTIME is not None:
+            explicit_id = decoded.get("node_id")
+            if decoded["opcode"] == 0x01 and explicit_id is not None:
+                PEER_IDS[addr] = explicit_id
+            peer_id = explicit_id if explicit_id is not None else PEER_IDS.get(addr)
+            peer_context = {"node_id": peer_id} if peer_id is not None else None
+            now_ms = int(asyncio.get_running_loop().time() * 1000)
+            result = RUNTIME.process_frame(
+                data, now_ms=now_ms, peer_context=peer_context
+            )
+            if result.engine_result.accepted:
+                outcome = result.engine_result.outcome
+                if outcome is not None and outcome.opcode in (0x21, 0x23):
+                    RUNTIME.resolve_resource(
+                        result.engine_result, now_s=int(time.time())
+                    )
+                asyncio.create_task(publish_topology())
+        print("UDP RX", addr, "opcode=0x%02x" % data[0])
         asyncio.create_task(fanout(data))
+
+
 async def ws_handler(ws):
     CLIENTS.add(ws)
-    print("Web client joined")
+    print("RP13 binary WebSocket client joined")
     try:
         async for msg in ws:
-            if not isinstance(msg,bytes) or not valid(msg):
-                print("WS DROP: expected valid 13-byte v1 binary frame")
+            if not isinstance(msg, bytes) or not valid(msg):
+                print("WS DROP: expected valid 13-byte binary RP13 frame")
                 continue
-            UDP_TRANSPORT.sendto(msg,("127.0.0.1",9150))
+            UDP_TRANSPORT.sendto(msg, ("127.0.0.1", 9150))
     finally:
         CLIENTS.discard(ws)
-        print("Web client left")
-async def main(args):
-    global UDP_TRANSPORT
-    loop=asyncio.get_running_loop()
-    transport,_=await loop.create_datagram_endpoint(UDPProtocol,local_addr=("127.0.0.1",9150))
-    UDP_TRANSPORT=transport
-    print("RP-13/LWeb13 canonical bus: UDP 127.0.0.1:9150 | WS 127.0.0.1:%d"%args.ws_port)
-    print("One binary frame per message. Plaintext, unauthenticated prototype.")
+        print("RP13 binary WebSocket client left")
+
+
+async def topology_ws_handler(ws):
+    """Read-only snapshot stream for LWeb map and Canoe consumers."""
+    queue = asyncio.Queue(maxsize=1)
+    TOPOLOGY_CLIENTS.add(queue)
     try:
-        async with websockets.serve(ws_handler,"127.0.0.1",args.ws_port,max_size=13):
-            await asyncio.Future()
-    finally: transport.close()
-if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--ws-port",type=int,default=8765)
-    asyncio.run(main(p.parse_args()))
+        if RUNTIME is not None:
+            await ws.send(json.dumps(
+                RUNTIME.snapshot(), separators=(",", ":"), sort_keys=True
+            ))
+        else:
+            await ws.send(json.dumps({
+                "schema_version": 1, "revision": 0,
+                "nodes": [], "links": [], "observations": [],
+                "status": "host-runtime-not-configured"
+            }))
+        while True:
+            await ws.send(await queue.get())
+    finally:
+        TOPOLOGY_CLIENTS.discard(queue)
+
+
+def create_runtime(args):
+    """Build the topology adapter over the canonical RP13 and Resource engines."""
+    if not args.anchors:
+        return None
+    from rp13_engine import UnifiedRP13Engine
+    from lweb_resource_engine import LWebResourceEngine
+    from lweb_map_runtime import LWebMapRuntime
+
+    anchors = Path(args.anchors).read_bytes()
+    rp13 = UnifiedRP13Engine(anchors)
+    resources = LWebResourceEngine()
+    if args.topology_config:
+        config = json.loads(Path(args.topology_config).read_text(encoding="utf-8"))
+        for item in config.get("templates", []):
+            rp13.register_template(
+                int(item["template_id"]),
+                slots={int(x) for x in item.get("slots", [])},
+                actions={int(x) for x in item.get("actions", [])},
+            )
+        for item in config.get("namespaces", []):
+            resources.register_namespace(
+                str(item["authority"]),
+                allow_unsigned=bool(item.get("allow_unsigned", False)),
+            )
+        for item in config.get("slot_bindings", []):
+            resources.bind_rp13_slot(
+                int(item["node_id"]), int(item["page_id"]),
+                int(item["slot_id"]), str(item["name"]),
+            )
+    return LWebMapRuntime(rp13, resources)
+
+
+async def main(args):
+    global UDP_TRANSPORT, RUNTIME
+    loop = asyncio.get_running_loop()
+    RUNTIME = create_runtime(args)
+    transport, _ = await loop.create_datagram_endpoint(
+        UDPProtocol, local_addr=(args.udp_host, 9150)
+    )
+    UDP_TRANSPORT = transport
+    print(
+        "RP13 binary bus: UDP %s:9150 | WS %s:%d"
+        % (args.udp_host, args.ws_host, args.ws_port)
+    )
+    if RUNTIME is not None:
+        print(
+            "LWeb topology feed: WS %s:%d (read-only JSON snapshots)"
+            % (args.topology_host, args.topology_port)
+        )
+    else:
+        print("LWeb topology feed disabled; pass --anchors to enable it.")
+    print("RP13 wire: one 13-byte binary frame per message; plaintext prototype.")
+    try:
+        async with websockets.serve(
+            ws_handler, args.ws_host, args.ws_port, max_size=13
+        ):
+            if RUNTIME is None:
+                await asyncio.Future()
+            else:
+                async with websockets.serve(
+                    topology_ws_handler, args.topology_host,
+                    args.topology_port, max_size=1_048_576
+                ):
+                    await asyncio.Future()
+    finally:
+        transport.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ws-port", type=int, default=8765)
+    parser.add_argument("--ws-host", default="127.0.0.1")
+    parser.add_argument("--udp-host", default="127.0.0.1")
+    parser.add_argument("--anchors", help="canonical anchors.bin; enables live topology")
+    parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
+    parser.add_argument("--topology-host", default="127.0.0.1")
+    parser.add_argument("--topology-port", type=int, default=8766)
+    asyncio.run(main(parser.parse_args()))
