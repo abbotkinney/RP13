@@ -40,6 +40,13 @@ class LWebMapRuntimeTests(unittest.TestCase):
         self.assertEqual(binding["from"],"rp13:7");self.assertEqual(binding["to"],resource["id"])
         self.assertTrue(any(o["kind"]=="resource-resolution" for o in snap["observations"]))
 
+    def test_rejected_resource_event_does_not_enter_map(self):
+        rejected=self.runtime.process_frame(bytes(12),now_ms=1000)
+        before=self.runtime.snapshot()
+        result=self.runtime.resolve_resource(rejected.engine_result,now_s=1)
+        self.assertEqual(result.status,ResolveStatus.RP13_EVENT_REJECTED)
+        self.assertEqual(self.runtime.snapshot(),before)
+
     def test_cmom_and_rlink_records_remain_non_authoritative(self):
         self.runtime.import_cmom({"nodes":[{"id":"asset-1"},{"id":"asset-2"}],"links":[{"id":"rel-1","from":"asset-1","to":"asset-2"}]})
         self.runtime.import_rlink({"nodes":[{"id":"edge-a"},{"id":"edge-b"}],"links":[{"id":"path-1","from":"edge-a","to":"edge-b"}]})
