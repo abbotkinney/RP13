@@ -89,6 +89,7 @@ class SatelliteWefaxAdapterTests(unittest.TestCase):
         report = self.adapter.ingest_satellite_wefax_pass(**args)
         self.assertEqual(report["mode"], "receive-only")
         self.assertFalse(report["transmit_enabled"])
+        self.assertFalse(hasattr(self.adapter, "prepare_leo_uplink_burst"))
         self.assertEqual(report["image_height"], 2)
         self.assertEqual(report["revision"], 1)
         self.assertEqual(len(self.rp13.snapshot().get("framebuffer", [])), 0)
