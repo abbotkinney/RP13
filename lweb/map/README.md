@@ -48,3 +48,17 @@ Not established: a deployed LWeb RF WAN, a real RF round trip, multi-peer attrib
 ## Live host handoff
 
 The browser projection exposes the same in-page topology through window.__LWEB_TOPOLOGY__ for same-page consumers. The live host feed is a separate WebSocket endpoint, and its JSON is internal host-to-view interchange only. Neither interface adds an RP13 opcode, changes the binary wire, creates an identity system, or introduces a second topology database.
+
+
+## Geographic and satellite imagery layers
+
+The browser projection now has a separate geographic view with a small dependency-free Web Mercator tile renderer. It is not a replacement for the topology graph or for RP13 coordinates.
+
+Available layers:
+- **USGS high-resolution imagery:** The National Map USGSImageryOnly tile cache. This is primarily US aerial orthoimagery/NAIP over the continental United States, with source resolution varying by location; it is not necessarily satellite photography or live imagery. The service metadata describes 6-inch to 1-meter imagery. USGS map services/data are public domain; the requested agency acknowledgment is shown in the map attribution.
+- **NASA VIIRS satellite true color:** Global daily corrected-reflectance satellite imagery from NASA GIBS. This is a regional/global overview product at coarser resolution (maximum zoom level 9), not a street-level layer. It uses the public GIBS WMTS/XYZ pattern.
+- **USGS topographic:** A geographic reference layer for terrain and place context.
+
+The map opens centered on the configured Southern California anchor region. Drag to pan and use wheel/zoom controls. Coordinate-bearing LWeb node records are overlaid from the authoritative topology snapshot; nodes without coordinates are not guessed or placed. Tile imagery is optional external context and never becomes network evidence, node identity, coverage, or reachability.
+
+Imagery requests require Internet access. The topology graph, local host feed, and protocol runtime remain independent of the tile providers. The browser map does not cache tiles for offline use yet. For an offline field deployment, imagery must be packaged as an explicitly sourced local tile archive; RP13/RP13E wire data remains unchanged.
