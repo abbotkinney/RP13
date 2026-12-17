@@ -260,6 +260,10 @@ class LWebResourceEngine:
     def resolve(self, name: str, *, now_s: int,
                 policy: ResolvePolicy | None = None) -> ResolveResult:
         policy = policy or ResolvePolicy()
+        if not isinstance(now_s, int) or isinstance(now_s, bool) or now_s < 0:
+            return ResolveResult(ResolveStatus.INVALID_MANIFEST, detail="now_s must be a non-negative integer")
+        if not isinstance(policy.max_bytes, int) or isinstance(policy.max_bytes, bool) or policy.max_bytes < 0:
+            return ResolveResult(ResolveStatus.INVALID_MANIFEST, detail="policy max_bytes must be a non-negative integer")
         try:
             canonical = self.canonicalize(name)
         except ResourceError as exc:
@@ -280,6 +284,13 @@ class LWebResourceEngine:
                                      rid=rid, detail="no peer/gateway adapter is installed")
             return ResolveResult(ResolveStatus.NOT_FOUND, canonical_name=canonical, rid=rid)
         manifest = max(versions, key=lambda item: item.revision)
+        if now_s < manifest.issued_at:
+            return ResolveResult(ResolveStatus.INVALID_MANIFEST, canonical, rid,
+                                 manifest.cid, manifest.revision, manifest.media_type,
+                                 manifest.schema_id, manifest.schema_version,
+                                 "not-yet-valid", manifest.publisher,
+                                 "unverified", "local-cache",
+                                 detail="manifest issue time is in the future")
         stale = manifest.expires_at is not None and now_s >= manifest.expires_at
         if stale and not policy.allow_stale:
             return ResolveResult(ResolveStatus.EXPIRED, canonical, rid, manifest.cid,
