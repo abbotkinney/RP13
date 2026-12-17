@@ -127,3 +127,8 @@ python -m unittest discover -s tests -p 'test_game_protocol_demo.py' -v
 ```
 
 This is an in-process frame exchange, not a physical transport test. Its transport identity assertions are simulated; production adapters must supply trusted peer/role evidence from the actual transport or gateway. The demo does not add opcodes, sequence numbers, fragmentation, or reassembly.
+
+
+## LoraBell acoustic and audio adapter
+
+`lorabell.py` adds the LoraBell host CLI for the local 2600+1850 Hz supervisory wake pattern, a voice-plus-RP13 audio-FSK telemetry demonstration, and offline frame/80x60 diagnostic preview. It reuses `rp13_codec.py` and `audio_fsk_transport.py`; it does not change the RP13 13-byte wire format or combine RP13 with RP13E. See [LORABELL.md](LORABELL.md) for the transport profile, usage, limitations, safety boundary and tests. The current decoder handles intentionally separated WAV bursts; live microphone acquisition and physical acoustic/RF validation are not yet implemented.
