@@ -28,7 +28,7 @@ class StatelessFaxBridgeTests(unittest.TestCase):
             publisher_id="hub-01",
         )
         self.image1 = bytearray(600)
-        self.image1[20:30] = b"\\xff" * 10
+        self.image1[20:30] = b"\xff" * 10
 
     def build(self, image, sender=42):
         return self.bridge.build_transfer(
@@ -64,7 +64,7 @@ class StatelessFaxBridgeTests(unittest.TestCase):
             transfer=transfer1, resource_path="living-room/display", now_ms=10_000,
         )
         image2 = bytearray(self.image1)
-        image2[30:40] = b"\\xaa" * 10
+        image2[30:40] = b"\xaa" * 10
         transfer2 = self.bridge.build_transfer(
             sender_node_id=42, uptime_s=120, image_600b=bytes(image2),
         )
