@@ -1,7 +1,7 @@
 name: RP13 and LWeb13 conformance
 on:
   push:
-    branches: [main, lweb13-v1-open-join, integration/unified-rp13-engine-v1]
+    branches: [main, lweb13-v1-open-join, integration/unified-rp13-engine-v1, integration/lweb-resource-engine-v1]
   pull_request:
   workflow_dispatch:
 jobs:
