@@ -34,6 +34,11 @@ class LWebMapRuntimeTests(unittest.TestCase):
         resolved=self.runtime.resolve_resource(result.engine_result,now_s=2,policy=ResolvePolicy(allow_unverified=True))
         self.assertEqual(resolved.status,ResolveStatus.FOUND_LOCAL_CURRENT)
         self.assertEqual(resolved.body,self.body)
+        snap=self.runtime.snapshot();resource=next(n for n in snap["nodes"] if n["kind"]=="lweb-resource")
+        self.assertEqual(resource["metadata"]["rid"],resolved.rid)
+        binding=next(l for l in snap["links"] if l["kind"]=="rp13-resource-binding")
+        self.assertEqual(binding["from"],"rp13:7");self.assertEqual(binding["to"],resource["id"])
+        self.assertTrue(any(o["kind"]=="resource-resolution" for o in snap["observations"]))
 
     def test_cmom_and_rlink_records_remain_non_authoritative(self):
         self.runtime.import_cmom({"nodes":[{"id":"asset-1"},{"id":"asset-2"}],"links":[{"id":"rel-1","from":"asset-1","to":"asset-2"}]})
