@@ -1,0 +1,50 @@
+# LWeb Topology — infrastructure projection
+
+LWeb Topology is a CPU-authoritative, headless-capable infrastructure component shared by machines and human-facing consumers. The browser page is only a projection. The topology model does not depend on Canoe, a browser, GPS, map tiles, a GPU, Wi-Fi, Ethernet, or conventional Internet.
+
+## Online means participating in LWeb
+
+“Offline” is not the right description for an LWeb RF network merely because it has no conventional Internet uplink. An LWeb node can be online within LWeb over RF. DTN changes delivery timing, not network existence: a participant may exchange immediately when a path is available, or queue and forward data until a path returns.
+
+The model keeps separate:
+- Membership: unknown, candidate, member, or gateway.
+- Delivery mode: realtime, store-forward, intermittent, or unknown.
+- Current reachability: established only by a fresh, evidence-backed round trip.
+- Authorization: independent of discovery, membership, and reachability.
+- Transport: RF, Wi-Fi, Ethernet, USB, UDP, WebSocket, Internet, or unknown.
+
+A participating DTN node without a fresh round trip is participating-deferred, not automatically offline. A fresh round trip can make it reachable-now. A third-party map record remains discovered; it is never promoted to LWeb membership or online RF status by inference.
+
+## Topology quality
+
+The shared model records nodes, relationships, observations, provenance, freshness, and reverse adjacency. Coordinates are optional enrichment only. Health summaries report current reachability, deferred participants, verified links, recent round trips, and transport diversity. They do not fabricate reliability, capacity, or routes when evidence is absent.
+
+A large node count is not a useful network by itself. Quality depends on verified reachability, freshness, diverse paths/transports, capacity, reliability, and provenance. Logical relationships and current temporal availability are distinct.
+
+## Runtime boundaries
+
+- RP13 frames are admitted/applied by UnifiedRP13Engine; the map adapter consumes semantic outcomes and does not decode or alter the 13-byte wire format.
+- Resource resolution delegates to LWebResourceEngine; topology may reference resolved resource metadata but does not duplicate resource bodies or resolution logic.
+- R-LINK contributes existing route/link observations; it is not replaced by a second routing protocol.
+- CMOM remains the capability/instruction layer.
+- MNP is not activated by this candidate. No new pointer or hydration protocol is introduced.
+- Canoe may present the same topology to people. Machines consume the same records directly and do not need to open the map.
+- WebGPU is optional presentation/acceleration. CPU state remains authoritative.
+
+## Browser projection
+
+index.html and map-view.js render an offline-capable relationship graph using local SVG. No external map library, map tile, CDN, or GPS is required to open the topology view. The optional public discovery action calls SoCal Mesh Meshview; those records are third-party discovery seeds, not LWeb infrastructure. If that source is unavailable, local topology remains intact.
+
+Solid lines represent verified relationships, dotted lines discovered relationships, and animated lines only explicitly active flow. No flow animation is inferred from a static edge.
+
+## Host integration and status
+
+The integrated host runs through the existing lweb13_bus.py relay. With --anchors enabled, UDP ingress is admitted by UnifiedRP13Engine, applied events update LWebMapRuntime, and accepted page patches are passed to LWebResourceEngine. The host publishes a separate read-only JSON snapshot WebSocket on port 8766. The map connects to that feed; Canoe's Venice Connect panel consumes the same schema. live_bridge.py now forwards validated USB-serial receive frames into that same UDP ingress and no longer competes for the canonical WebSocket port. The static page still cannot host Python processes or access a radio by itself; those remain host responsibilities. See HOST-INTEGRATION.md for exact setup and network boundaries.
+
+Implemented in this candidate: conservative online/DTN semantics, transport and round-trip fields, topology health summary, offline SVG relationship projection, authoritative host snapshot import/replacement, optional external discovery, and the RP13 → Resource Engine → Topology host feed. Canoe PR #7 adds a read-only consumer of the same host feed.
+
+Not established: a deployed LWeb RF WAN, a real RF round trip, multi-peer attribution behind one transparent raw serial radio bridge, automatic live R-LINK/CMOM source pollers, persistence, or production authorization. The 13-byte TABLE_PTR and FAX_DELTA frames do not carry a node ID; a single-peer serial link may use an explicitly configured peer ID, but a multiplexed radio gateway needs trustworthy transport-side peer context. The Python runtime exposes in-process import_rlink() and import_cmom() adapters, but no remote source poller is configured.
+
+## Live host handoff
+
+The browser projection exposes the same in-page topology through window.__LWEB_TOPOLOGY__ for same-page consumers. The live host feed is a separate WebSocket endpoint, and its JSON is internal host-to-view interchange only. Neither interface adds an RP13 opcode, changes the binary wire, creates an identity system, or introduces a second topology database.

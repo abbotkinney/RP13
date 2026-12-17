@@ -1,0 +1,1 @@
+export function inspectNode(snapshot,id,index){const node=snapshot.nodes.find(n=>n.id===id);if(!node)return null;return{node,neighbors:index.neighbors(id),observations:index.references(id).map(oid=>snapshot.observations.find(o=>o.id===oid)).filter(Boolean),dependents:index.dependents(id),sourceNodes:index.sourceNodes(node.source)};}

@@ -1,0 +1,3 @@
+import test from"node:test";import assert from"node:assert/strict";import{MapStore}from"../map-store.js";import{MapIndex}from"../map-index.js";
+test("indexes forward/reverse topology and provenance",()=>{const s=new MapStore();s.upsertNode({id:"a",source:"x"});s.upsertNode({id:"b",source:"x"});s.upsertLink({id:"ab",from:"a",to:"b",source:"x"});s.addObservation({id:"o",subject:"b",kind:"seen"});const i=new MapIndex().rebuild(s.snapshot());assert.deepEqual(i.neighbors("a"),["b"]);assert.deepEqual(i.dependents("b"),["a"]);assert.deepEqual(i.references("b"),["o"]);});
+test("rejects dangling links",()=>{const s=new MapStore();s.upsertNode({id:"a"});assert.throws(()=>s.upsertLink({id:"ab",from:"a",to:"b"}));});

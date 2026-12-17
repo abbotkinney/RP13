@@ -1,0 +1,1 @@
+import test from"node:test";import assert from"node:assert/strict";import{MNP_ADAPTER_STATUS,fromMNP}from"../adapters/mnp.js";test("MNP deferred to Version 3",()=>{assert.equal(MNP_ADAPTER_STATUS.enabled,false);assert.throws(()=>fromMNP(),/intentionally disabled/);});
