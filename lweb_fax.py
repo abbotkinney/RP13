@@ -165,8 +165,11 @@ class DurableFaxCustodyStore:
                 self._event(tid,node,target,now_s,receipt or b"");self.db.execute("COMMIT")
             except Exception:self.db.execute("ROLLBACK");raise
     def record_reconstructed(self,bundle,resource_name,receipt,*,receiver,now_s):
-        if self.get(bundle.transfer_id) is None:
+        record=self.get(bundle.transfer_id)
+        if record is None:
             self.enqueue(bundle,resource_name,custody_node=receiver,now_s=now_s)
+            record=self.get(bundle.transfer_id)
+        if record["state"]=="QUEUED":
             self.transition(bundle.transfer_id,"TRANSMITTED",node=bundle.origin_id,now_s=now_s)
         self.transition(bundle.transfer_id,"RECONSTRUCTED",node=receiver,now_s=now_s,receipt=receipt)
     def verify_and_release(self,tid,receipt,trusted_key,*,relay,now_s):
