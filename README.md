@@ -172,3 +172,6 @@ Run its tests with the full Python suite: `python -m unittest discover -s tests 
 
 
 The West LA map directory also includes the public APRS-IS listing for KF6YQV-10, a 433.775 MHz LoRa APRS iGate near Chatsworth. Its last published position is 2026-10-24 and last directly-heard record is 2026-06-09 (per APRS-IS station page); it is explicitly marked stale and is not represented as a live or authorized LWeb peer. See `lweb/map/radio-directory.js`.
+
+
+The map's LA amateur-radio directory includes ARRL-listed Westside Amateur Radio Club (WA6RC), Los Angeles Amateur Radio Club (W6PCH), and W6TRW, plus the veteran-centered Long Beach VA club VALBARC (AC6VA). Published membership counts are tagged with their report dates or marked approximate; they are not live member counts. These are community discovery records, not active LWeb nodes or authorization.
