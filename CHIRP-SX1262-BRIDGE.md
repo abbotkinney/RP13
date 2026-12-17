@@ -1,16 +1,16 @@
-# CDF v1 SX1262 serial bridge
+# CDF v1 SX1262 receive-only serial bridge
 
-This bridge joins the existing CDF software transport to an SX1262 radio while keeping RP13's original fixed 13-byte protocol unchanged.
+This receive-only adapter joins an SX1262 LoRa receiver to the existing CDF software transport while keeping RP13's original fixed 13-byte protocol unchanged. It does not transmit.
 
 ## Data path
 
-`SerialPacketTransport` ⇄ USB CDC/UART ⇄ 2-byte big-endian length prefix ⇄ this firmware ⇄ one SX1262 packet ⇄ peer
+peer SX1262 packet → this firmware → 2-byte big-endian length prefix → USB CDC/UART → `SerialPacketTransport` → CDF reassembly → LWeb resource adapter
 
 The serial record format is exactly the one implemented by `chirp_data_serial.py`: a two-byte unsigned big-endian length followed by one complete packet. The bridge accepts only valid CDF v1 packets and preserves their bytes. It does not translate CDF into commands, add ACKs, or require discovery.
 
 ## Radio packet budget
 
-The firmware uses a conservative 255-byte complete radio-packet ceiling. CDF has a 13-byte header, so the maximum CDF payload on this bridge is **242 bytes**. The host must configure `SerialPacketTransport(max_packet_size=255)`; `send_object()` then fragments larger objects to fit.
+The receiver uses a conservative 255-byte complete radio-packet ceiling. CDF has a 13-byte header, so the maximum CDF payload on this bridge is **242 bytes**. The host must configure `SerialPacketTransport(max_packet_size=255)`; `FragmentAssembler` reassembles larger objects.
 
 This is a bridge-side ceiling, not a claim that every carrier board, regulatory profile, or PHY configuration achieves that throughput. Actual airtime, regional duty-cycle rules, and the module's configured PHY remain controlling.
 
@@ -58,4 +58,6 @@ The sketch intentionally has no default frequency. Select a frequency and power 
 
 CDF v1 is plaintext and unauthenticated. Do not send secrets and do not treat source/destination labels as identity proof. Ghost-SDR remains responsible for authenticated/encrypted messaging, replay protection, identity, authorization, and routing. This bridge is a raw packet adapter only.
 
-No physical radio transmission or board-level test is claimed by this source commit. Automated software tests cover the host serial framing and CDF codec; hardware validation must wait until the exact Seeed kit revision and its pin map are confirmed.
+RF transmission is deliberately disabled. `CDF_ENABLE_RF_TX` defaults to `0`; setting it to `1` causes a compile-time error. There is no station-identification scheduler in this sketch, so it must not be changed to transmit until a compliant callsign identification mechanism, interval/end-of-communication behavior, permitted emission, and exact band plan have been implemented and reviewed. A callsign field in an application JSON object is not on-air station identification.
+
+No physical radio reception or board-level test is claimed by this source commit. Automated software tests cover the host serial framing and CDF codec; hardware validation must wait until the exact Seeed kit revision and its pin map are confirmed.
