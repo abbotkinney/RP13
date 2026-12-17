@@ -237,8 +237,13 @@ def decode_pcm(
         line_start = int(round(image_start + row * line_period))
         data_start = line_start + marker
         line_end = int(round(image_start + (row + 1) * line_period))
-        if data_start >= line_end or line_end > image_limit:
+        # Stop-tone acquisition is windowed; its estimated onset can land a
+        # handful of samples before the mathematical scan-line boundary.
+        # Permit a small timing tolerance, then clip to the observed boundary.
+        boundary_tolerance = max(2, int(round(line_period * 0.02)))
+        if data_start >= line_end or line_end > image_limit + boundary_tolerance:
             break
+        line_end = min(line_end, image_limit)
         pixels.extend(_resample_line(gray[data_start:line_end], width))
     height = len(pixels) // width
     if height < 1:
