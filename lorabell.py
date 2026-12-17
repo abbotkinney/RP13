@@ -280,7 +280,7 @@ def decode_pcm(pcm: bytes) -> tuple[bool, list[bytes]]:
         # Coarse region boundaries are 10 ms aligned; scan the first 10 ms in
         # 1 ms increments, then use the transport decoder's 0..39 sample phase search.
         found_at = None
-        for lead in range(0, min(SAMPLE_RATE // 100, max(1, len(region) - burst_bytes + 1)), SAMPLE_RATE // 1200):
+        for lead in range(0, min((SAMPLE_RATE // 100) * 2, max(1, len(region) - burst_bytes + 1)), (SAMPLE_RATE // 1200) * 2):
             candidate = region[lead:lead + burst_bytes]
             try:
                 frame = demodulate_pcm(candidate)
