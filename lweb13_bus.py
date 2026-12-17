@@ -23,6 +23,7 @@ AMBIGUOUS_PEERS = set()
 INGRESS_TRANSPORT = "udp"
 SERIAL_SOURCE_ADDR = ("127.0.0.1", 9151)
 SERIAL_PEER_ID = None
+SERIAL_INGRESS_TRANSPORT = "rf"
 
 
 def valid(frame):
@@ -92,7 +93,8 @@ class UDPProtocol(asyncio.DatagramProtocol):
                     node = RUNTIME.nodes.get(f"rp13:{outcome.node_id}")
                     if node is not None:
                         transports = set(node.get("transports") or [])
-                        transports.add(INGRESS_TRANSPORT)
+                        ingress_transport = SERIAL_INGRESS_TRANSPORT if is_serial_ingress else INGRESS_TRANSPORT
+                        transports.add(ingress_transport)
                         node["transports"] = sorted(transports)
                         node["transport_provenance"] = "explicit-host-ingress-configuration"
                 if outcome is not None and outcome.opcode in (0x21, 0x23):
@@ -172,11 +174,12 @@ def create_runtime(args):
 
 
 async def main(args):
-    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID
+    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT
     loop = asyncio.get_running_loop()
     INGRESS_TRANSPORT = args.ingress_transport
     SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
     SERIAL_PEER_ID = args.serial_peer_id
+    SERIAL_INGRESS_TRANSPORT = args.serial_ingress_transport
     RUNTIME = create_runtime(args)
     transport, _ = await loop.create_datagram_endpoint(
         UDPProtocol, local_addr=(args.udp_host, 9150)
@@ -222,6 +225,12 @@ if __name__ == "__main__":
     parser.add_argument("--serial-source-host", default="127.0.0.1")
     parser.add_argument("--serial-source-port", type=int, default=9151)
     parser.add_argument("--serial-peer-id", type=int, help="fixed peer identity for a single-node serial RF link")
+    parser.add_argument(
+        "--serial-ingress-transport",
+        choices=("rf", "wifi", "ethernet", "usb", "udp", "websocket", "internet"),
+        default="rf",
+        help="configured transport behind the serial bridge; defaults to rf",
+    )
     parser.add_argument(
         "--ingress-transport",
         choices=("rf", "wifi", "ethernet", "usb", "udp", "websocket", "internet"),
