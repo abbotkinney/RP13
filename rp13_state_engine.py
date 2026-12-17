@@ -287,6 +287,10 @@ class StateEngine:
                 return self._result(ApplyResult.DROP_OUT_OF_BOUNDS, op,
                                     node_id=bound_peer.node_id)
         elif op == codec.OP_FAX_DELTA:
+            if not (bound_peer.caps_mask & codec.CAP_FAX):
+                return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                    node_id=bound_peer.node_id,
+                                    detail="peer did not advertise FAX capability")
             if self.fax.get(bound_peer.node_id) is None:
                 return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                     node_id=bound_peer.node_id,
