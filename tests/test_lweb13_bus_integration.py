@@ -97,6 +97,18 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:7")
         self.assertEqual(node["authorization"], "not-authorized")
         self.assertEqual(node["transports"], ["udp"])
+        self.assertEqual(node["capabilities_mask"], 0x000F)
+        self.assertEqual(node["framebuffer"]["hex"], "00" * 600)
+
+        # An admitted FAX-capable HELLO auto-installs the blank baseline.
+        # The next 13-byte row delta can therefore be applied without a host
+        # baseline-install call.
+        fax_delta = codec.pack_fax_delta(0, b"\\x80" + bytes(9))
+        await self.binary.send(fax_delta)
+        self.assertEqual(await asyncio.wait_for(self.binary.recv(), timeout=3), fax_delta)
+        snapshot = await self._next_snapshot()
+        node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:7")
+        self.assertEqual(node["framebuffer"]["hex"][:20], "80" + "00" * 9)
 
         keyframe = codec.pack_keyframe(7, 339872400, -1184491600, 2)
         await self.binary.send(keyframe)
