@@ -1,80 +1,63 @@
-"""Host-side bridge from the real UnifiedRP13Engine to the LWeb Map model.
-
-Consumes engine results and snapshots; never parses raw frames, changes RP13
-opcodes, or creates transport/radio authority. MNP is intentionally deferred.
-"""
+"""Host-side bridge from UnifiedRP13Engine to the LWeb Map model; no raw-frame parsing."""
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
-
 @dataclass(frozen=True)
 class MapRuntimeResult:
     engine_result: Any
     map_revision: int
     observation_id: str | None
-
 class LWebMapRuntime:
-    def __init__(self, rp13_engine: Any, resource_engine: Any | None = None):
-        if rp13_engine is None or not callable(getattr(rp13_engine, "process_frame", None)):
-            raise TypeError("a UnifiedRP13Engine-compatible runtime is required")
-        self.rp13_engine=rp13_engine; self.resource_engine=resource_engine
-        self.nodes={}; self.links={}; self.observations={}; self._event_sequence=0; self.revision=0
-        self.refresh_from_engine()
-
-    def process_frame(self, frame: bytes, *, now_ms: int, peer_context=None, profile: str="rp13-v1"):
-        result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile)
-        observation_id=None; outcome=getattr(result,"outcome",None)
-        reason=getattr(getattr(outcome,"reason",None),"value",None)
+    def __init__(self,rp13_engine:Any,resource_engine:Any|None=None):
+        if rp13_engine is None or not callable(getattr(rp13_engine,"process_frame",None)):raise TypeError("a UnifiedRP13Engine-compatible runtime is required")
+        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.refresh_from_engine()
+    def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1"):
+        result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile);observation_id=None;outcome=getattr(result,"outcome",None);reason=getattr(getattr(outcome,"reason",None),"value",None)
         if getattr(result,"accepted",False) is True and outcome is not None and getattr(outcome,"applied",False) is True and reason=="APPLIED":
-            self._event_sequence+=1; node_id=getattr(outcome,"node_id",None)
+            self._event_sequence+=1;node_id=getattr(outcome,"node_id",None)
             if node_id is not None:
-                observation_id=f"rp13-event:{self._event_sequence}"
-                self.observations[observation_id]={"id":observation_id,"subject":f"rp13:{node_id}","kind":f"opcode-{outcome.opcode}","source":"rp13-engine","observed_at_ms":int(now_ms),"evidence":"observed","memory":"operational","detail":"Accepted and applied by UnifiedRP13Engine"}
+                observation_id=f"rp13-event:{self._event_sequence}";self.observations[observation_id]={"id":observation_id,"subject":f"rp13:{node_id}","kind":f"opcode-{outcome.opcode}","source":"rp13-engine","observed_at_ms":int(now_ms),"evidence":"observed","memory":"operational","detail":"Accepted and applied by UnifiedRP13Engine"}
             self.refresh_from_engine()
             if node_id is not None and f"rp13:{node_id}" in self.nodes:self.nodes[f"rp13:{node_id}"]["last_seen_ms"]=int(now_ms)
         return MapRuntimeResult(result,self.revision,observation_id)
-
     def refresh_from_engine(self):
-        state=self.rp13_engine.snapshot(); next_nodes={}
-        gps={int(row["node_id"]):row for row in state.get("gps",[])}
-        peers={int(row["node_id"]) for row in state.get("peer_table",[])}
-        for node_id in sorted(peers|set(gps)):
-            p=gps.get(node_id); key=f"rp13:{node_id}"
-            next_nodes[key]={"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node","source":"rp13-engine","source_record_id":str(node_id),"lat":p["lat_e7"]/1e7 if p else None,"lon":p["lon_e7"]/1e7 if p else None,"state_id":p.get("state_id") if p else None,"evidence":"observed","memory":"operational","trust":"engine-admitted","availability":"locally-observed","authorization":"not-authorized","last_seen_ms":None}
-        self.nodes={k:v for k,v in self.nodes.items() if v.get("source")!="rp13-engine"}; self.nodes.update(next_nodes); self.revision+=1
-        return self.snapshot()
-
+        state=self.rp13_engine.snapshot();next_nodes={};gps={int(r["node_id"]):r for r in state.get("gps",[])};peers={int(r["node_id"]):r for r in state.get("peer_table",[])}
+        for node_id in sorted(set(peers)|set(gps)):
+            p=gps.get(node_id);peer=peers.get(node_id,{});key=f"rp13:{node_id}"
+            next_nodes[key]={"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node","source":"rp13-engine","source_record_id":str(node_id),"lat":p["lat_e7"]/1e7 if p else None,"lon":p["lon_e7"]/1e7 if p else None,"state_id":p.get("state_id") if p else None,"evidence":"observed","memory":"operational","trust":"engine-admitted","availability":"locally-observed","authorization":"not-authorized","last_seen_ms":peer.get("last_seen_ms")}
+        self.nodes={k:v for k,v in self.nodes.items() if v.get("source")!="rp13-engine"};self.nodes.update(next_nodes);self.revision+=1;return self.snapshot()
     def import_cmom(self,bundle):
         if not isinstance(bundle,dict):raise TypeError("CMOM bundle must be a mapping")
         for r in bundle.get("nodes",[]):
             sid=r.get("id",r.get("node_id"))
             if sid is None:continue
-            key=f"cmom:{sid}"; self.nodes[key]={"id":key,"label":r.get("label",r.get("name",str(sid))),"kind":r.get("kind","cmom-entity"),"source":"cmom","source_record_id":str(sid),"lat":r.get("latitude",r.get("lat")),"lon":r.get("longitude",r.get("lon")),"evidence":r.get("evidence","declared"),"memory":r.get("memory","operational"),"trust":r.get("verification","unknown"),"authorization":"not-authorized"}
+            key=f"cmom:{sid}";lat=r.get("latitude",r.get("lat"));lon=r.get("longitude",r.get("lon"))
+            if (lat is None)!=(lon is None) or (lat is not None and (not -90<=lat<=90 or not -180<=lon<=180)):lat=lon=None
+            self.nodes[key]={"id":key,"label":r.get("label",r.get("name",str(sid))),"kind":r.get("kind","cmom-entity"),"source":"cmom","source_record_id":str(sid),"lat":lat,"lon":lon,"evidence":r.get("evidence","declared"),"memory":r.get("memory","operational"),"trust":r.get("verification","unknown"),"authorization":"not-authorized"}
         ids={r["id"] for r in self.nodes.values() if r["source"]=="cmom"}
         for r in bundle.get("links",[]):
             src,dst=r.get("from",r.get("source_id")),r.get("to",r.get("target_id"))
             if src is None or dst is None:continue
             a,b=f"cmom:{src}",f"cmom:{dst}"
             if a in ids and b in ids and a!=b:
-                key=f"cmom-link:{r.get('id',str(src)+':'+str(dst))}"; self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind",r.get("relationship","cmom-relationship")),"source":"cmom","evidence":r.get("evidence","declared"),"authorization":"not-authorized"}
-        self.revision+=1; return self.snapshot()
-
+                key=f"cmom-link:{r.get('id',str(src)+':'+str(dst))}";self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind",r.get("relationship","cmom-relationship")),"source":"cmom","evidence":r.get("evidence","declared"),"authorization":"not-authorized"}
+        self.revision+=1;return self.snapshot()
     def import_rlink(self,bundle):
         if not isinstance(bundle,dict):raise TypeError("R-LINK bundle must be a mapping")
         ids=set()
         for r in bundle.get("nodes",[]):
             sid=r.get("id")
             if sid is None:continue
-            key=f"rlink:{sid}"; ids.add(key); self.nodes[key]={"id":key,"label":r.get("label",str(sid)),"kind":"rlink-endpoint","source":"rlink","source_record_id":str(sid),"lat":r.get("lat"),"lon":r.get("lon"),"evidence":r.get("evidence","observed"),"trust":r.get("identity_status","unknown"),"availability":r.get("availability","discovered-only"),"authorization":"not-authorized"}
+            key=f"rlink:{sid}";ids.add(key);lat=r.get("lat");lon=r.get("lon")
+            if (lat is None)!=(lon is None) or (lat is not None and (not -90<=lat<=90 or not -180<=lon<=180)):lat=lon=None
+            self.nodes[key]={"id":key,"label":r.get("label",str(sid)),"kind":"rlink-endpoint","source":"rlink","source_record_id":str(sid),"lat":lat,"lon":lon,"evidence":r.get("evidence","observed"),"trust":r.get("identity_status","unknown"),"availability":r.get("availability","discovered-only"),"authorization":"not-authorized"}
         for r in bundle.get("links",[]):
             a,b=f"rlink:{r.get('from')}",f"rlink:{r.get('to')}"
             if a in ids and b in ids and a!=b:
-                key=f"rlink-link:{r.get('id',a+':'+b)}"; self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind","route-link"),"source":"rlink","evidence":r.get("evidence","observed"),"authorization":"not-authorized"}
-        self.revision+=1; return self.snapshot()
-
+                key=f"rlink-link:{r.get('id',a+':'+b)}";self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind","route-link"),"source":"rlink","evidence":r.get("evidence","observed"),"authorization":"not-authorized"}
+        self.revision+=1;return self.snapshot()
     def resolve_resource(self,engine_result,*,now_s:int,policy=None):
         if self.resource_engine is None:raise RuntimeError("LWeb Resource Engine is not attached")
         return self.resource_engine.resolve_rp13_event(engine_result,now_s=now_s,policy=policy)
-
     def snapshot(self):
         return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":{"enabled":False,"deferred_to":"Version 3"}}
