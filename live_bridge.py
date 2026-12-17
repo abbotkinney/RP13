@@ -101,7 +101,7 @@ async def serial_reader():
         await asyncio.sleep(0.005)
 
 
-def capture_rows(cap, tick):
+def capture_rows(cap, tick, simulate=False):
     rows = [bytearray(10) for _ in range(H)]
     if cap is not None:
         ok, frame = cap.read()
@@ -113,9 +113,10 @@ def capture_rows(cap, tick):
                     if small[y, x] > 120:
                         rows[y][x >> 3] |= 1 << (7 - (x & 7))
             return rows
-    for y in range(H):
-        x = (tick + y * 2) % W
-        rows[y][x >> 3] |= 1 << (7 - (x & 7))
+    if simulate:
+        for y in range(H):
+            x = (tick + y * 2) % W
+            rows[y][x >> 3] |= 1 << (7 - (x & 7))
     return rows
 
 
@@ -129,11 +130,17 @@ async def ws_handler(ws):
 
 async def run_loop(args, cap):
     reader_task = asyncio.create_task(serial_reader()) if SER is not None else None
+    produce_local_node = args.simulate or cap is not None
     tick = 0
     started = time.monotonic()
     last_hello = 0
     try:
+        if not produce_local_node:
+            print("No synthetic node traffic enabled; forwarding only validated serial RX frames.")
         while True:
+            if not produce_local_node:
+                await asyncio.sleep(0.5)
+                continue
             tick += 1
             uptime = int(time.monotonic() - started)
             if uptime - last_hello >= 10:
@@ -149,7 +156,7 @@ async def run_loop(args, cap):
                     DLAT, DLON, COLS, ROWS
                 )
                 await emit(table_ptr(idx, dx, dy, tick & 0xffff))
-            rows = capture_rows(cap, tick)
+            rows = capture_rows(cap, tick, args.simulate)
             for y, row in enumerate(rows):
                 if row != PREV[y]:
                     await emit(fax_delta(y, PREV[y], row))
@@ -185,10 +192,14 @@ async def main(args):
         SER = serial.Serial(args.serial, 115200, timeout=0)
         SERIAL_UDP = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         SERIAL_UDP.bind((args.serial_source_host, args.serial_source_port))
-    cap = cv2.VideoCapture(args.camera) if cv2 is not None and not args.simulate else None
-    if cap is not None and not cap.isOpened():
-        cap.release()
-        cap = None
+    cap = None
+    if args.camera is not None and not args.simulate:
+        if cv2 is None:
+            raise SystemExit("Install opencv-python to use --camera")
+        cap = cv2.VideoCapture(args.camera)
+        if not cap.isOpened():
+            cap.release()
+            raise SystemExit("Unable to open requested camera")
     print(f"RP13 v1 node={args.node} anchors={len(ANCHORS)} table_hash=0x{TABLE_HASH:08x}")
     print("Host bus UDP target %s:%d" % UDP_TARGET)
     if SER:
@@ -205,7 +216,7 @@ if __name__ == "__main__":
     parser.add_argument("--serial")
     parser.add_argument("--serial-source-host", default="127.0.0.1")
     parser.add_argument("--serial-source-port", type=int, default=9151)
-    parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--camera", type=int, default=None)
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument("--lat", type=float, default=34.0)
     parser.add_argument("--lon", type=float, default=-118.45)
