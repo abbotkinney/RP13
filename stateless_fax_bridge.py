@@ -8,8 +8,7 @@ happens in an isolated engine; live peer state is never partially mutated.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
-from typing import Callable, Iterable
+from typing import Callable
 
 import rp13_codec as codec
 from lweb_map_runtime import LWebMapRuntime
@@ -110,15 +109,9 @@ def diff_600b_to_rp13_deltas(baseline: bytes, target: bytes) -> list[bytes]:
 
 @dataclass(frozen=True)
 class FaxTransfer:
-    """Transfer manifest is local adapter metadata, not a new RP13 wire packet."""
+    """One self-contained image snapshot; grouping metadata is outside RP13."""
     sender_node_id: int
-    baseline_sha256: str
-    target_sha256: str
     frames: tuple[bytes, ...]
-
-    @property
-    def complete_frame_count(self) -> int:
-        return len(self.frames)
 
 
 class FaxTransferError(ValueError):
@@ -159,13 +152,12 @@ class StatelessFaxResourceBridge:
         *,
         sender_node_id: int,
         uptime_s: int,
-        baseline_600b: bytes,
         image_600b: bytes,
         transport_send_fn: Callable[[bytes], object] | None = None,
     ) -> FaxTransfer:
-        """Build a complete 61-frame RP13 transfer and optionally hand off each frame."""
-        if len(baseline_600b) != FRAMEBUFFER_BYTES or len(image_600b) != FRAMEBUFFER_BYTES:
-            raise ValueError("baseline and image must each be exactly 600 bytes")
+        """Build a complete 61-frame snapshot against a deterministic zero baseline."""
+        if len(image_600b) != FRAMEBUFFER_BYTES:
+            raise ValueError("image must be exactly 600 bytes")
         if not 1 <= sender_node_id <= 0xFFFE:
             raise ValueError("sender_node_id must be in 1..65534")
         hello = codec.pack_hello(
@@ -174,34 +166,26 @@ class StatelessFaxResourceBridge:
             table_hash=self.rp13.anchor_hash,
             uptime_s=uptime_s,
         )
-        frames = (hello, *diff_600b_to_rp13_deltas(baseline_600b, image_600b))
+        # Every snapshot starts from zero, so previous peer state is neither
+        # required nor trusted. All 60 rows are sent for completeness checking.
+        frames = (hello, *diff_600b_to_rp13_deltas(bytes(FRAMEBUFFER_BYTES), image_600b))
         if len(frames) != FRAMES_PER_TRANSFER or any(len(frame) != codec.FRAME_SIZE for frame in frames):
             raise AssertionError("internal transfer framing invariant failed")
         if transport_send_fn is not None:
             for frame in frames:
                 transport_send_fn(frame)
-        return FaxTransfer(
-            sender_node_id=sender_node_id,
-            baseline_sha256=hashlib.sha256(baseline_600b).hexdigest(),
-            target_sha256=hashlib.sha256(image_600b).hexdigest(),
-            frames=tuple(frames),
-        )
+        return FaxTransfer(sender_node_id=sender_node_id, frames=tuple(frames))
 
     def receive_and_publish(
         self,
         *,
         transfer: FaxTransfer,
-        baseline_600b: bytes,
         resource_path: str,
         now_ms: int,
     ) -> ResourceManifest:
         """Validate and reconstruct in isolation, then publish one complete snapshot."""
         if not isinstance(transfer, FaxTransfer):
             raise TypeError("transfer must be a FaxTransfer")
-        if len(baseline_600b) != FRAMEBUFFER_BYTES:
-            raise FaxTransferError("receiver baseline must be exactly 600 bytes")
-        if hashlib.sha256(baseline_600b).hexdigest() != transfer.baseline_sha256:
-            raise FaxTransferError("receiver baseline digest does not match sender baseline")
         if len(transfer.frames) != FRAMES_PER_TRANSFER:
             raise FaxTransferError("transfer must contain HELLO plus exactly 60 row frames")
         if not isinstance(now_ms, int) or isinstance(now_ms, bool) or now_ms < 0:
@@ -218,7 +202,7 @@ class StatelessFaxResourceBridge:
         # transfer cannot alter the live RP13 peer lease or framebuffer.
         anchors_bin = b"".join(codec.pack_anchor(lat, lon) for lat, lon in self.rp13.state.anchors)
         staging = UnifiedRP13Engine(anchors_bin)
-        staging.install_fax_baseline(transfer.sender_node_id, baseline_600b)
+        staging.install_fax_baseline(transfer.sender_node_id, bytes(FRAMEBUFFER_BYTES))
         stage_runtime = LWebMapRuntime(staging)
         hello_result = stage_runtime.process_frame(
             transfer.frames[0], now_ms=now_ms,
@@ -246,9 +230,6 @@ class StatelessFaxResourceBridge:
         if seen_rows != set(range(FRAMEBUFFER_HEIGHT)):
             raise FaxTransferError("fax transfer is incomplete: not all 60 rows arrived")
         reconstructed = bytes(staging.state.fax[transfer.sender_node_id])
-        if hashlib.sha256(reconstructed).hexdigest() != transfer.target_sha256:
-            raise FaxTransferError("reconstructed image digest does not match transfer target")
-
         path = resource_path.strip("/")
         if not path or any(part in ("", ".", "..") for part in path.split("/")):
             raise ValueError("resource_path must contain non-empty canonical path segments")
