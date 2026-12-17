@@ -121,6 +121,10 @@ export function buildRadioDirectoryBundle({ now = Date.now() } = {}) {
       provenance: "Official club website",
       metadata: {
         established: 1987,
+        arrlAffiliationDate: "1986-08-23",
+        reportedMembers: 15,
+        annualReportDate: "2026-04-17",
+        arrlDirectoryUrl: "https://www.arrl.org/Groups/view/westside-amateur-radio-club",
         weeklyNets: [
           "Wednesday 20:00 local · 445.600 MHz, −5 MHz, PL 131.8",
           "Thursday 19:30 local · 449.700 MHz, −5 MHz, PL 131.8"
