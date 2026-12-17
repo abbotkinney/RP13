@@ -10,7 +10,7 @@
 - `cgpu-cpu.js`: CPU backend for copy, XOR, and FAX framebuffer row transforms.
 - `cgpu-webgpu.js`: optional browser WebGPU adapter with device discovery, capability reporting, buffer copy, XOR/FAX compute dispatch, bounded temporary allocations, and device-loss status.
 - `cgpu-runtime.js`: backend selection, automatic CPU/GPU crossover threshold, CPU fallback, and default bitwise comparison of GPU output against CPU reference.
-- `cgpu-schedule.js`: bounded reverse-resource dependency expansion and deterministic task-DAG ordering. It is explicitly plan-only.
+- `cgpu-schedule.js`: validates full SHA-256 RIDs, performs bounded reverse-resource dependency expansion, computes deterministic task-DAG order, and blocks plans when required input RIDs are unavailable. It is explicitly plan-only.
 - `tests/cgpu.test.js`: CPU operation, FAX boundary, duplicate row, receipt, reverse dependency, task ordering, cycle and schedule-bound tests.
 - CI runs the C-GPU tests separately from the existing map tests.
 
