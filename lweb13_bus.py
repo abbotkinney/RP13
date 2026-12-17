@@ -19,6 +19,7 @@ TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
 RUNTIME = None
 PEER_IDS = {}
+AMBIGUOUS_PEERS = set()
 INGRESS_TRANSPORT = "udp"
 SERIAL_SOURCE_ADDR = ("127.0.0.1", 9151)
 SERIAL_PEER_ID = None
@@ -78,12 +79,14 @@ class UDPProtocol(asyncio.DatagramProtocol):
             )
             if result.engine_result.accepted:
                 if not is_serial_ingress and decoded["opcode"] == 0x01 and explicit_id is not None:
-                    existing = PEER_IDS.get(addr)
-                    if addr not in PEER_IDS:
-                        PEER_IDS[addr] = explicit_id
-                    elif existing != explicit_id:
-                        PEER_IDS.pop(addr, None)
-                        print("UDP PEER CONTEXT AMBIGUOUS", addr, "multiple RP13 HELLO identities; no-ID frames will be rejected")
+                    if addr not in AMBIGUOUS_PEERS:
+                        existing = PEER_IDS.get(addr)
+                        if addr not in PEER_IDS:
+                            PEER_IDS[addr] = explicit_id
+                        elif existing != explicit_id:
+                            PEER_IDS.pop(addr, None)
+                            AMBIGUOUS_PEERS.add(addr)
+                            print("UDP PEER CONTEXT AMBIGUOUS", addr, "multiple RP13 HELLO identities; no-ID frames will be rejected")
                 outcome = result.engine_result.outcome
                 if outcome is not None and outcome.node_id is not None:
                     node = RUNTIME.nodes.get(f"rp13:{outcome.node_id}")
