@@ -177,7 +177,7 @@ async def main(args):
     print("RP13 wire: one 13-byte binary frame per message; plaintext prototype.")
     try:
         async with websockets.serve(
-            ws_handler, args.ws_host, args.ws_port, max_size=13
+            ws_handler, args.ws_host, args.ws_port, max_size=1024
         ):
             if RUNTIME is None:
                 await asyncio.Future()
