@@ -134,6 +134,11 @@ This is an in-process frame exchange, not a physical transport test. Its transpo
 `lorabell.py` adds the LoraBell host CLI for the local 2600+1850 Hz supervisory wake pattern, a voice-plus-RP13 audio-FSK telemetry demonstration, and offline frame/80x60 diagnostic preview. It reuses `rp13_codec.py` and `audio_fsk_transport.py`; it does not change the RP13 13-byte wire format or combine RP13 with RP13E. See [LORABELL.md](LORABELL.md) for the transport profile, usage, limitations, safety boundary and tests. The current decoder handles intentionally separated WAV bursts; live microphone acquisition and physical acoustic/RF validation are not yet implemented.
 
 
+### Transactional fax-to-resource bridge
+
+`stateless_fax_bridge.py` converts a WEFAX grayscale image into the canonical 80×60 / 600-byte RP13 framebuffer, emits the existing 13-byte `HELLO` + `FAX_DELTA` frames, and publishes only after isolated reconstruction verifies all 60 rows and the final image digest. It uses the existing audio-FSK transport through a frame callback; it adds no RP13 opcode or packet codec. The receiver stages in a temporary engine so incomplete transfers cannot mutate live peer state. See [STATELESS_FAX_BRIDGE.md](STATELESS_FAX_BRIDGE.md) for the contract and limits.
+
+
 LoraBell also includes a separate continuous HF WEFAX image receiver (`wefax_modem.py`) with `lorabell.py wefax-decode`; it is distinct from RP13 audio-FSK packet transport. See [LORABELL.md](LORABELL.md) for its initial profile and explicit validation limits.
 
 
