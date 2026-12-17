@@ -327,8 +327,11 @@ class StateEngine:
                                          hello_expires_at_ms=now_ms + self.peer_lease_ms)
             # A FAX-capable peer starts from a deterministic blank baseline.
             # Never overwrite a baseline explicitly installed by the host.
-            if decoded["caps_mask"] & codec.CAP_FAX and node not in self.fax:
-                self.fax[node] = bytearray(600)
+            if decoded["caps_mask"] & codec.CAP_FAX:
+                if node not in self.fax:
+                    self.fax[node] = bytearray(600)
+            else:
+                self.fax.pop(node, None)
             self._expired_peers.discard(node)
             return self._result(ApplyResult.APPLIED, op, node_id=node,
                                 value={"table_match": decoded["table_hash"] == self.anchor_hash})
