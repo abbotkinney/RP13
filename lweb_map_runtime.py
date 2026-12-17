@@ -25,7 +25,14 @@ class LWebMapRuntime:
         for node_id in sorted(set(peers)|set(gps)):
             p=gps.get(node_id);peer=peers.get(node_id,{});key=f"rp13:{node_id}"
             next_nodes[key]={"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node","source":"rp13-engine","source_record_id":str(node_id),"lat":p["lat_e7"]/1e7 if p else None,"lon":p["lon_e7"]/1e7 if p else None,"state_id":p.get("state_id") if p else None,"evidence":"observed","memory":"operational","trust":"engine-admitted","availability":"locally-observed","authorization":"not-authorized","last_seen_ms":peer.get("last_seen_ms")}
-        self.nodes={k:v for k,v in self.nodes.items() if v.get("source")!="rp13-engine"};self.nodes.update(next_nodes);self.revision+=1;return self.snapshot()
+        stale={k for k,v in self.nodes.items() if v.get("source")=="rp13-engine" and k not in next_nodes}
+        for key in stale: del self.nodes[key]
+        for key,value in next_nodes.items():
+            prior=self.nodes.get(key,{})
+            if prior.get("last_seen_ms") is not None and value.get("last_seen_ms") is None:
+                value["last_seen_ms"]=prior["last_seen_ms"]
+            self.nodes[key]=value
+        self.revision+=1;return self.snapshot()
     def import_cmom(self,bundle):
         if not isinstance(bundle,dict):raise TypeError("CMOM bundle must be a mapping")
         for r in bundle.get("nodes",[]):
@@ -50,11 +57,11 @@ class LWebMapRuntime:
             if sid is None:continue
             key=f"rlink:{sid}";ids.add(key);lat=r.get("lat");lon=r.get("lon")
             if (lat is None)!=(lon is None) or (lat is not None and (not -90<=lat<=90 or not -180<=lon<=180)):lat=lon=None
-            self.nodes[key]={"id":key,"label":r.get("label",str(sid)),"kind":"rlink-endpoint","source":"rlink","source_record_id":str(sid),"lat":lat,"lon":lon,"evidence":r.get("evidence","observed"),"trust":r.get("identity_status","unknown"),"availability":r.get("availability","discovered-only"),"authorization":"not-authorized"}
+            self.nodes[key]={"id":key,"label":r.get("label",str(sid)),"kind":"rlink-endpoint","source":"rlink","source_record_id":str(sid),"lat":lat,"lon":lon,"evidence":r.get("evidence","observed"),"trust":r.get("identity_status","unknown"),"availability":r.get("availability","discovered-only"),"membership":r.get("membership","unknown"),"delivery_mode":r.get("delivery_mode","unknown"),"transports":list(r.get("transports") or []),"last_round_trip_ms":r.get("last_round_trip_ms"),"round_trip_ms":r.get("round_trip_ms"),"capacity":r.get("capacity"),"reliability":r.get("reliability"),"provenance":r.get("provenance","rlink-normalized-record"),"authorization":"not-authorized"}
         for r in bundle.get("links",[]):
             a,b=f"rlink:{r.get('from')}",f"rlink:{r.get('to')}"
             if a in ids and b in ids and a!=b:
-                key=f"rlink-link:{r.get('id',a+':'+b)}";self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind","route-link"),"source":"rlink","evidence":r.get("evidence","observed"),"authorization":"not-authorized"}
+                key=f"rlink-link:{r.get('id',a+':'+b)}";self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind","route-link"),"source":"rlink","evidence":r.get("evidence","observed"),"state":r.get("state","discovered"),"transport":r.get("transport","unknown"),"delivery_mode":r.get("delivery_mode","unknown"),"last_round_trip_ms":r.get("last_round_trip_ms"),"round_trip_ms":r.get("round_trip_ms"),"capacity":r.get("capacity"),"reliability":r.get("reliability"),"provenance":r.get("provenance","rlink-normalized-record"),"authorization":"not-authorized"}
         self.revision+=1;return self.snapshot()
     def resolve_resource(self,engine_result,*,now_s:int,policy=None):
         """Resolve through Resource Engine and splice its resource record into topology."""
