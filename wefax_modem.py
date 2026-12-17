@@ -183,6 +183,23 @@ def find_stop_tone(gray: list[float], sample_rate: int, start: int) -> int | Non
     return None
 
 
+def find_aligned_stop_boundary(
+    gray: list[float], sample_rate: int, image_start: int, line_period: float
+) -> int | None:
+    """Return a stop boundary only when the 450 Hz marker aligns with a scan line."""
+    if not math.isfinite(line_period) or line_period <= 0:
+        return None
+    stop = find_stop_tone(gray, sample_rate, image_start)
+    if stop is None:
+        return None
+    line_count = int(round((stop - image_start) / line_period))
+    if line_count < 1:
+        return None
+    boundary = int(round(image_start + line_count * line_period))
+    tolerance = max(int(sample_rate * 0.025), int(line_period * 0.02))
+    return boundary if abs(stop - boundary) <= tolerance else None
+
+
 def _resample_line(line: list[float], width: int) -> bytes:
     if not line:
         raise WefaxDecodeError("empty image scan line")
@@ -221,13 +238,13 @@ def decode_pcm(
         raise ValueError("max_lines must be in 1..10000")
     gray = fm_discriminator(pcm, sample_rate)
     image_start, line_period = _find_phasing_train(gray, sample_rate, lpm, phasing_lines)
-    stop_start = find_stop_tone(gray, sample_rate, image_start)
+    stop_boundary = find_aligned_stop_boundary(
+        gray, sample_rate, image_start, line_period
+    )
     marker = int(round(sample_rate * line_marker_ms / 1000.0))
-    image_limit = min(len(gray), stop_start if stop_start is not None else len(gray))
+    image_limit = min(len(gray), stop_boundary if stop_boundary is not None else len(gray))
     span_lines = max(0.0, (image_limit - image_start) / line_period)
-    # A stop marker follows a complete scan line; round its measured boundary
-    # to that line count. Without a stop marker, only count complete lines.
-    available = max(0, int(round(span_lines)) if stop_start is not None else int(span_lines))
+    available = max(0, int(round(span_lines)) if stop_boundary is not None else int(span_lines))
     rows = min(max_lines, available)
     if rows < 1:
         raise WefaxDecodeError("phasing found but no complete image scan lines follow")
