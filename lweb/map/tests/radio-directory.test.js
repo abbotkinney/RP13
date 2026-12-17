@@ -6,7 +6,7 @@ import { normalizeNode, normalizeLink, deriveNetworkState } from "../map-model.j
 test("West LA amateur-radio directory is explicit discovery, not live membership", () => {
   const bundle = buildRadioDirectoryBundle({ now: 1_800_000_000_000 });
   assert.equal(bundle.source.id, RADIO_DIRECTORY_SOURCE.id);
-  assert.equal(bundle.nodes.length, 5);
+  assert.equal(bundle.nodes.length, 8);
   assert.equal(bundle.links.length, 3);
   const nodes = bundle.nodes.map(normalizeNode);
   for (const node of nodes) {
@@ -51,4 +51,17 @@ test("433.775 MHz LoRa APRS candidate is mapped as a stale directory record", ()
   assert.ok(node.metadata.lastPositionAgeDaysAtBuild >= 50);
   assert.equal(node.authorization, "not-authorized");
   assert.equal(node.evidence, "declared");
+});
+
+test("ARRL club records retain their source dates and published participation details", () => {
+  const bundle = buildRadioDirectoryBundle({ now: Date.UTC(2026, 11, 17) });
+  const byId = new Map(bundle.nodes.map(node => [node.id, normalizeNode(node)]));
+  assert.equal(byId.get("external:ham:w6trw").metadata.reportedMembers, 95);
+  assert.equal(byId.get("external:ham:w6trw").metadata.annualReportDate, "2025-03-17");
+  assert.equal(byId.get("external:ham:la-arc-w6pch").metadata.reportedMembers, 37);
+  assert.equal(byId.get("external:ham:la-arc-w6pch").metadata.meeting, "First Sunday monthly, 14:00 Pacific, via Zoom");
+  assert.equal(byId.get("external:ham:westside-amateur-radio-club").metadata.reportedMembers, 15);
+  assert.equal(byId.get("external:ham:valbarc-ac6va").metadata.reportedMembersApprox, 30);
+  assert.equal(byId.get("external:ham:valbarc-ac6va").metadata.visitorsWelcome, true);
+  assert.ok([...byId.values()].every(node => node.authorization === "not-authorized"));
 });
