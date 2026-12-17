@@ -156,7 +156,7 @@ export function buildRadioDirectoryBundle({ now = Date.now() } = {}) {
         address: "1832 Wilshire Blvd, Santa Monica, CA 90403",
         schedule: "First Saturday of each month, 08:00–09:30 local"
       }
-    }
+    },
     {
       id: "external:ham:w6trw",
       label: "W6TRW Amateur Radio Club",
