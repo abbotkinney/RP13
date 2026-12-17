@@ -158,3 +158,14 @@ See `CHIRP-ALPHABET.md`, `CHIRP-DATA-FRAME.md`, and `CHIRP-SX1262-BRIDGE.md`. Te
 ## Phone-friendly local access
 
 The free local HTTPS/WSS deployment is documented in `docs/PHONE-LOCAL-HTTPS.md` and `deploy/Caddyfile`. The browser can connect through a same-origin secure WebSocket without a hosted relay service. This is a LAN deployment path, not public hosting.
+
+
+### Stateless CDF-to-resource binding
+
+`chirp_data_resource_bridge.py` binds a fully reassembled CDF `KIND_OBJECT` to a versioned LWeb resource. It keeps CDF fragmentation/reassembly separate from RP13 state admission, rejects anonymous sources and wrong destinations, and publishes nothing until the complete object is present. Its receipt records the CDF source ID and sequence, while the resource engine supplies the content hash and monotonic revision. The CDF source ID is provenance metadata, not authenticated identity; the receipt explicitly says `transport-unverified`. The receiver's assembler is bounded and expiring.
+
+Run its tests with the full Python suite: `python -m unittest discover -s tests -v`.
+
+## R-LINK compatibility boundary
+
+`RLINK-COMPATIBILITY-BOUNDARY.md` records the protocol boundary: RP13 remains the unchanged 13-byte legacy frame; R-LINK may normalize and carry it but must not reinterpret or silently expand it; RP13E remains a separate security profile. Carrying raw RP13 through R-LINK does not make the frame authenticated.
