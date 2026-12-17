@@ -16,5 +16,12 @@ class AudioFskTests(unittest.TestCase):
         frame = bytes.fromhex("230007010256454e4943450000")
         self.assertEqual(demodulate_pcm(modulate_pcm(frame)), frame)
 
+    def test_pcm_round_trip_with_leading_sample_offset(self):
+        frame = bytes.fromhex("230007010256454e4943450000")
+        pcm = modulate_pcm(frame)
+        for offset in (1, 7, 19, 39):
+            with self.subTest(offset=offset):
+                self.assertEqual(demodulate_pcm(bytes(offset * 2) + pcm), frame)
+
 if __name__ == "__main__":
     unittest.main()
