@@ -112,6 +112,9 @@ class StateEngineAdmissionTests(unittest.TestCase):
         self.engine.install_fax_baseline(7, custom)
         self.apply_(c.pack_hello(7, caps, self.engine.anchor_hash, 2))
         self.assertEqual(bytes(self.engine.fax[7]), custom)
+        self.apply_(c.pack_hello(7, c.CAP_TABLE, self.engine.anchor_hash, 3))
+        self.assertNotIn(7, self.engine.fax)
+        self.assertEqual(self.engine.peers[7].caps_mask, c.CAP_TABLE)
 
     def test_keyframe_lease_renewal_preserves_fax_capability(self):
         self.apply_(c.pack_hello(7, c.CAP_FAX, self.engine.anchor_hash, 1))
