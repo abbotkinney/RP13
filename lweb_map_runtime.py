@@ -57,7 +57,23 @@ class LWebMapRuntime:
                 key=f"rlink-link:{r.get('id',a+':'+b)}";self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind","route-link"),"source":"rlink","evidence":r.get("evidence","observed"),"authorization":"not-authorized"}
         self.revision+=1;return self.snapshot()
     def resolve_resource(self,engine_result,*,now_s:int,policy=None):
+        """Resolve through Resource Engine and splice its resource record into topology."""
         if self.resource_engine is None:raise RuntimeError("LWeb Resource Engine is not attached")
-        return self.resource_engine.resolve_rp13_event(engine_result,now_s=now_s,policy=policy)
+        result=self.resource_engine.resolve_rp13_event(engine_result,now_s=now_s,policy=policy)
+        outcome=getattr(engine_result,"outcome",None)
+        if outcome is None:return result
+        status=getattr(getattr(result,"status",None),"value",str(getattr(result,"status","unknown")))
+        subject=f"rp13:{outcome.node_id}" if getattr(outcome,"node_id",None) is not None else None
+        observation_id=f"resource-resolution:{self._event_sequence}:{status}"
+        if status in {"FOUND_LOCAL_CURRENT","FOUND_LOCAL_STALE","FOUND_PEER_VERIFIED","FOUND_GATEWAY_VERIFIED"} and result.rid:
+            resource_id=f"resource:{result.rid}"
+            self.nodes[resource_id]={"id":resource_id,"label":result.canonical_name or result.rid,"kind":"lweb-resource","source":"lweb-resource-engine","source_record_id":result.rid,"evidence":"resolved","memory":"operational","trust":result.verification,"availability":status.lower().replace("_","-"),"authorization":"not-authorized","metadata":{"rid":result.rid,"cid":result.cid,"revision":result.revision,"mediaType":result.media_type,"schemaId":result.schema_id,"schemaVersion":result.schema_version,"publisher":result.publisher,"freshness":result.freshness,"verification":result.verification,"provenance":result.provenance,"resolveStatus":status}}
+            if subject is not None and subject in self.nodes:
+                link_id=f"rp13-resource:{outcome.node_id}:{outcome.page_id}:{outcome.slot_id}:{result.rid}"
+                self.links[link_id]={"id":link_id,"from":subject,"to":resource_id,"kind":"rp13-resource-binding","source":"lweb-resource-engine","evidence":"resolved","authorization":"not-authorized","metadata":{"pageId":outcome.page_id,"slotId":outcome.slot_id,"resolveStatus":status}}
+        if subject is not None:
+            self.observations[observation_id]={"id":observation_id,"subject":subject,"kind":"resource-resolution","source":"lweb-resource-engine","observed_at_ms":int(now_s)*1000,"evidence":"observed","memory":"operational","detail":f"{status}: {result.detail or result.canonical_name or 'resource resolution attempted'}"}
+        self.revision+=1
+        return result
     def snapshot(self):
         return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":{"enabled":False,"deferred_to":"Version 3"}}
