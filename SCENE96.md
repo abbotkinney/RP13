@@ -67,12 +67,15 @@ The existing audio carrier is retained instead of introducing a second incompati
 
 `audio_fsk_bridge.py` decodes one frame from each WAV and forwards it to the local bus. Defaults match `lweb13_bus.py`: bind source UDP port 9151 and send to destination UDP port 9150. For single-peer RF/serial ingress, the bus's `--serial-peer-id` must match the HELLO identity carried in the WAV.
 
-Example startup in two processes:
+Generate a self-hydrating HELLO plus two FAX row WAVs, then forward them through the bus:
 
 ```sh
-python lweb13_bus.py --anchors anchors.bin --serial-peer-id 8
-python audio_fsk_bridge.py capture.wav
+python generate_wav_fixtures.py --anchors anchors.bin --node-id 7
+python lweb13_bus.py --anchors anchors.bin --serial-peer-id 7
+python audio_fsk_bridge.py audio-fixtures/*.wav
 ```
+
+The bus and fixture generator must use the same `anchors.bin`; the configured serial peer ID must match the HELLO node ID. A custom capture can be forwarded with the same bridge command.
 
 The bridge sends each WAV once. It does not yet implement microphone streaming, acknowledgements, retransmission, burst sequencing, or sample-clock drift recovery. RP13 FAX XOR deltas are not idempotent, so a caller must not blindly replay the same WAV. Audio/UDP success does not prove a physical acoustic or RF link.
 
