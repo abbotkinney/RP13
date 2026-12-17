@@ -14,9 +14,9 @@ from enum import Enum
 from typing import Any, Callable
 
 
-_HEX64 = re.compile(r"[0-9a-f]{64}\\Z")
-_AUTHORITY = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,126}[a-z0-9])?\\Z")
-_ALLOWED_MEDIA = re.compile(r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+\\Z")
+_HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+_AUTHORITY = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,126}[a-z0-9])?\Z")
+_ALLOWED_MEDIA = re.compile(r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+\Z")
 
 
 class ResourceError(ValueError):
