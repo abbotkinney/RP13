@@ -66,8 +66,11 @@ def encode_scene96_manifest(
             for key, value in sorted(tracks.items())
         },
     }
-    return json.dumps(body, ensure_ascii=True, sort_keys=True,
-                      separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(body, ensure_ascii=True, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    if len(encoded) > 131072:
+        raise Scene96ResourceError("Scene96 manifest exceeds 128 KiB")
+    return encoded
 
 
 def publish_scene96_resource(
