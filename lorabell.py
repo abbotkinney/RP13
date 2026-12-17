@@ -280,7 +280,7 @@ def decode_pcm(pcm: bytes) -> tuple[bool, list[bytes]]:
         # Coarse region boundaries are 10 ms aligned; scan the first 10 ms in
         # 1 ms increments, then use the transport decoder's 0..39 sample phase search.
         found_at = None
-        for lead in range(0, min(SAMPLE_RATE // 100, max(1, len(region) - burst_bytes + 1)), SAMPLE_RATE // 1000):
+        for lead in range(0, min(SAMPLE_RATE // 100, max(1, len(region) - burst_bytes + 1)), SAMPLE_RATE // 1200):
             candidate = region[lead:lead + burst_bytes]
             try:
                 frame = demodulate_pcm(candidate)
@@ -355,8 +355,8 @@ def main() -> None:
     roger.add_argument("-o", "--out", type=Path, default=Path("lorabell-telemetry.wav"))
     roger.add_argument("--anchors", help="Canonical anchors.bin; defaults to generated repository LA grid")
     roger.add_argument("--node-id", type=int, default=42)
-    roger.add_argument("--dx", type=int, default=140, help="TABLE_PTR signed E7 longitude offset")
-    roger.add_argument("--dy", type=int, default=-95, help="TABLE_PTR signed E7 latitude offset")
+    roger.add_argument("--dx", type=int, default=0, help="TABLE_PTR signed E7 longitude offset")
+    roger.add_argument("--dy", type=int, default=0, help="TABLE_PTR signed E7 latitude offset")
     roger.add_argument("--temp", type=float, default=72.0, help="Diagnostic-card display value; not a sensor reading")
 
     dec = sub.add_parser("decode", help="Detect local knock and recover separated RP13 audio-FSK bursts")
