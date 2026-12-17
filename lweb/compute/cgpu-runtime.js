@@ -25,7 +25,7 @@ export class LWebCompute {
     return Object.freeze({ standard: "LWeb C-GPU v1", cpu: this.cpu.capabilities(), webgpu: this.webgpu?.capabilities() || { backend: "webgpu", status: "unavailable" }, minGpuBytes: this.minGpuBytes });
   }
   async run(rawTask, { backend = "auto" } = {}) {
-    const task = normalizeTask(rawTask), started = globalThis.performance?.now?.() ?? Date.now();
+    if (!["auto", "cpu", "webgpu"].includes(backend)) throw new ComputeError("INVALID_BACKEND", "backend must be auto, cpu, or webgpu");\n    const task = normalizeTask(rawTask), started = globalThis.performance?.now?.() ?? Date.now();
     const cpuOutput = () => runCpuOperation(task.operation, task.input);
     let output, selected = "cpu", fallback = false, detail = "", verified = false;
     const shouldUseGpu = backend !== "cpu" && this.webgpu?.status === "ready" &&
