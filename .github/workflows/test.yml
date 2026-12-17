@@ -1,7 +1,7 @@
 name: RP13 and LWeb13 conformance
 on:
   push:
-    branches: [main, lweb13-v1-open-join, integration/unified-rp13-engine-v1, integration/lweb-resource-engine-v1]
+    branches: [main, lweb13-v1-open-join, integration/unified-rp13-engine-v1, integration/lweb-resource-engine-v1, integration/lweb-map-v1]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -38,6 +38,8 @@ jobs:
           node-version: "22"
       - name: JavaScript receiver parity tests
         run: node --test tests-js/*.test.mjs
+      - name: LWeb Map contract tests
+        run: node --test lweb/map/tests/*.test.js
       - name: Check LoRa index inline script syntax
         run: |
           python -c "from pathlib import Path; import re; s=Path('lora_web.html').read_text(); m=re.search(r'<script>(.*?)</script>', s, re.S); assert m, 'classic script missing'; Path('/tmp/lora-web-inline.js').write_text(m.group(1))"
