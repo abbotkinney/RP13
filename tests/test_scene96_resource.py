@@ -5,7 +5,6 @@ from lweb.scene96_resource import (
     Scene96ResourceError,
     load_scene96_resource,
     publish_scene96_resource,
-    register_scene96_schema,
 )
 from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatus
 
@@ -14,7 +13,6 @@ class Scene96ResourceTests(unittest.TestCase):
     def setUp(self):
         self.resources = LWebResourceEngine()
         self.resources.register_namespace("venice", allow_unsigned=True)
-        register_scene96_schema(self.resources)
         self.base = bytes(FRAME_BYTES)
         self.sprites = {"dot": Sprite(1, 1, b"\x80")}
         self.tracks = {"dot-track": {"sprite": "dot", "keyframes": [
@@ -28,6 +26,7 @@ class Scene96ResourceTests(unittest.TestCase):
             base_framebuffer=self.base, sprites=self.sprites, tracks=self.tracks,
             revision=1, issued_at=10, publisher="scene96-test",
         )
+        self.assertIn(("lweb.scene96", 1), self.resources.schemas)
         loaded = load_scene96_resource(
             self.resources, "lweb://venice/scenes/demo96", now_s=11,
             policy=ResolvePolicy(allow_unverified=True),
