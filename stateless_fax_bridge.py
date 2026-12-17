@@ -113,6 +113,10 @@ class FaxTransfer:
     sender_node_id: int
     frames: tuple[bytes, ...]
 
+    @property
+    def complete_frame_count(self) -> int:
+        return len(self.frames)
+
 
 class FaxTransferError(ValueError):
     """A fax transfer failed validation or complete-image reconstruction."""
