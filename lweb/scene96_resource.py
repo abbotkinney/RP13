@@ -86,6 +86,7 @@ def publish_scene96_resource(
     dependencies=(),
 ):
     body = encode_scene96_manifest(base_framebuffer, sprites, tracks)
+    register_scene96_schema(engine)
     return engine.publish_local(
         name=name,
         body=body,
