@@ -26,6 +26,8 @@ The 96 frames are not 96 RP13 packets. A sequence is rendered locally from a 600
 
 Sprite zero bits are transparent; one bits set pixels in the base image. Every rendered frame starts from the base image, so old sprite positions do not leave trails. The caller can render one frame at a time rather than retaining the entire sequence.
 
+`lweb/scene96_resource.py` publishes and loads versioned `lweb.scene96` manifests through the existing LWeb Resource Engine. It reuses content IDs, schema registration, namespace policy, freshness checks and the local object cache; it does not create a second resource store.
+
 The browser counterpart is `lweb/scene96.js`; it renders the same packed pixels and provides `framebufferToRGBA()` for Canvas. `lweb/scene96-demo.html` is a standalone 24 fps, four-second playback demo with a frame scrubber and CRT-style presentation. WebGPU acceleration and a firmware animation player remain optional future adapters.
 
 ## FAX self-hydration
