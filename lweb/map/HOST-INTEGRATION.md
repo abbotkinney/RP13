@@ -45,6 +45,24 @@ Both human interfaces consume the same authoritative host snapshot stream; neith
 
 For a phone or another machine, bind the topology listener to a specific trusted LAN/VPN interface using `--topology-host` and enter that host address in Canoe. The topology socket currently has no TLS or client authentication. Do not expose it to the public Internet; use a trusted LAN/VPN or a TLS-authenticated reverse proxy. When a page is served over HTTPS, browsers require `wss://`; the local prototype server itself speaks plain WebSocket.
 
+## Serial / LoRa bridge path
+
+The existing `live_bridge.py` now acts as a serial-to-host-bus adapter. It no longer starts a competing WebSocket server by default. With a connected RP13 LoRa USB bridge:
+
+```sh
+python -m pip install websockets pyserial
+python lweb13_bus.py --anchors anchors.bin --serial-peer-id 7
+python live_bridge.py --serial /dev/ttyACM0
+```
+
+Replace `7` with the single remote RP13 peer ID expected behind that serial link, and use the actual serial device path for the host. The serial reader forwards only validated 13-byte RP13 frames to the bus over a dedicated local UDP source port (default `127.0.0.1:9151`). The bus uses the configured peer ID as transport-side context for opcodes whose 13-byte payload does not carry a node ID. The serial transport is marked RF by default; override with `--serial-ingress-transport` only when appropriate.
+
+The bridge sends no generated/demo node traffic by default. `--simulate` explicitly enables a synthetic demo node; `--camera` explicitly enables camera-derived FAX data. Those modes are not real RF observations.
+
+**Single-peer limitation:** the transparent SX1262 bridge carries raw 13-byte frames and does not provide a per-packet sender address. A configured `--serial-peer-id` is safe only for a one-peer point-to-point link. If a single radio receiver multiplexes several peers, TABLE_PTR and FAX_DELTA do not contain sender IDs; the host rejects those no-ID frames unless a trustworthy peer context is available. Explicit-ID frames can still be admitted. Do not assign the last HELLO seen to all subsequent frames on a multi-peer channel. A source-aware radio transport adapter is required before claiming general multi-peer RF operation; this can be added outside RP13 without changing its 13-byte wire format.
+
+The standalone bridge WebSocket, if explicitly enabled with `--serve-ws`, listens on port 8767 so it does not collide with the canonical RP13 bus on 8765.
+
 ## Snapshot contract
 
 The host exports JSON with `schema_version: 1`, `revision`, `nodes`, `links`, and `observations`. This JSON is an internal host-to-view projection, not a new wire format. The browser validates and imports the full snapshot, replacing prior host-owned records while preserving separately imported external discovery candidates. It does not accept raw RP13 frames from third-party sources.
