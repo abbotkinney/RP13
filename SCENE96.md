@@ -1,6 +1,6 @@
 # LWeb 96-Frame Scenes and Audio-FSK Transport
 
-**Status:** CPU reference renderer and host WAV bridge implemented; browser/firmware playback and physical audio testing remain future work.  
+**Status:** CPU/browser renderer, local resource adapter and host WAV bridge implemented; firmware playback and physical audio testing remain future work.  
 **Wire authority:** `RFC0001-DRAFT.md`. RP13 v1 remains exactly 13 bytes.
 
 ## Design
