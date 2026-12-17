@@ -1,7 +1,10 @@
 import socket
+import tempfile
 import unittest
+from pathlib import Path
 from audio_fsk_transport import crc16_ccitt, demodulate_pcm, envelope, modulate_pcm
 from audio_fsk_bridge import forward_frame
+from generate_wav_fixtures import generate_fixtures
 
 class AudioFskTests(unittest.TestCase):
     def test_crc_check_value(self):
@@ -17,6 +20,17 @@ class AudioFskTests(unittest.TestCase):
     def test_pcm_round_trip(self):
         frame = bytes.fromhex("230007010256454e4943450000")
         self.assertEqual(demodulate_pcm(modulate_pcm(frame)), frame)
+
+    def test_fixture_generator_creates_self_hydrating_hello_and_fax_wavs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            anchors = Path(tmp) / "anchors.bin"
+            anchors.write_bytes(bytes.fromhex("1442c1c0b9e4e000"))
+            paths = generate_fixtures(anchors, Path(tmp) / "wav", node_id=7)
+            self.assertEqual(len(paths), 3)
+            hello = __import__("rp13_codec").decode(__import__("audio_fsk_transport").read_wav(paths[0]))
+            self.assertEqual(hello["caps_mask"], 0x0006)
+            self.assertEqual(__import__("audio_fsk_transport").read_wav(paths[1])[0], 0x12)
+            self.assertEqual(__import__("audio_fsk_transport").read_wav(paths[2])[0], 0x12)
 
     def test_udp_bridge_uses_validated_frame_and_configurable_source_port(self):
         receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
