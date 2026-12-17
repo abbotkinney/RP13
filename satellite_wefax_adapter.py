@@ -24,7 +24,10 @@ SPEED_OF_LIGHT_KM_S = 299_792.458
 
 @dataclass(frozen=True)
 class OrbitalPassWindow:
-    """Precomputed pass window; positive range rate means receding."""
+    """Precomputed UTC-epoch-ms window; AOS/LOS must already use the elevation mask.
+
+    Positive range rate means receding. This record does not compute orbital geometry.
+    """
     satellite_name: str
     norad_id: int
     carrier_hz: float
@@ -83,7 +86,10 @@ class SatelliteWefaxAdapter:
         return nominal_hz * (1.0 - range_rate_km_s / SPEED_OF_LIGHT_KM_S)
 
     def should_wake_sdr(self, pass_win: OrbitalPassWindow, now_ms: int) -> bool:
-        """Return pass eligibility only; this method does not control hardware."""
+        """Return pass eligibility only; AOS/LOS must be mask-crossing times.
+
+        This method does not calculate instantaneous elevation or control hardware.
+        """
         if not isinstance(pass_win, OrbitalPassWindow):
             raise TypeError("pass_win must be an OrbitalPassWindow")
         if not isinstance(now_ms, int) or isinstance(now_ms, bool) or now_ms < 0:
