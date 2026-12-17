@@ -263,7 +263,7 @@ def _active_regions(pcm: bytes) -> list[tuple[int, int]]:
                 if quiet >= 4:
                     break
             i += 1
-        regions.append((first * block, (last + 1) * block))
+        regions.append((first * block * 2, (last + 1) * block * 2))
     return regions
 
 
@@ -277,10 +277,12 @@ def decode_pcm(pcm: bytes) -> tuple[bool, list[bytes]]:
         if end - start < burst_bytes:
             continue
         region = pcm[start:end]
-        # Coarse region boundaries are 10 ms aligned; scan the first 10 ms in
-        # 1 ms increments, then use the transport decoder's 0..39 sample phase search.
+        # Region boundaries are coarse (10 ms). Search up to one block in
+        # byte-aligned sample steps; the transport demodulator then refines
+        # symbol phase over its 0..39 sample acquisition range.
         found_at = None
-        for lead in range(0, min((SAMPLE_RATE // 100) * 2, max(1, len(region) - burst_bytes + 1)), (SAMPLE_RATE // 1200) * 2):
+        max_lead = min((SAMPLE_RATE // 100) * 2, max(1, len(region) - burst_bytes + 1))
+        for lead in range(0, max_lead, 2):
             candidate = region[lead:lead + burst_bytes]
             try:
                 frame = demodulate_pcm(candidate)
@@ -291,17 +293,6 @@ def decode_pcm(pcm: bytes) -> tuple[bool, list[bytes]]:
             break
         if found_at is not None:
             continue
-        # If a region contains multiple contiguous bursts, advance by the exact
-        # fixed carrier duration and validate each independently.
-        cursor = 0
-        while cursor + burst_bytes <= len(region):
-            try:
-                frame = demodulate_pcm(region[cursor:cursor + burst_bytes])
-            except ValueError:
-                cursor += SAMPLE_RATE // 20 * 2
-                continue
-            frames.append(frame)
-            cursor += burst_bytes
     return has_knock, frames
 
 
