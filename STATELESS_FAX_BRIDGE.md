@@ -83,6 +83,6 @@ prediction.
 ## Tests
 
 ```sh
-python -m unittest tests.test_stateless_fax_bridge -v
+python -m unittest discover -s tests -p 'test_stateless_fax_bridge.py' -v
 python -m unittest discover -s tests -v
 ```
