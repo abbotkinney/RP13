@@ -49,7 +49,7 @@ class LWebMapRuntimeTests(unittest.TestCase):
 
     def test_cmom_and_rlink_records_remain_non_authoritative(self):
         self.runtime.import_cmom({"nodes":[{"id":"asset-1"},{"id":"asset-2"}],"links":[{"id":"rel-1","from":"asset-1","to":"asset-2"}]})
-        self.runtime.import_rlink({"nodes":[{"id":"edge-a","membership":"member","delivery_mode":"store-forward","transports":["rf"],"last_round_trip_ms":9000,"round_trip_ms":1250,"reliability":0.97},{"id":"edge-b"}],"links":[{"id":"path-1","from":"edge-a","to":"edge-b","state":"verified","transport":"rf","last_round_trip_ms":9000,"round_trip_ms":1250}]})
+        self.runtime.import_rlink({"nodes":[{"id":"edge-a","lweb_membership":"member","delivery_mode":"store-forward","transports":["rf"],"last_round_trip_ms":9000,"round_trip_ms":1250,"reliability":0.97},{"id":"edge-b"}],"links":[{"id":"path-1","from":"edge-a","to":"edge-b","state":"verified","transport":"rf","last_round_trip_ms":9000,"round_trip_ms":1250}]})
         snap=self.runtime.snapshot()
         self.assertTrue(all(n["authorization"]=="not-authorized" for n in snap["nodes"]))
         self.assertEqual(len(snap["links"]),2)
