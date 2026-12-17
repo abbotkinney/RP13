@@ -4,6 +4,7 @@ import { runCpuOperation, OP_COPY, OP_XOR, OP_FAX, ComputeError } from "../cgpu-
 import { LWebCGPUCPUBackend } from "../cgpu-cpu.js";
 import { LWebCompute } from "../cgpu-runtime.js";
 import { planReversePointerSchedule } from "../cgpu-schedule.js";
+const RID = { base:"a".repeat(64), derived:"b".repeat(64), tile:"c".repeat(64), other:"d".repeat(64), source:"e".repeat(64), generated:"f".repeat(64) };
 
 test("CPU copy preserves exact bytes", () => {
   const bytes = Uint8Array.from([0, 1, 127, 255]);
@@ -37,31 +38,41 @@ test("CPU backend advertises supported profiles", async () => {
 });
 test("reverse pointer expansion schedules affected tasks in dependency order", () => {
   const plan = planReversePointerSchedule({
-    changedRids: ["base"], reverseIndex: { base: ["derived"], derived: ["tile"] },
+    changedRids: [RID.base], reverseIndex: { [RID.base]: [RID.derived], [RID.derived]: [RID.tile] },
+    availableRids: [RID.base, RID.derived, RID.tile],
     tasks: [
-      { id: "render-tile", inputRids: ["tile"], dependsOn: ["hydrate-tile"] },
-      { id: "hydrate-derived", inputRids: ["derived"] },
-      { id: "hydrate-tile", inputRids: ["tile"], dependsOn: ["hydrate-derived"] },
-      { id: "unrelated", inputRids: ["other"] },
+      { id: "render-tile", inputRids: [RID.tile], dependsOn: ["hydrate-tile"] },
+      { id: "hydrate-derived", inputRids: [RID.derived] },
+      { id: "hydrate-tile", inputRids: [RID.tile], dependsOn: ["hydrate-derived"] },
+      { id: "unrelated", inputRids: [RID.other] },
     ],
   });
-  assert.deepEqual(plan.affected_rids, ["base", "derived", "tile"]);
+  assert.deepEqual(plan.affected_rids, [RID.base, RID.derived, RID.tile]);
   assert.deepEqual(plan.task_order, ["hydrate-derived", "hydrate-tile", "render-tile"]);
+  assert.equal(plan.availability, "INPUTS_AVAILABLE");
   assert.equal(plan.execution, "PLAN_ONLY");
 });
 test("reverse schedule includes downstream consumers and prerequisites", () => {
-  const plan = planReversePointerSchedule({ changedRids: ["source"], reverseIndex: {}, tasks: [
-    { id: "hydrate", inputRids: ["source"] },
-    { id: "render", inputRids: ["other"], dependsOn: ["hydrate"] },
+  const plan = planReversePointerSchedule({ changedRids: [RID.source], reverseIndex: {}, tasks: [
+    { id: "hydrate", inputRids: [RID.source] },
+    { id: "render", inputRids: [RID.other], dependsOn: ["hydrate"] },
     { id: "publish", dependsOn: ["render"] },
   ]});
   assert.deepEqual(plan.task_order, ["hydrate", "render", "publish"]);
 });
+test("reverse schedule blocks tasks with missing resource inputs", () => {
+  const plan = planReversePointerSchedule({ changedRids: [RID.source], availableRids: [], tasks: [{ id: "task", inputRids: [RID.source] }] });
+  assert.deepEqual(plan.missing_input_rids, [RID.source]);
+  assert.equal(plan.execution, "BLOCKED_MISSING_INPUTS");
+});
+test("reverse schedule rejects malformed resource IDs", () => {
+  assert.throws(() => planReversePointerSchedule({ changedRids: ["not-a-rid"] }), e => e instanceof ComputeError && e.code === "INVALID_RID");
+});
 test("reverse schedule rejects task cycles", () => {
-  assert.throws(() => planReversePointerSchedule({ changedRids: ["r"], reverseIndex: {}, tasks: [
-    { id: "a", inputRids: ["r"], dependsOn: ["b"] }, { id: "b", inputRids: ["r"], dependsOn: ["a"] },
+  assert.throws(() => planReversePointerSchedule({ changedRids: [RID.source], reverseIndex: {}, tasks: [
+    { id: "a", inputRids: [RID.source], dependsOn: ["b"] }, { id: "b", inputRids: [RID.source], dependsOn: ["a"] },
   ]}), e => e instanceof ComputeError && e.code === "TASK_CYCLE");
 });
 test("reverse schedule bounds expansion", () => {
-  assert.throws(() => planReversePointerSchedule({ changedRids: ["a"], reverseIndex: { a: ["b", "c"] }, maxAffected: 2 }), e => e.code === "SCHEDULE_LIMIT");
+  assert.throws(() => planReversePointerSchedule({ changedRids: [RID.base], reverseIndex: { [RID.base]: [RID.derived, RID.tile] }, maxAffected: 2 }), e => e.code === "SCHEDULE_LIMIT");
 });
