@@ -103,7 +103,7 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         # An admitted FAX-capable HELLO auto-installs the blank baseline.
         # The next 13-byte row delta can therefore be applied without a host
         # baseline-install call.
-        fax_delta = codec.pack_fax_delta(0, b"\\x80" + bytes(9))
+        fax_delta = codec.pack_fax_delta(0, b"\x80" + bytes(9))
         await self.binary.send(fax_delta)
         self.assertEqual(await asyncio.wait_for(self.binary.recv(), timeout=3), fax_delta)
         snapshot = await self._next_snapshot()
