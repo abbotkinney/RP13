@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LWeb Scene96 — Local 96-frame display</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background:#07110c; color:#d8ffe4; }
+body { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 1.25rem; margin: 0 0 6px; }
+p { color:#9cb9a5; line-height:1.45; }
+.stage { position:relative; margin:20px 0 12px; padding:18px; border:1px solid #24543a; border-radius:16px; background:#020704; box-shadow:0 0 28px #00ff6630; }
+canvas { display:block; width:min(100%, 640px); height:auto; aspect-ratio:4/3; image-rendering:pixelated; filter:drop-shadow(0 0 7px #43ff8a90); background:#040e0a; }
+.stage::after { content:""; pointer-events:none; position:absolute; inset:18px; background:repeating-linear-gradient(to bottom, transparent 0 3px, #00000035 4px); }
+.controls { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+button { border:1px solid #397c54; background:#102b1b; color:#d8ffe4; border-radius:9px; padding:9px 14px; font:inherit; }
+input[type=range] { flex:1; min-width:180px; accent-color:#43ff8a; }
+#counter { font-variant-numeric:tabular-nums; min-width:76px; text-align:right; }
+small { color:#789784; }
+</style>
+</head>
+<body>
+<h1>LWeb Scene96</h1>
+<p>One 80×60 monochrome base image, local sprites and deterministic keyframes. The browser renders all 96 frames locally; no video stream or extra RP13 opcode is involved.</p>
+<div class="stage"><canvas id="display" width="80" height="60" aria-label="Animated 80 by 60 monochrome LWeb scene"></canvas></div>
+<div class="controls">
+  <button id="play" type="button">Pause</button>
+  <input id="frame" type="range" min="0" max="95" value="0" step="1" aria-label="Scene frame">
+  <output id="counter">1 / 96</output>
+</div>
+<p><small>24 frames per second · 4-second loop · deterministic CPU renderer · 1-bit framebuffer</small></p>
+<script type="module">
+import { Scene96, framebufferToRGBA, FRAME_COUNT, FRAME_BYTES } from "./scene96.js";
+
+const base = new Uint8Array(FRAME_BYTES);
+function setPixel(x, y) {
+  const bit = y * 80 + x;
+  base[bit >> 3] |= 0x80 >> (bit & 7);
+}
+for (let x = 2; x < 78; x += 4) setPixel(x, 30);
+for (let y = 4; y < 56; y += 4) { setPixel(2, y); setPixel(77, y); }
+for (let x = 2; x < 78; x += 1) { setPixel(x, 3); setPixel(x, 56); }
+
+const scene = new Scene96(base, {
+  cursor: { width: 3, height: 3, pixels: [0xF7, 0x80] },
+  beacon: { width: 1, height: 1, pixels: [0x80] },
+}, {
+  cursor: { sprite: "cursor", keyframes: [
+    { frame: 0, x: 5, y: 28 },
+    { frame: 95, x: 72, y: 28 },
+  ] },
+  beacon: { sprite: "beacon", keyframes: [
+    { frame: 0, x: 40, y: 14, visible: true },
+    { frame: 24, x: 40, y: 14, visible: false },
+    { frame: 48, x: 40, y: 14, visible: true },
+    { frame: 72, x: 40, y: 14, visible: false },
+    { frame: 95, x: 40, y: 14, visible: true },
+  ] },
+});
+
+const canvas = document.querySelector("#display");
+const context = canvas.getContext("2d", { alpha: false });
+const slider = document.querySelector("#frame");
+const counter = document.querySelector("#counter");
+const playButton = document.querySelector("#play");
+let frameIndex = 0;
+let playing = true;
+let lastTime = 0;
+let carry = 0;
+const frameDuration = 1000 / 24;
+
+function draw(index) {
+  const packed = scene.render(index);
+  const rgba = framebufferToRGBA(packed, [85, 255, 145, 255], [3, 14, 8, 255]);
+  context.putImageData(new ImageData(rgba, 80, 60), 0, 0);
+  slider.value = String(index);
+  counter.value = (index + 1) + " / " + FRAME_COUNT;
+}
+function tick(timestamp) {
+  if (playing) {
+    if (!lastTime) lastTime = timestamp;
+    carry += Math.min(100, timestamp - lastTime);
+    lastTime = timestamp;
+    while (carry >= frameDuration) {
+      frameIndex = (frameIndex + 1) % FRAME_COUNT;
+      carry -= frameDuration;
+    }
+    draw(frameIndex);
+  }
+  requestAnimationFrame(tick);
+}
+slider.addEventListener("input", () => {
+  frameIndex = Number(slider.value);
+  draw(frameIndex);
+});
+playButton.addEventListener("click", () => {
+  playing = !playing;
+  playButton.textContent = playing ? "Pause" : "Play";
+  lastTime = 0;
+});
+draw(frameIndex);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
