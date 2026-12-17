@@ -71,6 +71,7 @@ def fm_discriminator(pcm: bytes, sample_rate: int) -> list[float]:
     inject = 1.0 - alpha
     carrier_step = 2.0 * math.pi * CENTER_HZ / sample_rate
     phase_carrier = 0.0
+    i_stage = q_stage = 0.0
     i_lp = q_lp = 0.0
     previous_phase = None
     output: list[float] = []
@@ -79,8 +80,12 @@ def fm_discriminator(pcm: bytes, sample_rate: int) -> list[float]:
         value = raw / 32768.0
         i_mix = value * math.cos(phase_carrier)
         q_mix = -value * math.sin(phase_carrier)
-        i_lp = alpha * i_lp + inject * i_mix
-        q_lp = alpha * q_lp + inject * q_mix
+        # Two cascaded low-pass stages reject the image term from real-signal
+        # quadrature mixing while retaining the ±400 Hz WEFAX deviation.
+        i_stage = alpha * i_stage + inject * i_mix
+        q_stage = alpha * q_stage + inject * q_mix
+        i_lp = alpha * i_lp + inject * i_stage
+        q_lp = alpha * q_lp + inject * q_stage
         phase_carrier += carrier_step
         if phase_carrier >= 2.0 * math.pi:
             phase_carrier -= 2.0 * math.pi
