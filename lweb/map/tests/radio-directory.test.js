@@ -6,7 +6,7 @@ import { normalizeNode, normalizeLink, deriveNetworkState } from "../map-model.j
 test("West LA amateur-radio directory is explicit discovery, not live membership", () => {
   const bundle = buildRadioDirectoryBundle({ now: 1_800_000_000_000 });
   assert.equal(bundle.source.id, RADIO_DIRECTORY_SOURCE.id);
-  assert.equal(bundle.nodes.length, 4);
+  assert.equal(bundle.nodes.length, 5);
   assert.equal(bundle.links.length, 3);
   const nodes = bundle.nodes.map(normalizeNode);
   for (const node of nodes) {
@@ -36,4 +36,19 @@ test("published community relationships are directory edges, not verified RF pat
   assert.ok(links.every(link => link.authorization === "not-authorized"));
   assert.ok(links.some(link => link.kind === "published-meeting-location"));
   assert.ok(links.some(link => link.kind === "published-repeater-use"));
+});
+
+test("433.775 MHz LoRa APRS candidate is mapped as a stale directory record", () => {
+  const bundle = buildRadioDirectoryBundle({ now: Date.UTC(2026, 11, 17) });
+  const node = normalizeNode(bundle.nodes.find(item => item.id === "external:ham:kf6yqv-10"));
+  assert.equal(node.lat, 34.26);
+  assert.equal(node.lon, -118.59);
+  assert.equal(node.metadata.frequencyMHz, 433.775);
+  assert.equal(node.metadata.bandwidthKHz, 125);
+  assert.equal(node.metadata.spreadingFactor, 7);
+  assert.equal(node.availability, "stale-directory-observation");
+  assert.equal(node.metadata.lastPositionAt, "2026-10-24T18:36:09Z");
+  assert.ok(node.metadata.lastPositionAgeDaysAtBuild >= 50);
+  assert.equal(node.authorization, "not-authorized");
+  assert.equal(node.evidence, "declared");
 });
