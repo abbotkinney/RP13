@@ -1,4 +1,3 @@
-import hashlib
 import unittest
 
 import audio_fsk_transport as fsk
@@ -28,15 +27,13 @@ class StatelessFaxBridgeTests(unittest.TestCase):
             namespace_authority="thermostat.la.local",
             publisher_id="hub-01",
         )
-        self.baseline = bytes(600)
         self.image1 = bytearray(600)
-        self.image1[20:30] = b"\xff" * 10
+        self.image1[20:30] = b"\\xff" * 10
 
-    def build(self, image, baseline=None, sender=42):
+    def build(self, image, sender=42):
         return self.bridge.build_transfer(
             sender_node_id=sender,
             uptime_s=60,
-            baseline_600b=self.baseline if baseline is None else baseline,
             image_600b=bytes(image),
         )
 
@@ -45,7 +42,6 @@ class StatelessFaxBridgeTests(unittest.TestCase):
         transfer = self.bridge.build_transfer(
             sender_node_id=42,
             uptime_s=60,
-            baseline_600b=self.baseline,
             image_600b=bytes(self.image1),
             transport_send_fn=sent.append,
         )
@@ -54,7 +50,6 @@ class StatelessFaxBridgeTests(unittest.TestCase):
         self.assertEqual(transfer.complete_frame_count, 61)
         manifest = self.bridge.receive_and_publish(
             transfer=transfer,
-            baseline_600b=self.baseline,
             resource_path="living-room/display",
             now_ms=10_000,
         )
@@ -63,21 +58,18 @@ class StatelessFaxBridgeTests(unittest.TestCase):
         self.assertNotIn(42, self.live_engine.state.peers)
         self.assertNotIn(42, self.live_engine.state.fax)
 
-    def test_second_snapshot_increments_revision(self):
+    def test_second_independent_snapshot_increments_revision(self):
         transfer1 = self.build(self.image1)
         m1 = self.bridge.receive_and_publish(
-            transfer=transfer1, baseline_600b=self.baseline,
-            resource_path="living-room/display", now_ms=10_000,
+            transfer=transfer1, resource_path="living-room/display", now_ms=10_000,
         )
         image2 = bytearray(self.image1)
-        image2[30:40] = b"\xaa" * 10
+        image2[30:40] = b"\\xaa" * 10
         transfer2 = self.bridge.build_transfer(
-            sender_node_id=42, uptime_s=120,
-            baseline_600b=bytes(self.image1), image_600b=bytes(image2),
+            sender_node_id=42, uptime_s=120, image_600b=bytes(image2),
         )
         m2 = self.bridge.receive_and_publish(
-            transfer=transfer2, baseline_600b=bytes(self.image1),
-            resource_path="living-room/display", now_ms=20_000,
+            transfer=transfer2, resource_path="living-room/display", now_ms=20_000,
         )
         self.assertEqual((m1.revision, m2.revision), (1, 2))
         resolved = self.resources.resolve(
@@ -88,16 +80,20 @@ class StatelessFaxBridgeTests(unittest.TestCase):
         self.assertEqual(resolved.revision, 2)
         self.assertEqual(resolved.body, bytes(image2))
 
+    def test_every_transfer_has_all_sixty_rows_from_zero_baseline(self):
+        transfer = self.build(self.image1)
+        rows = [codec.decode(frame)["row_y"] for frame in transfer.frames[1:]]
+        self.assertEqual(rows, list(range(60)))
+        # The wire masks are the framebuffer bytes themselves because baseline=0.
+        self.assertEqual(transfer.frames[1][3:13], bytes(self.image1[0:10]))
+        self.assertEqual(transfer.frames[3][3:13], bytes(self.image1[20:30]))
+
     def test_missing_row_rejected_without_publication(self):
         transfer = self.build(self.image1)
-        incomplete = FaxTransfer(
-            transfer.sender_node_id, transfer.baseline_sha256,
-            transfer.target_sha256, transfer.frames[:-1],
-        )
+        incomplete = FaxTransfer(transfer.sender_node_id, transfer.frames[:-1])
         with self.assertRaises(FaxTransferError):
             self.bridge.receive_and_publish(
-                transfer=incomplete, baseline_600b=self.baseline,
-                resource_path="living-room/display", now_ms=10_000,
+                transfer=incomplete, resource_path="living-room/display", now_ms=10_000,
             )
         self.assertEqual(self.resources.manifests, {})
 
@@ -105,36 +101,26 @@ class StatelessFaxBridgeTests(unittest.TestCase):
         transfer = self.build(self.image1)
         frames = list(transfer.frames)
         frames[-1] = frames[-2]
-        duplicate = FaxTransfer(
-            transfer.sender_node_id, transfer.baseline_sha256,
-            transfer.target_sha256, tuple(frames),
-        )
+        duplicate = FaxTransfer(transfer.sender_node_id, tuple(frames))
         with self.assertRaises(FaxTransferError):
             self.bridge.receive_and_publish(
-                transfer=duplicate, baseline_600b=self.baseline,
-                resource_path="living-room/display", now_ms=10_000,
+                transfer=duplicate, resource_path="living-room/display", now_ms=10_000,
             )
         self.assertEqual(self.resources.manifests, {})
 
-    def test_wrong_baseline_rejected(self):
+    def test_anchor_hash_mismatch_rejected(self):
         transfer = self.build(self.image1)
-        with self.assertRaisesRegex(FaxTransferError, "baseline digest"):
-            self.bridge.receive_and_publish(
-                transfer=transfer, baseline_600b=bytes([1]) * 600,
-                resource_path="living-room/display", now_ms=10_000,
-            )
-
-    def test_target_digest_mismatch_rejected(self):
-        transfer = self.build(self.image1)
-        corrupted = FaxTransfer(
-            transfer.sender_node_id, transfer.baseline_sha256,
-            hashlib.sha256(bytes(600)).hexdigest(), transfer.frames,
+        frames = list(transfer.frames)
+        frames[0] = codec.pack_hello(
+            node_id=42, caps_mask=codec.CAP_FAX,
+            table_hash=0x12345678, uptime_s=60,
         )
-        with self.assertRaisesRegex(FaxTransferError, "image digest"):
+        mismatched = FaxTransfer(transfer.sender_node_id, tuple(frames))
+        with self.assertRaisesRegex(FaxTransferError, "anchor hash"):
             self.bridge.receive_and_publish(
-                transfer=corrupted, baseline_600b=self.baseline,
-                resource_path="living-room/display", now_ms=10_000,
+                transfer=mismatched, resource_path="living-room/display", now_ms=10_000,
             )
+        self.assertEqual(self.resources.manifests, {})
 
     def test_audio_fsk_transport_round_trip_preserves_canonical_frame(self):
         transfer = self.build(self.image1)
@@ -151,8 +137,7 @@ class StatelessFaxBridgeTests(unittest.TestCase):
 
     def test_grayscale_image_resizes_to_canonical_framebuffer(self):
         image = WefaxImage(160, 120, 288, 120, 8000, bytes([0] * (160 * 120)))
-        packed = grayscale_image_to_600b(image)
-        self.assertEqual(packed, bytes(600))
+        self.assertEqual(grayscale_image_to_600b(image), bytes(600))
         white = WefaxImage(160, 120, 288, 120, 8000, bytes([255] * (160 * 120)))
         self.assertEqual(grayscale_image_to_600b(white), bytes([255]) * 600)
 
