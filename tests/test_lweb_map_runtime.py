@@ -26,6 +26,17 @@ class LWebMapRuntimeTests(unittest.TestCase):
         self.assertEqual(node["authorization"],"not-authorized")
         self.assertTrue(snap["observations"])
 
+    def test_fax_capability_and_framebuffer_are_projected_to_topology(self):
+        hello = codec.pack_hello(7, codec.CAP_TABLE | codec.CAP_FAX,
+                                 self.engine.anchor_hash, 1)
+        result = self.runtime.process_frame(hello, now_ms=1000, peer_context=7)
+        self.assertTrue(result.engine_result.accepted)
+        node = next(n for n in self.runtime.snapshot()["nodes"] if n["id"] == "rp13:7")
+        self.assertEqual(node["capabilities_mask"], codec.CAP_TABLE | codec.CAP_FAX)
+        self.assertEqual(node["framebuffer"]["width"], 80)
+        self.assertEqual(node["framebuffer"]["height"], 60)
+        self.assertEqual(len(node["framebuffer"]["hex"]), 1200)
+
     def test_resource_engine_resolves_only_accepted_applied_patch(self):
         self.runtime.process_frame(codec.pack_hello(7,0,self.engine.anchor_hash,1),now_ms=1000,peer_context=7)
         self.runtime.process_frame(codec.pack_web_open(1,1,7,0,0,"home"),now_ms=1010,peer_context=7)
