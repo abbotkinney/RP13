@@ -22,6 +22,9 @@ class Sprite:
     pixels: bytes
 
     def __post_init__(self) -> None:
+        if (not isinstance(self.width, int) or isinstance(self.width, bool) or
+                not isinstance(self.height, int) or isinstance(self.height, bool)):
+            raise ValueError("sprite dimensions must be integers")
         if not 1 <= self.width <= WIDTH or not 1 <= self.height <= HEIGHT:
             raise ValueError("sprite dimensions must be within the 80x60 canvas")
         expected = (self.width * self.height + 7) // 8
