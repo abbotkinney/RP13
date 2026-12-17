@@ -42,6 +42,8 @@ jobs:
         run: node --test tests-js/*.test.mjs
       - name: LWeb Map contract tests
         run: node --test lweb/map/tests/*.test.js
+      - name: Check geographic map module syntax
+        run: node --check lweb/map/geo-map-core.js && node --check lweb/map/geo-map.js && node --check lweb/map/map-view.js
       - name: LWeb C-GPU v1 reference and scheduling tests
         run: node --test lweb/compute/tests/*.test.js
       - name: Check LoRa index inline script syntax
