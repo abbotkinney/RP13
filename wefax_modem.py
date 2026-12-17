@@ -224,7 +224,10 @@ def decode_pcm(
     stop_start = find_stop_tone(gray, sample_rate, image_start)
     marker = int(round(sample_rate * line_marker_ms / 1000.0))
     image_limit = min(len(gray), stop_start if stop_start is not None else len(gray))
-    available = max(0, int((image_limit - image_start) / line_period))
+    span_lines = max(0.0, (image_limit - image_start) / line_period)
+    # A stop marker follows a complete scan line; round its measured boundary
+    # to that line count. Without a stop marker, only count complete lines.
+    available = max(0, int(round(span_lines)) if stop_start is not None else int(span_lines))
     rows = min(max_lines, available)
     if rows < 1:
         raise WefaxDecodeError("phasing found but no complete image scan lines follow")
