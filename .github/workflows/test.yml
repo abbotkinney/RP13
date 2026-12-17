@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install host WebSocket dependency
+        run: python -m pip install websockets
       - name: Compile Python sources
         run: python -m compileall -q .
       - name: Verify embedded atom dictionary is generated from source
