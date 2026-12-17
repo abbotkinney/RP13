@@ -135,3 +135,8 @@ This is an in-process frame exchange, not a physical transport test. Its transpo
 
 
 LoraBell also includes a separate continuous HF WEFAX image receiver (`wefax_modem.py`) with `lorabell.py wefax-decode`; it is distinct from RP13 audio-FSK packet transport. See [LORABELL.md](LORABELL.md) for its initial profile and explicit validation limits.
+
+
+### Satellite reception
+
+A receive-only continuous WEFAX-to-LWeb adapter is available in `satellite_wefax_adapter.py`. It consumes precomputed LEO pass windows, applies first-order Doppler correction as an RF tuning target, requires a complete WEFAX capture by default, and publishes the decoded PGM through the LWeb Resource Engine. It does not transmit, predict SGP4 passes, power-control an SDR, or decode GOES HRIT/EMWIN. See [SATELLITE_WEFAX.md](SATELLITE_WEFAX.md).
