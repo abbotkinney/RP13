@@ -70,7 +70,7 @@ export class LWebCGPUWebGPUBackend {
   }
   async _xor(sourceBytes, maskBytes) {
     const device = this.device, byteLength = sourceBytes.length, words = Math.max(1, align4(byteLength) / 4);
-    const src = paddedWords(sourceBytes), msk = paddedWords(maskBytes), usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+    const src = paddedWords(sourceBytes), msk = paddedWords(maskBytes), usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;\n    if (src.length > this.device.limits.maxBufferSize || src.length > this.device.limits.maxStorageBufferBindingSize) throw new ComputeError("BUFFER_LIMIT", "task exceeds WebGPU storage-buffer limits");\n    if (Math.ceil(words / 64) > this.device.limits.maxComputeWorkgroupsPerDimension) throw new ComputeError("DISPATCH_LIMIT", "task exceeds WebGPU dispatch limits");
     const a = device.createBuffer({ size: src.length || 4, usage }), b = device.createBuffer({ size: msk.length || 4, usage });
     const out = device.createBuffer({ size: src.length || 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
