@@ -84,3 +84,9 @@ CI success validates software only. It does not validate physical radios, Chirp 
 - Any radio or Chirp Bridge path.
 
 These are separate additions after the shared semantic contract is proven.
+
+## Current validation status (2026-12-17)
+
+Fourteen focused Resource Engine tests are committed, including the real RP13 Engine semantic handoff. The PR is open as draft #15. The connected GitHub status/run lookup has not returned a workflow run or status check for the candidate head yet. Therefore these tests are **authored but not yet reported as executed**; do not treat this candidate as CI-passing until GitHub Actions reports a completed run. The inherited RP13 Engine CI result does not validate this new component.
+
+Latest candidate head at this note: `ed3e58e9e1909fef9c4f49aae531c5e8a09cfadc`.
