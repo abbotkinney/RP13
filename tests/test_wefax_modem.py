@@ -61,7 +61,7 @@ class WefaxModemTests(unittest.TestCase):
             [float(round(i * 255 / 79)) for i in range(80)],
         ]
         image = decode_pcm(_test_signal(rows), 8000, ioc=288, phasing_lines=60)
-        self.assertEqual(image.width, round(288 * math.pi * 96 / 25.4))
+        self.assertEqual(image.width, round(288 * math.pi))
         self.assertEqual(image.height, 3)
         first = image.pixels[:image.width]
         second = image.pixels[image.width:2 * image.width]
