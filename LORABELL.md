@@ -90,3 +90,26 @@ python -m unittest discover -s tests -p 'test_lorabell.py' -v
 \`\`\`
 
 The tests cover dual-tone generation/detection, 13-byte codec integration, voice/chirp/data concatenation, transport recovery with sample offset, malformed WAV rejection, empty/no-data handling, framebuffer layout and diagnostic preview. Passing software tests do not establish physical microphone/speaker or radio performance.
+
+
+## Continuous HF WEFAX modem
+
+LoraBell also exposes a separate continuous-image receiver in \`wefax_modem.py\`. This is not the RP13 audio-FSK packet modem and does not wrap radiofax into RP13 frames.
+
+The first supported receive profile is monochrome HF WEFAX:
+- 1500 Hz black, 2300 Hz white, 1900 Hz center.
+- 120 LPM by default; selectable 60, 90, 100, 120, 180 or 240 LPM.
+- IOC 576 or 288.
+- 8 kHz or 48 kHz mono signed-16-bit PCM WAV.
+- Quadrature FM discriminator, white-pulse phasing acquisition, scan-period estimation from the phasing train, image-line resampling, and 450 Hz stop-tone detection.
+- PGM output preserves the reconstructed grayscale image without an image-library dependency.
+
+Decode a recording:
+
+\`\`\`sh
+python lorabell.py wefax-decode recording.wav --lpm 120 --ioc 576 --phasing-lines 60 -o received.pgm
+\`\`\`
+
+The initial modem is a software receiver baseline, not yet a complete station-grade implementation. It does not yet provide adaptive PLL tracking throughout a long image, automatic IOC/start-tone selection, interactive skew correction, AGC/noise profiling, multipath mitigation, or validated performance against over-the-air captures. Phasing is required; captures without a usable phasing train are rejected rather than producing a misleading image. Stop-tone detection is a heuristic and max-lines remains the safety bound.
+
+The synthetic noisy-channel tests exercise frequency discrimination, phasing, image reconstruction, sample offset and additive noise. These are reproducible software fixtures, not proof of live HF reception. Physical radio capture and comparison against a known reference image remain outstanding.
