@@ -36,4 +36,8 @@ def syncLWebPython = tasks.register("syncLWebPython", Copy) {
     }
     into("$projectDir/src/main/python")
 }
-tasks.named("preBuild").configure { dependsOn(syncLWebPython) }
+tasks.configureEach {
+    if (name.endsWith("PythonSources")) {
+        dependsOn(syncLWebPython)
+    }
+}
