@@ -59,9 +59,10 @@ RP13 owns the 13-byte protocol and state admission. LWeb owns resource identity,
 - Fixed on main: the canonical host now creates `LWebResourceLibrary` by default under `.lweb-resource-store`. Override with `--resource-store PATH`.
 
 **Still not implemented**
-- Peer and gateway resource fetch adapters. The resolver returns `OFFLINE` rather than pretending a peer/gateway fetch occurred.
-- A production manifest signature/key verifier configured by the host. Unsigned mode is suitable only for isolated development.
-- Replication, remote cache invalidation and resource synchronization between nodes.
+- The optional `lweb_reticulum_adapter.py` can transfer explicitly selected LWeb resources over trusted Reticulum Links using Reticulum's reliable Resource API. It is an opportunistic peer transport, not a general resolver that automatically fetches any missing resource.
+- The host can announce/connect through Reticulum, exchange the current topology resource when a trusted link is established, and project observed Reticulum peers and received resources into the topology.
+- A production manifest signature/key verifier configured by the host. Unsigned local system namespace mode is a development default, not a production trust policy.
+- Automatic replication, remote cache invalidation, conflict resolution and background synchronization remain incomplete.
 
 ### 3. Topology and map
 
@@ -69,7 +70,9 @@ RP13 owns the 13-byte protocol and state admission. LWeb owns resource identity,
 - `LWebMapRuntime` accepts semantic events from the RP13 engine and only records admitted/applied events.
 - The browser map uses `topology-core.js` for both graph presentation and Dijkstra path selection.
 - R-LINK, CMOM, APRS and third-party discovery adapters exist as explicit data-source boundaries.
-- The host exposes a read-only topology snapshot WebSocket. The optional relay forwards validated snapshots to viewers.
+- The host exposes a read-only topology snapshot WebSocket and publishes the same snapshot as the persistent LWeb resource `lweb://system/topology/current.json`.
+- Reticulum link observations and successfully received LWeb resources are projected into this same topology graph. A newly established trusted link triggers an opportunistic exchange of the current topology resource.
+- The optional relay forwards validated snapshots to viewers.
 
 **Audit defect fixed on main**
 - Missing link timestamps were previously replaced with the current time in the map adapter. That made undated evidence look fresh and could allow it into route selection.
@@ -77,18 +80,21 @@ RP13 owns the 13-byte protocol and state admission. LWeb owns resource identity,
 
 **Still not implemented**
 - The Python host does not automatically poll live R-LINK/CMOM sources. Import adapters are not live source connections.
+- Distributed MeshCore-style route discovery, persistent learned next-hop routes, failure-triggered route invalidation and multi-hop forwarding are not yet implemented. The current browser Dijkstra selector is graph path calculation, not distributed route relearning.
 - External SoCal/APRS/mesh observations are discovery evidence, not LWeb membership, authenticated identity, relay permission or proof of an end-to-end route.
 - A route in the graph is only as real as its timestamped, attributed link evidence. It does not itself create a radio path.
 
 ### 4. LoRa / RF
 
 **Implemented**
-- `rp13_lora_bridge.ino`: SX1262 RadioLib example for one RP13 v1 frame per LoRa packet.
-- `live_bridge.py` and `lweb13_bus.py`: serial-to-host-bus ingress and semantic admission.
-- CDF has a separate SX1262 serial bridge and bounded packet/reassembly code.
+- `lora_link.py` defines a source/destination/sequence/CRC envelope around one unchanged 13-byte RP13 frame, with stop-and-wait ACK matching and duplicate suppression.
+- `lora_link_gateway.py` and `lora_link_runtime.py` provide datagram and serial endpoints with retry timers and bounded pending state.
+- `lweb13_bus.py` connects received link frames to the canonical RP13 engine, preserving link source attribution for ID-less TABLE_PTR/FAX_DELTA payloads.
+- CDF has a separate transport-neutral fragmentation/reassembly layer and SX1262 serial bridge; it is not the RP13 frame format.
 
 **Important limits**
-- The simple RP13 SX1262 sketch is a raw-frame bridge, not a multi-hop mesh router. It has no cryptographic sender identity, acknowledgement/retry protocol or per-packet source attribution. TABLE_PTR and FAX_DELTA omit node IDs, so a transparent serial radio link is limited to a configured single peer unless a trustworthy source-aware transport is added.
+- `rp13_lora_bridge.ino` remains a raw RP13 frame bridge; the reliable link envelope is implemented in the host-side serial/datagram endpoints and is not yet wired into that sketch.
+- The link envelope provides software ACK/retry and source attribution, but it is not authenticated cryptographic identity and is not yet a multi-hop store-and-forward mesh.
 - The CDF SX1262 sketch is deliberately receive-only; RF transmit is compile-time disabled. CDF is a separate packet envelope, not an RP13 opcode.
 - The host bus and topology WebSocket are plaintext prototypes. Do not expose them publicly without an authenticated transport/proxy.
 - No physical board, antenna, RF range, regulatory certification, multi-node LoRa, or over-the-air interoperability test is established by CI.
@@ -100,6 +106,7 @@ RP13 owns the 13-byte protocol and state admission. LWeb owns resource identity,
 **Implemented**
 - Continuous WEFAX decoder produces a grayscale image.
 - The transactional fax bridge scales to an 80x60 / 600-byte image and sends one HELLO plus 60 FAX_DELTA rows. The receiver reconstructs in an isolated engine and publishes only a complete image resource.
+- The host now collects fax rows using source attribution from the reliable link envelope (or configured UDP peer context), then publishes the completed resource into the persistent LWeb library and projects it into topology.
 - Audio-FSK is a separate packet transport that can carry RP13 frames.
 - The satellite WEFAX adapter accepts a precomputed pass window and an already captured WAV, checks phasing/stop tone, decodes the image and publishes a PGM resource.
 
@@ -123,10 +130,10 @@ C-GPU has a CPU reference implementation and optional browser WebGPU backend. CP
 ## Minimal completion order
 
 1. Keep RP13 v1 + the LWeb Resource Engine as the single canonical runtime.
-2. Finish the host integration: persistent resources, explicit namespace/publisher policy, real transport adapters and accurate topology freshness.
-3. Make the LoRa link source-attributed and integrity-checked; prove two real nodes before claiming mesh operation.
-4. Connect fax over that proven transport and verify complete-image delivery/retry.
-5. Add satellite reception by format: first a real capture path for analog WEFAX, then a separate digital GOES/other satellite adapter if required. Add a webhook only where a concrete external service needs one.
+2. Finish host integration and production namespace/publisher policy; retain the persistent resource library as the durable store.
+3. Wire the reliable link envelope into the deployed serial/radio endpoints and validate it on real links; do not label it a multi-hop mesh yet.
+4. Complete opportunistic Reticulum resource/topology synchronization, then add persistent distributed route learning and failure-triggered rediscovery without introducing MNP prematurely.
+5. Validate complete fax delivery and retry over the deployed link; add satellite capture by format only when the real capture path is available.
 6. Integrate RP13E only after one protected profile passes normative vectors, authentication, replay, revocation, anti-downgrade and cross-runtime tests.
 
 **Branch rule:** all accepted work goes to `main`. `race/bluebox` remains the independent competing engine and is not modified or merged into this work.
