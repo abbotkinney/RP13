@@ -88,6 +88,67 @@ def record_resource_manifest(manifest, source_node_id=None):
     RUNTIME.revision += 1
 
 
+def record_reticulum_peer(link):
+    """Project an observed Reticulum identity/link into the shared topology graph."""
+    if RUNTIME is None or RETICULUM_ADAPTER is None:
+        return None
+    peer_hash = RETICULUM_ADAPTER._peer_hash_for_link(link)
+    if peer_hash is None:
+        return None
+    local_hash = getattr(RETICULUM_ADAPTER.identity, "hash", None)
+    if not isinstance(local_hash, bytes) or len(local_hash) != 16:
+        return None
+    peer_hex, local_hex = peer_hash.hex(), local_hash.hex()
+    peer_id, local_id = f"reticulum:{peer_hex}", f"reticulum:{local_hex}"
+    publisher = RETICULUM_ADAPTER.trusted_peers.get(peer_hash)
+    now_ms = int(time.time() * 1000)
+    RUNTIME.nodes[local_id] = {
+        "id": local_id, "label": "Local Reticulum identity",
+        "kind": "reticulum-peer", "source": "reticulum",
+        "source_record_id": local_hex, "evidence": "observed",
+        "memory": "operational", "trust": "local-identity",
+        "availability": "connected", "transports": ["reticulum"],
+        "last_seen_ms": now_ms, "authorization": "local-transport-identity",
+    }
+    RUNTIME.nodes[peer_id] = {
+        "id": peer_id, "label": publisher or f"Reticulum peer {peer_hex[:8]}",
+        "kind": "reticulum-peer", "source": "reticulum",
+        "source_record_id": peer_hex, "evidence": "observed",
+        "memory": "operational",
+        "trust": "trusted-peer-identity" if publisher else "identity-observed",
+        "availability": "connected", "transports": ["reticulum"],
+        "last_seen_ms": now_ms,
+        "authorization": f"namespace-publisher:{publisher}" if publisher else "not-authorized",
+    }
+    link_id = f"reticulum-link:{local_hex}:{peer_hex}"
+    RUNTIME.links[link_id] = {
+        "id": link_id, "from": local_id, "to": peer_id,
+        "kind": "reticulum-link", "source": "reticulum",
+        "evidence": "observed", "last_seen_ms": now_ms,
+        "transport": "reticulum", "authorization": "not-authorized",
+    }
+    RUNTIME.revision += 1
+    return peer_id
+
+
+def record_reticulum_resource(receipt):
+    """Attach a verified incoming LWeb manifest to its Reticulum source identity."""
+    peer_id = f"reticulum:{receipt.peer_identity_hash.hex()}"
+    record_resource_manifest(receipt.manifest)
+    if RUNTIME is None:
+        return
+    resource_id = f"resource:{receipt.manifest.rid}"
+    link_id = f"reticulum-resource:{receipt.peer_identity_hash.hex()}:{receipt.manifest.rid}"
+    RUNTIME.links[link_id] = {
+        "id": link_id, "from": peer_id, "to": resource_id,
+        "kind": "reticulum-resource-transfer", "source": "reticulum",
+        "evidence": "observed", "last_seen_ms": int(time.time() * 1000),
+        "transport": "reticulum", "authorization": "not-authorized",
+        "metadata": {"duplicate": bool(receipt.duplicate)},
+    }
+    RUNTIME.revision += 1
+
+
 def ingest_fax_frame(frame, source_node_id, now_ms):
     """Publish a WEFAX image only after a complete source-attributed RP13 transfer."""
     if FAX_BRIDGE is None or FAX_COLLECTOR is None:
@@ -326,17 +387,22 @@ def start_reticulum(args, loop):
 
     def received(receipt):
         def apply_receipt():
-            record_resource_manifest(receipt.manifest)
+            record_reticulum_resource(receipt)
             asyncio.create_task(publish_topology())
         loop.call_soon_threadsafe(apply_receipt)
 
     def established(link):
         def export_topology():
             try:
+                record_reticulum_peer(link)
+                # The topology is itself an ordinary persistent LWeb resource.
+                # Publish the latest graph before opportunistically exchanging it.
+                publish_topology_resource()
                 RETICULUM_ADAPTER.send_resource(
                     link, "lweb://system/topology/current.json"
                 )
-                print("RETICULUM LWEB TOPOLOGY EXPORT STARTED")
+                print("RETICULUM LWEB TOPOLOGY EXCHANGE STARTED")
+                asyncio.create_task(publish_topology())
             except Exception as exc:
                 print("RETICULUM RESOURCE EXPORT SKIPPED", exc)
         loop.call_soon_threadsafe(export_topology)
