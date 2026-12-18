@@ -65,3 +65,19 @@ The current `lweb.mnp/1` adapter is a semantic interchange format, not a standar
 - RP13 v1 has no cryptographic peer identity. Scout's HELLO-to-endpoint association, route relay IDs, and BLE sender hints are not authenticated. Production relay authorization and anti-replay require an authenticated session/profile.
 - RouteNode is a reusable transport-layer service; no hardware LoRa/BLE/PSTN adapter is claimed to be physically connected to it in this commit.
 - BLE advertising, audio acoustics, LoRa RF, and PSTN modem interoperability remain unverified on physical hardware.
+
+## Moved hark-lweb source consolidated
+
+The moved `abbotkinney/hark-lweb` workspace was inspected and its RP13-relevant work was incorporated here:
+
+- Codex v1 Python/JavaScript codecs, canonical profile table, vectors, documentation, and dispatch integration. The supported items are canonical RP13 v1, the explicitly gated RP13E extension slot, and the bounded JSON MNP semantic bundle.
+- The FAX baseline/capability parity patch was applied to the JavaScript StateEngine and the shared Python/JavaScript conformance vectors and tests were added.
+- The moved BlueBox Scout/Exchange/Routes/BLE fax/Switchboard/Crunch/Bell capabilities are represented as adapters over the existing RP13 engine and LWebMapRuntime. Bell responses carry a full SHA-256 digest while the legacy six-character sigil remains only a collision-prone lookup hint.
+
+The moved workspace's MCP v2 framing tool is a separate 25/32-byte outer-envelope codec with a different 12/19-byte payload and an unverified MAC field. It is not the canonical 13-byte RP13 frame codec or the Codex profile table, so it has not been silently substituted for RP13. Canoe web/android patches target the separate Canoe repository and are not applied to RP13's engine branch.
+
+## Additional integration boundaries
+
+- Codex's MNP item is JSON semantic interchange; it does not turn the absent MNP radio/wire specification into a packet decoder.
+- Bell's 30-bit sigil is a lookup hint only. The full digest detects content corruption/collisions, but without publisher signatures it does not authenticate who supplied content.
+- The audio 2600 Hz event channel emits only seize/release/busy supervision. It cannot authorize a command.
