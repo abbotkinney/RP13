@@ -56,6 +56,7 @@ class BleRp13Transport(private val context: Context) {
     private val writing = ConcurrentHashMap.newKeySet<String>()
     private val outbound = ConcurrentHashMap<String, ConcurrentLinkedQueue<ByteArray>>()
     private val gattWriteFailures = AtomicInteger(0)
+    private val gattWriteSuccesses = AtomicInteger(0)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val ingressExecutor = Executors.newSingleThreadExecutor()
     private var presenceTask: ScheduledFuture<*>? = null
@@ -133,7 +134,7 @@ class BleRp13Transport(private val context: Context) {
         ) {
             val address = gatt.device.address
             writing.remove(address)
-            if (status != BluetoothGatt.GATT_SUCCESS) gattWriteFailures.incrementAndGet()
+            if (status != BluetoothGatt.GATT_SUCCESS) gattWriteFailures.incrementAndGet() else gattWriteSuccesses.incrementAndGet()
             pumpNext(address)
         }
     }
@@ -231,6 +232,7 @@ class BleRp13Transport(private val context: Context) {
             .put("connected_peers", clients.size)
             .put("queued_frames", queued)
             .put("gatt_write_failures", gattWriteFailures.get())
+            .put("gatt_write_successes", gattWriteSuccesses.get())
     }
 
     @SuppressLint("MissingPermission")
