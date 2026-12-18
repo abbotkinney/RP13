@@ -29,6 +29,7 @@ class MNPMapRuntimeTests(unittest.TestCase):
         self.assertEqual(phone["authorization"], "not-authorized")
         self.assertEqual(phone["trust"], "mnp-reported")
         self.assertEqual(link["directed"], True)
+        self.assertEqual(link["state"], "discovered")
         self.assertEqual(snap["mnp"]["counts"]["nodes"], 2)
         self.assertEqual(len(snap["observations"]), 1)
 
