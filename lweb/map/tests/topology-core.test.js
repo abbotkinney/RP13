@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {buildTopology,findPath,edgeState} from "../topology-core.js";
+test("five evidence grades are ordered by initial confidence",()=>{
+ const grades=["A","B","C","D","E"].map(evidence_grade=>edgeState({evidence_grade,last_seen_ms:1000},1000).confidence);
+ assert.deepEqual(grades,[1,.9,.7,.42,.2]);
+});
+test("age decay fades stale edges and excludes them from routing",()=>{
+ const old=edgeState({evidence_grade:"A",last_seen_ms:0},60*60*1000);
+ assert.ok(old.opacity<.2); assert.equal(old.stale,true);
+ const t=buildTopology({nodes:[{id:"a"},{id:"b"}],links:[{a:"a",b:"b",evidence_grade:"A",last_seen_ms:0}]},60*60*1000);
+ assert.equal(findPath(t,"a","b"),null);
+});
+test("topology itself selects the path, preferring stronger evidence",()=>{
+ const t=buildTopology({nodes:[{id:"a"},{id:"b"},{id:"c"}],links:[
+  {a:"a",b:"b",km:2,evidence_grade:"E",last_seen_ms:1000},
+  {a:"a",b:"c",km:5,evidence_grade:"A",last_seen_ms:1000},
+  {a:"c",b:"b",km:5,evidence_grade:"A",last_seen_ms:1000}
+ ]},1000);
+ const p=findPath(t,"a","b"); assert.deepEqual(p.edges.map(e=>e.a+"-"+e.b),["a-c","c-b"]);
+});
+test("unknown endpoints and disconnected graphs have no path",()=>{
+ const t=buildTopology({nodes:[{id:"a"},{id:"b"}],links:[]},1000);
+ assert.equal(findPath(t,"a","z"),null);assert.equal(findPath(t,"a","b"),null);
+});
