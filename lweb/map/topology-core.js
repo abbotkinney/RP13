@@ -43,7 +43,7 @@ export function findPath(topology, startId, endId){
   const adj=new Map([...ids].map(id=>[id,[]]));
   for(const e of topology.links){
     if(e.state?.stale) continue;
-    adj.get(e.a)?.push([e.b,e]); adj.get(e.b)?.push([e.a,e]);
+    adj.get(e.a)?.push([e.b,e]); if(!e.directed) adj.get(e.b)?.push([e.a,e]);
   }
   const dist=new Map([[start,0]]), prev=new Map(), done=new Set();
   while(true){
