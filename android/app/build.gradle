@@ -10,8 +10,8 @@ android {
         applicationId "org.lweb.node"
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 2
+        versionName "0.2.0"
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a"
         }
@@ -33,6 +33,15 @@ def syncLWebPython = tasks.register("syncLWebPython", Copy) {
     from(rootProject.projectDir.parentFile) {
         include "lweb_resource_engine.py"
         include "lweb_resource_library.py"
+        include "rp13_codec.py"
+        include "rp13_engine.py"
+        include "rp13_state_engine.py"
+        include "lweb_map_runtime.py"
+        include "gen_anchors.py"
+    }
+    from("$projectDir/src/main/python") {
+        include "lweb_android_host.py"
+        include "lweb_map_ui.html"
     }
     into("$projectDir/src/main/python")
 }
