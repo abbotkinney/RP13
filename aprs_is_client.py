@@ -56,7 +56,6 @@ class APRSISReadOnlyClient:
         self.timeout = float(timeout)
         self._connector = connector
         self._socket: Any | None = None
-        self._reader: Any | None = None
 
     @property
     def login_line(self) -> bytes:
