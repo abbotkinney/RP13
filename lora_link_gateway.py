@@ -70,6 +70,9 @@ class LoRaLinkGateway:
         target = address or self.known_peers.get(destination)
         if target is None:
             raise KeyError(f"no address is known for LoRa peer {destination}")
+        # Remember an explicitly supplied next-hop address so timed retries
+        # use the same route even before the peer has sent us a packet.
+        self.known_peers[destination] = target
         raw = self.link.send(destination, frame)
         packet = decode(raw)
         self.transport.sendto(raw, target)
