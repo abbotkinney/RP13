@@ -173,7 +173,8 @@ class UDPProtocol(asyncio.DatagramProtocol):
                 if outcome is not None and outcome.opcode in (0x21, 0x23):
                     RUNTIME.resolve_resource(result.engine_result, now_s=int(time.time()))
                 if outcome is not None and outcome.opcode in (0x01, 0x12):
-                    ingest_fax_frame(data, outcome.node_id, now_ms=int(time.time() * 1000))
+                    # FAX_DELTA carries no node ID; use the admitted UDP peer context.
+                    ingest_fax_frame(data, peer_id, now_ms=int(time.time() * 1000))
                 asyncio.create_task(publish_topology())
         print("UDP RX", addr, "opcode=0x%02x" % data[0])
         asyncio.create_task(fanout(data))
