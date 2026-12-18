@@ -1,6 +1,7 @@
 """Read-only Tailscale-bound HTTP adapter for the existing LWeb Resource Engine."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import threading
 import time
@@ -110,8 +111,12 @@ class _Handler(BaseHTTPRequestHandler):
 def start_server(root: str, bind_host: str, port: int = 8765) -> str:
     """Bind only to a supplied Tailscale IPv4 address in 100.64.0.0/10."""
     global _server
-    if not bind_host.startswith("100."):
-        raise ValueError("host must be a Tailscale IPv4 address")
+    try:
+        address = ipaddress.ip_address(bind_host)
+    except ValueError as exc:
+        raise ValueError("host must be a Tailscale IPv4 address") from exc
+    if address.version != 4 or address not in ipaddress.ip_network("100.64.0.0/10"):
+        raise ValueError("host must be inside the Tailscale IPv4 range 100.64.0.0/10")
     with _lock:
         if _server is not None:
             return "already-running"
