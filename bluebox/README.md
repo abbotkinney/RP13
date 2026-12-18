@@ -43,3 +43,11 @@ with Host/Origin checks.
 On the `race/bluebox` branch: Code → Codespaces → Create codespace on race/bluebox.
 The map starts by itself and opens in a new tab (port 8767, private to your account).
 If it doesn't open, run `bash bluebox/run-codespace.sh` in the terminal.
+
+## SoCal transmitter map (real, third-party, receive-only)
+`web/socal.html` maps real Southern California transmitters from public sources:
+Meshtastic (meshmap.net), MeshCore (map.meshcore.io), APRS-IS fixed stations (read-only),
+and NOAA Weather Radio sites. Pathways between nodes are inferred (same network, same radio
+settings, plausible range, 5 nearest per node) unless heard on air. Tap "Find a path" to
+route between two nodes. Personal devices are rounded to ~1 km and unnamed.
+Refresh: `python3 tools/socal_crawl.py /tmp/socal.json 90` (rewrites web/socal.html).

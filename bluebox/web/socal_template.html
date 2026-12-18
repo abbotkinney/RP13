@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>BlueBox · SoCal transmitters</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --bg:#0b1020; --panel:#121a33; --ink:#e7ecff; --mute:#8b96c7; }
+  * { box-sizing:border-box }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif }
+  #map { position:absolute; inset:0 }
+  #card { position:absolute; z-index:1000; left:10px; right:10px; bottom:10px; max-width:420px;
+          background:#121a33ee; border:1px solid #26305e; border-radius:14px; padding:12px 14px; backdrop-filter:blur(6px) }
+  h1 { font-size:16px; margin:0 } .sub { color:var(--mute); font-size:12px }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 }
+  .chip { border:1px solid #2b3670; border-radius:16px; padding:3px 10px; font-size:12px; cursor:pointer; user-select:none }
+  .chip.off { opacity:.4 } .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px }
+  #route { margin-top:6px; font-size:13px } #route b { color:#fff }
+  button { background:#3d7bff; color:#fff; border:0; border-radius:10px; padding:6px 12px; font-size:13px }
+  button.ghost { background:transparent; border:1px solid #2b3670 }
+  .leaflet-popup-content { font:13px/1.35 system-ui } .leaflet-container { background:#0b1020 }
+  #toggle { position:absolute; right:10px; top:10px; z-index:1000 }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<button id="toggle" class="ghost" onclick="document.getElementById('card').hidden=!document.getElementById('card').hidden">☰</button>
+<div id="card">
+  <h1>BlueBox · SoCal transmitters</h1>
+  <div class="sub" id="meta"></div>
+  <div class="chips" id="chips"></div>
+  <div class="row">
+    <button id="go">Find a path</button>
+    <button class="ghost" id="clear">Clear</button>
+    <label class="sub" style="margin-left:8px"><input type="checkbox" id="showlinks" checked> pathways</label>
+  </div>
+  <div id="route" class="sub">Tap “Find a path”, then tap a start node and a destination.</div>
+  <div class="sub" style="margin-top:6px">All nodes are third-party and receive-only here. Dashed pathways are inferred (same network, same radio settings, plausible range); solid ones were heard on air.</div>
+</div>
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const card = document.getElementById("card");
+const NET = {
+  meshtastic: {label:"Meshtastic", color:"#67e8a5"},
+  meshcore:   {label:"MeshCore",   color:"#c77dff"},
+  aprs:       {label:"APRS",       color:"#ffb547"},
+  nwr:        {label:"NOAA Weather Radio", color:"#5ab8ff"},
+};
+const map = L.map("map", {zoomControl:false, preferCanvas:true}).fitBounds([[DATA.bbox[0], DATA.bbox[2]], [DATA.bbox[1], DATA.bbox[3]]]);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+  maxZoom: 18, subdomains: "abcd",
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+}).addTo(map);
+L.control.zoom({position:"topleft"}).addTo(map);
+
+const byId = {}; DATA.nodes.forEach(n => byId[n.id] = n);
+const adj = {}; DATA.nodes.forEach(n => adj[n.id] = []);
+DATA.links.forEach(l => { adj[l.a].push([l.b, l]); adj[l.b].push([l.a, l]); });
+const on = {meshtastic:true, meshcore:true, aprs:true, nwr:true};
+const layers = {}, linkLayers = {};
+for (const k in NET) { layers[k] = L.layerGroup().addTo(map); linkLayers[k] = L.layerGroup().addTo(map); }
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function ago(t) { const d = (Date.now()/1000 - t) / 86400;
+  return d < 1 ? "today" : d < 2 ? "yesterday" : `${Math.round(d)} days ago`; }
+
+for (const l of DATA.links) {
+  const a = byId[l.a], b = byId[l.b];
+  L.polyline([[a.lat, a.lon], [b.lat, b.lon]], {color: NET[a.net].color, weight: l.kind === "observed" ? 2 : 1,
+    opacity: l.kind === "observed" ? .8 : .28, dashArray: l.kind === "observed" ? null : "3 5", interactive:false})
+   .addTo(linkLayers[a.net]);
+}
+const markers = {};
+for (const n of DATA.nodes) {
+  const c = NET[n.net].color;
+  const m = n.net === "nwr"
+    ? L.circleMarker([n.lat, n.lon], {radius:9, color:c, weight:2, fillColor:c, fillOpacity:.25})
+    : L.circleMarker([n.lat, n.lon], {radius: n.infra ? 6 : 3.5, color: n.infra ? "#fff" : c, weight: n.infra ? 1.5 : 0,
+        fillColor:c, fillOpacity:.9});
+  if (n.net === "nwr") L.circle([n.lat, n.lon], {radius: 65000, color:c, weight:1, opacity:.25, fill:false, interactive:false}).addTo(layers.nwr);
+  m.bindPopup(() => `<b>${esc(n.name)}</b><br>${esc(NET[n.net].label)} · ${esc(n.kind)}<br>` +
+    `${esc(n.radio)}${n.radio_assumed ? " (default preset, assumed)" : ""}<br>` +
+    (n.detail ? `${esc(n.detail)}<br>` : "") +
+    `${n.net === "nwr" ? "Broadcast transmitter" : "Last heard " + ago(n.seen)} · ${adj[n.id].length} pathways<br>` +
+    `<span style="color:#888">third-party · receive-only</span>`);
+  m.on("click", () => pick(n));
+  m.addTo(layers[n.net]); markers[n.id] = m;
+}
+
+// chips
+const counts = {}; DATA.nodes.forEach(n => counts[n.net] = (counts[n.net] || 0) + 1);
+const chips = document.getElementById("chips");
+for (const k in NET) {
+  const ch = document.createElement("span"); ch.className = "chip";
+  ch.innerHTML = `<i class="dot" style="background:${NET[k].color}"></i>${NET[k].label} ${counts[k] || 0}`;
+  ch.onclick = () => { on[k] = !on[k]; ch.classList.toggle("off", !on[k]);
+    if (on[k]) { layers[k].addTo(map); if (showlinks.checked) linkLayers[k].addTo(map); }
+    else { map.removeLayer(layers[k]); map.removeLayer(linkLayers[k]); } };
+  chips.append(ch);
+}
+const built = new Date(DATA.built);
+document.getElementById("meta").textContent =
+  `${DATA.nodes.length} transmitters · ${DATA.links.length} pathways · crawled ${built.toLocaleString([], {dateStyle:"medium", timeStyle:"short"})} · heard in the last ${DATA.max_age_days} days`;
+const showlinks = document.getElementById("showlinks");
+showlinks.onchange = () => { for (const k in NET) { if (showlinks.checked && on[k]) linkLayers[k].addTo(map); else map.removeLayer(linkLayers[k]); } };
+
+// ---------- the topology is the router: shortest path over pathways ----------
+let mode = 0, start = null, pathLayer = L.layerGroup().addTo(map);
+const routeEl = document.getElementById("route");
+document.getElementById("go").onclick = () => { mode = 1; start = null; pathLayer.clearLayers(); routeEl.innerHTML = "Tap a <b>start</b> node."; card.hidden = true; };
+document.getElementById("clear").onclick = () => { mode = 0; start = null; pathLayer.clearLayers(); routeEl.textContent = "Tap “Find a path”, then tap a start node and a destination."; };
+
+function route(a, b) {
+  const dist = {[a]: 0}, prev = {}, done = new Set(), q = [[0, a]];
+  while (q.length) {
+    q.sort((x, y) => x[0] - y[0]); const [d, u] = q.shift();
+    if (done.has(u)) continue; done.add(u); if (u === b) break;
+    for (const [v, l] of adj[u]) {
+      const w = l.km + 5 + (l.kind === "inferred" ? 3 : 0);       // each hop costs; unproven hops cost more
+      if (d + w < (dist[v] ?? Infinity)) { dist[v] = d + w; prev[v] = [u, l]; q.push([d + w, v]); }
+    }
+  }
+  if (!(b in dist)) return null;
+  const hops = []; let u = b; while (u !== a) { const [p, l] = prev[u]; hops.unshift([p, u, l]); u = p; }
+  return hops;
+}
+function pick(n) {
+  if (!mode) return;
+  if (mode === 1) { start = n; mode = 2; routeEl.innerHTML = `Start: <b>${esc(n.name)}</b>. Now tap a <b>destination</b>.`;
+    pathLayer.clearLayers(); L.circleMarker([n.lat, n.lon], {radius:12, color:"#fff", weight:2, fill:false}).addTo(pathLayer); return; }
+  mode = 0; card.hidden = false; map.closePopup();
+  if (n.net !== start.net) { routeEl.innerHTML = `No path: <b>${esc(NET[start.net].label)}</b> and <b>${esc(NET[n.net].label)}</b> don't share a radio. This is the gap a BlueBox bridge would close.`; return; }
+  const hops = route(start.id, n.id);
+  if (!hops) { routeEl.innerHTML = `No path found from <b>${esc(start.name)}</b> to <b>${esc(n.name)}</b> with the pathways seen so far. An island: a good spot for a new repeater.`; return; }
+  const pts = [[start.lat, start.lon], ...hops.map(h => [byId[h[1]].lat, byId[h[1]].lon])];
+  L.polyline(pts, {color:"#fff", weight:4, opacity:.9}).addTo(pathLayer);
+  hops.forEach(h => L.circleMarker([byId[h[1]].lat, byId[h[1]].lon], {radius:7, color:"#fff", weight:2, fillColor:"#3d7bff", fillOpacity:1}).addTo(pathLayer));
+  const total = hops.reduce((s, h) => s + h[2].km, 0), proven = hops.filter(h => h[2].kind === "observed").length;
+  routeEl.innerHTML = `<b>${hops.length} hops</b>, ${total.toFixed(0)} km: ` +
+    [start, ...hops.map(h => byId[h[1]])].map(x => esc(x.name)).join(" → ") +
+    `<br>${proven} of ${hops.length} hops heard on air; the rest are inferred.`;
+  map.fitBounds(L.latLngBounds(pts).pad(.3));
+}
+</script>
+</body>
+</html>
