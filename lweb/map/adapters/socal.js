@@ -7,7 +7,7 @@ export function fromSoCalSnapshot(doc){
   precisionMeters:n.infra?100:1000,transports:["rf"],provenance:doc.sources?.[n.net]||"public-radio-crawl",
   metadata:{network:n.net,radio:n.radio,radioAssumed:!!n.radio_assumed,hardware:n.detail,thirdParty:true,receiveOnly:true}}));
  const links=doc.links.map((l,i)=>({id:"socal:"+l.a+"~"+l.b+"~"+i,from:String(l.a),to:String(l.b),kind:l.kind==="observed"?"observed-radio-heard":"inferred-radio-range",
-  source:SOCAL_SOURCE,observedAt:l.last_seen_ms?l.last_seen_ms/1000:null,lastSeen:l.last_seen_ms?l.last_seen_ms/1000:null,
+  source:SOCAL_SOURCE,directed:l.kind==="observed",observedAt:l.last_seen_ms?l.last_seen_ms/1000:null,lastSeen:l.last_seen_ms?l.last_seen_ms/1000:null,
   evidence:l.kind==="observed"?"observed":"predicted",evidenceGrade:l.evidence_grade||(l.kind==="observed"?"B":"E"),
   transport:"rf",state:"discovered",provenance:doc.sources?.[String(l.a).split(":")[0]]||"regional-radio-crawl",
   metadata:{distanceKm:l.km,thirdParty:true,receiveOnly:true}}));
