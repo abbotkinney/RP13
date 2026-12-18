@@ -231,6 +231,8 @@ class BleRp13Transport(private val context: Context) {
             .put("running", running)
             .put("connected_peers", clients.size)
             .put("queued_frames", queued)
+            .put("in_flight_writes", writing.size)
+            .put("pending_frames", queued + writing.size)
             .put("gatt_write_failures", gattWriteFailures.get())
             .put("gatt_write_successes", gattWriteSuccesses.get())
     }
