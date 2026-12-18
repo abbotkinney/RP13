@@ -257,8 +257,9 @@ class BLEFaxHydrator:
     """Page assembly scoped to sender/page; all 60 unique rows plus HELLO required."""
     def __init__(self,*,max_pages=128):
         if not 1<=max_pages<=4096: raise ValueError("max_pages out of range")
-        self.max_pages=max_pages; self.pages=OrderedDict(); self.completed=OrderedDict()
+        self.max_pages=max_pages; self.pages=OrderedDict(); self.completed=OrderedDict(); self.last_completed_frames=None
     def hear(self,advert,*,company_id,sender_hint=None):
+        self.last_completed_frames=None
         parsed=parse_ble_advert(advert,company_id=company_id)
         if parsed is None: return None
         page,seq,frame=parsed; d=codec.decode(frame,strict=False)
@@ -279,7 +280,7 @@ class BLEFaxHydrator:
             if len(candidates)!=1: return None
             key=candidates[0]
         if key in self.completed: return self.completed[key]
-        slot=self.pages.setdefault(key,{"hello":None,"rows":{}})
+        slot=self.pages.setdefault(key,{"hello":None,"rows":{},"row_frames":{}})
         self.pages.move_to_end(key)
         if d["opcode"]==codec.OP_HELLO:
             if seq!=0: return None
@@ -291,13 +292,29 @@ class BLEFaxHydrator:
             old=slot["rows"].get(row)
             if old is not None and old!=d["xor_mask"]: self.pages.pop(key,None); return None
             slot["rows"][row]=d["xor_mask"]
+            slot["row_frames"][row]=frame
         else: return None
         while len(self.pages)>self.max_pages: self.pages.popitem(last=False)
         if slot["hello"] is None or len(slot["rows"])!=60: return None
         image=b"".join(slot["rows"][r] for r in range(60))
+        self.last_completed_frames=(sender,page,(slot["hello"],)+tuple(slot["row_frames"][r] for r in range(60)))
         self.completed[key]=image; self.pages.pop(key,None)
         while len(self.completed)>self.max_pages: self.completed.popitem(last=False)
         return image
+    def hear_into_runtime(self,advert,*,company_id,runtime,now_ms,endpoint,via=0):
+        """Hydrate a full BLE snapshot through the same LWeb/RP13 runtime."""
+        image=self.hear(advert,company_id=company_id)
+        if image is None or self.last_completed_frames is None: return None
+        sender,page,frames=self.last_completed_frames
+        engine=getattr(runtime,"rp13_engine",None)
+        reset=getattr(engine,"install_fax_baseline",None)
+        if not callable(reset): raise TypeError("runtime engine cannot install fax baseline")
+        reset(sender,bytes(FAX_BYTES))
+        results=[]
+        for frame in frames:
+            results.append(runtime.process_frame(frame,now_ms=int(now_ms),transport="ble",
+                                                 endpoint=endpoint,via=via))
+        return {"image":image,"sender_id":sender,"page":page,"results":results}
 
 def framebuffer_hash(image):
     if len(image)!=600: raise ValueError("framebuffer must be 600 bytes")
@@ -442,6 +459,15 @@ def audio_seize_tone(ms=120,amplitude=9000):
     if not 1<=int(ms)<=1000 or not 1<=int(amplitude)<=32767: raise ValueError("tone parameters out of range")
     n=AUDIO_RATE*int(ms)//1000
     return struct.pack("<"+"h"*n,*(int(amplitude*math.sin(2*math.pi*2600*i/AUDIO_RATE)) for i in range(n)))
+
+def audio_receive_into_runtime(pcm,*,runtime,now_ms,endpoint,via=0):
+    """Decode one audio FSK frame and admit it through the shared runtime."""
+    frame=audio_receive_pcm(pcm)
+    return runtime.process_frame(frame,now_ms=int(now_ms),transport="audio",endpoint=endpoint,via=via)
+
+def ingest_routed_frame(runtime,frame,*,now_ms,transport,endpoint,via=0):
+    """Convenience destination callback for RouteNode.deliver."""
+    return runtime.process_frame(frame,now_ms=int(now_ms),transport=transport,endpoint=endpoint,via=via)
 
 def content_digest(content):
     """Full SHA-256 content identity; do not use the legacy 30-bit sigil as authority."""
