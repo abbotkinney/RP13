@@ -24,7 +24,11 @@ android {
         jvmTarget = "17"
     }
 }
-python { version "3.11" }
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+    }
+}
 def syncLWebPython = tasks.register("syncLWebPython", Copy) {
     from(rootProject.projectDir.parentFile) {
         include "lweb_resource_engine.py"
