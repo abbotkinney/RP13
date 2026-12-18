@@ -137,7 +137,7 @@ void setup() {
 void loop() {
   while (Serial.available() > 0) processSerialByte((uint8_t)Serial.read());
 
-  if (serialExpected > 0 && millis() - serialLastByteAt > SERIAL_FRAME_TIMEOUT_MS) {
+  if ((serialExpected > 0 || serialUsed > 0) && millis() - serialLastByteAt > SERIAL_FRAME_TIMEOUT_MS) {
     serialUsed = 0;
     serialExpected = 0;
   }
