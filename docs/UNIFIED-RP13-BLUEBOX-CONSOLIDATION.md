@@ -35,16 +35,33 @@ This branch is based on the current canonical `main`. The existing UnifiedRP13En
 
 ## Integration sequence
 
-- [ ] Map BlueBox code to existing RP13/MNP interfaces; retain no duplicate engine.
-- [ ] Integrate Scout ingress as a transport adapter with strict source/peer binding.
-- [ ] Integrate Exchange evidence into shared topology without false delivery accounting.
-- [ ] Integrate Routes as an optional routing service with directed path evidence and authenticated receipts.
-- [ ] Integrate BLE carousel and hydration with bounded state, sender isolation, and production-safe advertising format.
-- [ ] Integrate Switchboard planning against confirmed framebuffer baselines.
-- [ ] Integrate audio FSK as a transport codec; retain explicit limitations around clock recovery.
-- [ ] Implement MNP packet codec, publisher signatures, replay/sequence state, delta/tombstones, conflict resolution, and identity reconciliation against a reviewed wire specification.
-- [ ] Add cross-runtime vectors, fuzz tests, full CI, and hardware acceptance tests.
+- [x] Map BlueBox code to existing RP13/MNP interfaces; retain no duplicate engine.
+- [x] Integrate Scout ingress as a transport adapter with bounded transport-endpoint HELLO binding.
+- [x] Integrate Exchange evidence into shared topology with directed one-way observations and no inferred loss ratio.
+- [x] Integrate Routes as an optional routing service with per-attempt IDs, bounded deduplication, flood/direct retry, and destination reports. RP13 v1 path IDs remain unauthenticated claims.
+- [x] Integrate BLE carousel/hydration with bounded page state, sender/page-generation isolation, CRC validation, and rejection of the test company ID 0xFFFF.
+- [x] Integrate Switchboard keyframe/TABLE_PTR selection and snapshot/sparse fax planning; sparse updates require exact receiver-reported framebuffer hash.
+- [x] Integrate burst-aligned audio FSK, CRC, 2600 Hz attention, and talk-off guard; no continuous clock recovery.
+- [ ] Implement the actual MNP wire codec, publisher signatures, replay/sequence state, delta/tombstones, conflict resolution, and identity reconciliation against a reviewed wire specification.
+- [ ] Complete new-adapter CI on the final head, cross-runtime vectors/fuzz tests, and hardware acceptance tests.
 
 ## Scope honesty
 
 The current `lweb.mnp/1` adapter is a semantic interchange format, not a standardized MNP wire decoder. This branch does not claim wire interoperability until the actual MNP wire specification and key/identity rules are implemented and tested. A different chat thread's attachments are not available in this repository context; only artifacts present in this repository or attached to this conversation can be integrated.
+
+## Implemented adapter code in this branch
+
+- `lweb/bluebox_adapters.py` contains the shared-engine Scout ingress, directed Exchange evidence/scoring, route envelope and RouteNode retry/report state machine, bounded BLE fax carousel/hydrator, anchor-aware Switchboard, audio FSK/talk-off primitives, and full-SHA-256 Bell content store.
+- `LWebMapRuntime.process_frame(..., transport=..., endpoint=..., via=...)` now routes transport ingress through ScoutIngress while still calling the existing UnifiedRP13Engine, and projects Exchange evidence into the same topology snapshot. Existing callers that omit transport retain the prior API behavior.
+- One-way reception creates a directed discovered edge, not a verified route. Exchange scoring intentionally returns no delivery-reliability estimate unless explicit receipt evidence exists.
+- RouteNode retries use a fresh per-attempt message ID so relay duplicate suppression does not eat later retries. No report means unconfirmed, not lost.
+- BLE carousel generation uses the HELLO uptime field to scope pages, clears completion on a repeated HELLO, bounds active/completed page caches, and rejects 0xFFFF. The configured company ID in tests is a fixture only, not a claim that it is assigned.
+- Bell uses full SHA-256 content digests and integrity-checked reassembly. This is a local content-store primitive, not the original 30-bit BELL wire protocol.
+- Audio decode is burst-aligned and has no continuous clock recovery. Audio wake tone is attention only and never grants trust or authorization.
+
+## Still not complete
+
+- The branch does not contain a reviewed MNP wire-format specification, so the existing `lweb.mnp/1` semantic adapter is not represented as an arbitrary MNP packet decoder.
+- RP13 v1 has no cryptographic peer identity. Scout's HELLO-to-endpoint association, route relay IDs, and BLE sender hints are not authenticated. Production relay authorization and anti-replay require an authenticated session/profile.
+- RouteNode is a reusable transport-layer service; no hardware LoRa/BLE/PSTN adapter is claimed to be physically connected to it in this commit.
+- BLE advertising, audio acoustics, LoRa RF, and PSTN modem interoperability remain unverified on physical hardware.
