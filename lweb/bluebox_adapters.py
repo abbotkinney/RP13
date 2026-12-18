@@ -440,30 +440,36 @@ def audio_receive_pcm(pcm,*,talkoff_ratio=0.5,signals=None):
     has_wake=len(head)>=head_samples*2 and audio_band_share(head,2600)>0.5
     payload=raw[head_samples*2:] if has_wake else raw
     if has_wake and signals is not None: signals.post("seize",frequency_hz=2600)
-    window=AUDIO_RATE*20//1000
-    samples=struct.unpack("<"+"h"*(len(payload)//2),payload[:len(payload)//2*2])
-    consecutive=0
-    for start in range(0,max(1,len(samples)-window+1),window):
-        chunk=samples[start:start+window]
-        if len(chunk)==window:
-            block=struct.pack("<"+"h"*len(chunk),*chunk)
-            energy=sum(x*x for x in chunk)
-            if energy>1000*len(chunk) and audio_band_share(block,2600)>talkoff_ratio:
-                consecutive+=1
-                if consecutive>=3:
-                    raise ValueError("talk-off: sustained 2600 Hz energy inside data burst")
-            else:
-                consecutive=0
-    return audio_demodulate_pcm(payload)
+    try:
+        window=AUDIO_RATE*20//1000
+        samples=struct.unpack("<"+"h"*(len(payload)//2),payload[:len(payload)//2*2])
+        consecutive=0
+        for start in range(0,max(1,len(samples)-window+1),window):
+            chunk=samples[start:start+window]
+            if len(chunk)==window:
+                block=struct.pack("<"+"h"*len(chunk),*chunk)
+                energy=sum(x*x for x in chunk)
+                if energy>1000*len(chunk) and audio_band_share(block,2600)>talkoff_ratio:
+                    consecutive+=1
+                    if consecutive>=3:
+                        raise ValueError("talk-off: sustained 2600 Hz energy inside data burst")
+                else:
+                    consecutive=0
+        frame=audio_demodulate_pcm(payload)
+    except Exception:
+        if has_wake and signals is not None: signals.post("busy",reason="decode-rejected")
+        raise
+    if has_wake and signals is not None: signals.post("release")
+    return frame
 def audio_seize_tone(ms=120,amplitude=9000):
     """2600 Hz attention only; never a command or authentication token."""
     if not 1<=int(ms)<=1000 or not 1<=int(amplitude)<=32767: raise ValueError("tone parameters out of range")
     n=AUDIO_RATE*int(ms)//1000
     return struct.pack("<"+"h"*n,*(int(amplitude*math.sin(2*math.pi*2600*i/AUDIO_RATE)) for i in range(n)))
 
-def audio_receive_into_runtime(pcm,*,runtime,now_ms,endpoint,via=0):
+def audio_receive_into_runtime(pcm,*,runtime,now_ms,endpoint,via=0,signals=None):
     """Decode one audio FSK frame and admit it through the shared runtime."""
-    frame=audio_receive_pcm(pcm)
+    frame=audio_receive_pcm(pcm,signals=signals)
     return runtime.process_frame(frame,now_ms=int(now_ms),transport="audio",endpoint=endpoint,via=via)
 
 def ingest_routed_frame(runtime,frame,*,now_ms,transport,endpoint,via=0):
