@@ -383,7 +383,7 @@ def audio_band_share(pcm,freq):
         q0=x+coeff*q1-q2; q2,q1=q1,q0
     power=q1*q1+q2*q2-coeff*q1*q2
     return max(0.0,power*2/total)
-def audio_receive_pcm(pcm,*,talkoff_ratio=0.05):
+def audio_receive_pcm(pcm,*,talkoff_ratio=0.5):
     """Decode FSK; optional 2600 Hz preamble wakes receiver but grants no authority."""
     raw=bytes(pcm)
     head_samples=AUDIO_RATE*160//1000
@@ -392,13 +392,18 @@ def audio_receive_pcm(pcm,*,talkoff_ratio=0.05):
     payload=raw[head_samples*2:] if has_wake else raw
     window=AUDIO_RATE*20//1000
     samples=struct.unpack("<"+"h"*(len(payload)//2),payload[:len(payload)//2*2])
+    consecutive=0
     for start in range(0,max(1,len(samples)-window+1),window):
         chunk=samples[start:start+window]
         if len(chunk)==window:
             block=struct.pack("<"+"h"*len(chunk),*chunk)
             energy=sum(x*x for x in chunk)
             if energy>1000*len(chunk) and audio_band_share(block,2600)>talkoff_ratio:
-                raise ValueError("talk-off: 2600 Hz energy inside data burst")
+                consecutive+=1
+                if consecutive>=3:
+                    raise ValueError("talk-off: sustained 2600 Hz energy inside data burst")
+            else:
+                consecutive=0
     return audio_demodulate_pcm(payload)
 def audio_seize_tone(ms=120,amplitude=9000):
     """2600 Hz attention only; never a command or authentication token."""
