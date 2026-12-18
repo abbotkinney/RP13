@@ -42,6 +42,10 @@ class AndroidRP13MapHostTests(unittest.TestCase):
             self.assertAlmostEqual(node["lat"], 33.98724)
             self.assertAlmostEqual(node["lon"], -118.44916)
             self.assertEqual(node["authorization"], "not-authorized")
+            self.assertIn("local:" + str(host._local_node_id), [item["id"] for item in snapshot["nodes"]])
+            hello = codec.pack_hello(host._local_node_id, 0, engine.anchor_hash, 0)
+            self.assertEqual(len(hello), 13)
+            self.assertEqual(codec.decode(hello)["node_id"], host._local_node_id)
             self.assertEqual(snapshot["mnp"]["enabled"], False)
 
     def test_rejected_frame_does_not_create_map_node(self):
@@ -49,7 +53,7 @@ class AndroidRP13MapHostTests(unittest.TestCase):
             host._open_engine(tmp)
             result = host._map_runtime.process_frame(bytes(12), now_ms=1000)
             self.assertFalse(result.engine_result.accepted)
-            self.assertEqual(host._map_runtime.snapshot()["nodes"], [])
+            self.assertFalse(any(item["id"].startswith("rp13:") for item in host._map_runtime.snapshot()["nodes"]))
 
 
 if __name__ == "__main__":
