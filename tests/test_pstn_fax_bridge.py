@@ -53,7 +53,7 @@ class PSTNFaxBridgeTests(unittest.TestCase):
         )
         self.adapter.register_sep_mailbox("01", "lweb://field-relay.local/schedule/next-hop")
         frames = [
-            codec.pack_hello(42, 0x0012, self.engine.anchor_hash, 120),
+            codec.pack_hello(42, 0x0016, self.engine.anchor_hash, 120),
             codec.pack_fax_delta(0, b"\xff" * 10),
             codec.pack_fax_delta(59, b"\xaa" * 10),
         ]
