@@ -10,7 +10,7 @@ if (!hostToken || hostToken.length < 32) {
 
 let hostSocket = null;
 let latestSnapshot = null;
-let lastUpdateAt = null;
+let lastUpdateAt = null;\nlet lastHostActivityAt = null;
 const viewers = new Set();
 
 const server = http.createServer((req, res) => {
