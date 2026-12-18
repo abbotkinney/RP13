@@ -17,6 +17,8 @@ class LWebHostService : Service() {
         const val PORT = 8765
     }
 
+    private var bleTransport: BleRp13Transport? = null
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -38,7 +40,15 @@ class LWebHostService : Service() {
             val result = Python.getInstance().getModule("lweb_android_host").callAttr(
                 "start_server", filesDir.absolutePath, address, PORT
             ).toString()
-            updateNotification("LWeb node " + result)
+            try {
+                bleTransport?.stop()
+                bleTransport = BleRp13Transport(this).also { it.start() }
+                updateNotification("LWeb node " + result + " · BLE discovery active")
+            } catch (bleError: Exception) {
+                bleTransport = null
+                updateNotification("LWeb node " + result + " · BLE unavailable: " +
+                    (bleError.message ?: "permission or adapter unavailable"))
+            }
         } catch (error: Exception) {
             updateNotification("LWeb host failed: " + (error.message ?: "startup error"))
             stopSelf(startId)
@@ -47,6 +57,8 @@ class LWebHostService : Service() {
     }
 
     override fun onDestroy() {
+        try { bleTransport?.stop() } catch (_: Exception) { }
+        bleTransport = null
         try {
             if (Python.isStarted()) {
                 Python.getInstance().getModule("lweb_android_host").callAttr("stop_server")
