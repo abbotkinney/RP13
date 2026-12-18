@@ -110,7 +110,7 @@ class RouteEnvelope:
             if self.frame: raise ValueError("report cannot carry data frame")
             if self.forward_path is None: out+=b"\xff"
             else:
-                if len(self.forward_path)>8 or len(set(self.forward_path))!=len(self.forward_path): raise ValueError("invalid report path")
+                if len(self.forward_path)>8 or len(set(self.forward_path))!=len(self.forward_path) or any(not 1<=x<=0xFFFE for x in self.forward_path): raise ValueError("invalid report path")
                 out+=bytes([len(self.forward_path)])+b"".join(struct.pack(">H",x) for x in self.forward_path)
         else:
             if len(self.frame)!=13 or codec.decode(self.frame,strict=False) is None: raise ValueError("valid RP13 frame required")
@@ -208,13 +208,17 @@ class BLEFaxHydrator:
         parsed=parse_ble_advert(advert,company_id=company_id)
         if parsed is None: return None
         page,seq,frame=parsed; d=codec.decode(frame,strict=False)
-        if d["opcode"]==codec.OP_HELLO: sender=d["node_id"]
-        elif isinstance(sender_hint,int) and 1<=sender_hint<=0xFFFE: sender=sender_hint
+        if d["opcode"]==codec.OP_HELLO:
+            sender=d["node_id"]
+            generation=d["uptime_s"]
+            key=(sender,page,generation)
         else:
-            candidates=[k for k in self.pages if k[1]==page and k not in self.completed]
+            if isinstance(sender_hint,int) and 1<=sender_hint<=0xFFFE:
+                candidates=[k for k in self.pages if k[0]==sender_hint and k[1]==page]
+            else:
+                candidates=[k for k in self.pages if k[1]==page]
             if len(candidates)!=1: return None
-            sender=candidates[0][0]
-        key=(sender,page)
+            key=candidates[0]
         if key in self.completed: return self.completed[key]
         slot=self.pages.setdefault(key,{"hello":None,"rows":{}})
         self.pages.move_to_end(key)
