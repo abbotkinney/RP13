@@ -39,10 +39,6 @@ def syncLWebPython = tasks.register("syncLWebPython", Copy) {
         include "lweb_map_runtime.py"
         include "gen_anchors.py"
     }
-    from("$projectDir/src/main/python") {
-        include "lweb_android_host.py"
-        include "lweb_map_ui.html"
-    }
     into("$projectDir/src/main/python")
 }
 tasks.configureEach {
