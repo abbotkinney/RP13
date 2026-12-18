@@ -1,0 +1,711 @@
+{
+  "spec": "RFC0001-DRAFT",
+  "mtu": 13,
+  "vectors": [
+    {
+      "name": "hello_beacon_node1",
+      "hex": "010001000fdeadbeef00000e10",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x01",
+        "node_id": 1,
+        "caps_mask": 15,
+        "table_hash": "0xdeadbeef",
+        "uptime_s": 3600
+      }
+    },
+    {
+      "name": "hello_beacon_relay",
+      "hex": "01002a0019123456780000003c",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x01",
+        "node_id": 42,
+        "caps_mask": 25,
+        "table_hash": "0x12345678",
+        "uptime_s": 60
+      }
+    },
+    {
+      "name": "keyframe_gps_venice",
+      "hex": "10000114420a90b96617b0000a",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x10",
+        "node_id": 1,
+        "lat_e7": 339872400,
+        "lon_e7": -1184491600,
+        "tick": 10
+      }
+    },
+    {
+      "name": "table_ptr_positive_delta",
+      "hex": "1100000078ffd30007cafebabe",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x11",
+        "anchor_idx": 0,
+        "dx_i16": 120,
+        "dy_i16": -45,
+        "state_id": 7,
+        "aux_hex": "cafebabe"
+      }
+    },
+    {
+      "name": "table_ptr_negative_delta",
+      "hex": "110005ff000100000101020304",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x11",
+        "anchor_idx": 5,
+        "dx_i16": -256,
+        "dy_i16": 256,
+        "state_id": 1,
+        "aux_hex": "01020304"
+      }
+    },
+    {
+      "name": "fax_delta_row0_stripes",
+      "hex": "120000ff00ff00ff00ff00ff00",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x12",
+        "row_y": 0,
+        "xor_mask_hex": "ff00ff00ff00ff00ff00"
+      }
+    },
+    {
+      "name": "fax_delta_row59_edges",
+      "hex": "12003b80000000000000000001",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x12",
+        "row_y": 59,
+        "xor_mask_hex": "80000000000000000001"
+      }
+    },
+    {
+      "name": "web_open_home",
+      "hex": "20010100010200686f6d650000",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x20",
+        "page_id": 1,
+        "tpl_id": 1,
+        "node_id": 1,
+        "theme": 2,
+        "flags": 0,
+        "slug_short": "home"
+      }
+    },
+    {
+      "name": "web_patch_slot2",
+      "hex": "2101020036384620332d346674",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x21",
+        "page_id": 1,
+        "slot_id": 2,
+        "chunk_idx": 0,
+        "utf8_text": "68F 3-4ft"
+      }
+    },
+    {
+      "name": "web_action_click",
+      "hex": "22010a00074f4b5f50494e4700",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x22",
+        "page_id": 1,
+        "btn_id": 10,
+        "sender_id": 7,
+        "arg_ascii": "OK_PING"
+      }
+    },
+    {
+      "name": "web_patch_ex_host7_page1_slot2",
+      "hex": "230007010236384620332d3466",
+      "expected": {
+        "ver": 0,
+        "opcode": "0x23",
+        "node_id": 7,
+        "page_id": 1,
+        "slot_id": 2,
+        "utf8_text": "68F 3-4f"
+      }
+    },
+    {
+      "name": "v2_encrypted_version_gate_drop",
+      "hex": "510000112233445566778899aa",
+      "expected": {
+        "ver": 1,
+        "action": "DROP"
+      }
+    }
+  ],
+  "admission_vectors": [
+    {
+      "name": "legacy_patch_two_active_hosts",
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        },
+        {
+          "op": "WEB_OPEN",
+          "node_id": 42,
+          "page_id": 1,
+          "template_id": 1
+        }
+      ],
+      "frame": {
+        "op": "WEB_PATCH",
+        "page_id": 1,
+        "slot_id": 1,
+        "chunk_idx": 0,
+        "value": "x"
+      },
+      "expected": "DROP_AMBIGUOUS_HOST"
+    },
+    {
+      "name": "table_ptr_one_ms_after_peer_ttl",
+      "initial_now_ms": 1000,
+      "peer_lease_ms": 45000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32"
+        }
+      ],
+      "advance_ms": 45001,
+      "frame": {
+        "op": "TABLE_PTR",
+        "peer_id": 7,
+        "anchor_idx": 0
+      },
+      "expected": "DROP_EXPIRED_LEASE"
+    },
+    {
+      "name": "table_ptr_mismatched_table_hash",
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32_XOR_1"
+        }
+      ],
+      "frame": {
+        "op": "TABLE_PTR",
+        "peer_id": 7,
+        "anchor_idx": 0
+      },
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "table_ptr_anchor_index_equal_anchor_count",
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "HELLO",
+          "node_id": 7,
+          "table_hash": "$LOCAL_CRC32"
+        }
+      ],
+      "frame": {
+        "op": "TABLE_PTR",
+        "peer_id": 7,
+        "anchor_idx": 1
+      },
+      "expected": "DROP_OUT_OF_BOUNDS"
+    },
+    {
+      "name": "expired_host_page_patch_ex",
+      "initial_now_ms": 1000,
+      "page_lease_ms": 200,
+      "setup": [
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
+      ],
+      "advance_ms": 201,
+      "frame": {
+        "op": "WEB_PATCH_EX",
+        "node_id": 7,
+        "page_id": 1,
+        "slot_id": 1,
+        "value": "x"
+      },
+      "expected": "DROP_EXPIRED_LEASE"
+    },
+    {
+      "name": "legacy_patch_zero_active_hosts",
+      "initial_now_ms": 1000,
+      "page_lease_ms": 200,
+      "setup": [
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
+      ],
+      "advance_ms": 201,
+      "frame": {
+        "op": "WEB_PATCH",
+        "page_id": 1,
+        "slot_id": 1,
+        "chunk_idx": 0,
+        "value": "x"
+      },
+      "expected": "DROP_AMBIGUOUS_HOST"
+    },
+    {
+      "name": "web_action_reserved_sender_zero",
+      "initial_now_ms": 1000,
+      "setup": [],
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 0
+      },
+      "expected": "DROP_BAD_ID"
+    },
+    {
+      "name": "web_action_requires_active_page",
+      "initial_now_ms": 1000,
+      "setup": [],
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 7
+      },
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "web_action_with_active_page",
+      "initial_now_ms": 1000,
+      "setup": [
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
+      ],
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 7
+      },
+      "expected": "APPLIED"
+    },
+    {
+      "name": "web_action_after_page_expiry",
+      "initial_now_ms": 1000,
+      "page_lease_ms": 200,
+      "setup": [
+        {
+          "op": "WEB_OPEN",
+          "node_id": 7,
+          "page_id": 1,
+          "template_id": 1
+        }
+      ],
+      "advance_ms": 201,
+      "frame": {
+        "op": "WEB_ACTION",
+        "page_id": 1,
+        "btn_id": 1,
+        "sender_id": 7
+      },
+      "expected": "DROP_EXPIRED_LEASE"
+    }
+  ],
+  "atom_payload_vectors": [
+    {
+      "name": "three_atom_sentinel",
+      "dictionary_version": 1,
+      "dictionary": [
+        "RAIN",
+        "ING",
+        "TODAY"
+      ],
+      "payload_hex": "ff01000100020003",
+      "expected_text": "RAIN ING TODAY",
+      "expected": "APPLIED"
+    },
+    {
+      "name": "legacy_literal_utf8",
+      "dictionary_version": 1,
+      "dictionary": [
+        "RAIN",
+        "ING",
+        "TODAY"
+      ],
+      "payload_hex": "56454e4943450000",
+      "expected_text": "VENICE",
+      "expected": "APPLIED"
+    },
+    {
+      "name": "dictionary_version_mismatch",
+      "dictionary_version": 2,
+      "dictionary": [
+        "RAIN"
+      ],
+      "payload_hex": "ff01000100000000",
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "unknown_atom_id",
+      "dictionary_version": 1,
+      "dictionary": [
+        "RAIN"
+      ],
+      "payload_hex": "ff01000200000000",
+      "expected": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "noncanonical_atom_padding",
+      "dictionary_version": 1,
+      "dictionary": [
+        "RAIN"
+      ],
+      "payload_hex": "ff01000000010000",
+      "expected": "DROP_PREREQ_MISMATCH"
+    }
+  ],
+  "runtime_invariants": {
+    "clock_ms": {
+      "python": "time.monotonic_ns() // 1000000",
+      "browser": "performance.now()",
+      "esp32": "esp_timer_get_time() / 1000",
+      "rule": "Inject monotonic now_ms into the state engine; never use wall-clock time for leases."
+    },
+    "multibyte_endianness": {
+      "wire": "big-endian",
+      "python": "int.from_bytes(buf, 'big') / struct.unpack('>...')",
+      "browser": "DataView.getUint16/getInt16/getUint32(offset, false); false means big-endian",
+      "esp32": "Explicit byte shifts in read_be16/read_be32; avoid host-dependent casts."
+    },
+    "crc32": {
+      "algorithm": "CRC-32/ISO-HDLC (IEEE 802.3), reflected polynomial 0xEDB88320",
+      "python": "zlib.crc32(data) & 0xFFFFFFFF",
+      "browser": "IEEE CRC-32 lookup table",
+      "esp32": "esp_rom_crc32_le; verify seed/final-XOR convention against check vector",
+      "check_input_ascii": "123456789",
+      "check_result_hex": "CBF43926"
+    },
+    "bounds": {
+      "rule": "Validate before indexing; no integer wraparound is permitted.",
+      "python": "Explicit integer range checks",
+      "browser": "Explicit range checks before Uint16/Int16 conversion",
+      "esp32": "Fixed-size arrays and explicit bounds checks (for example MAX_ANCHORS)"
+    }
+  },
+  "state_digest_contract": {
+    "required_top_level_keys": [
+      "peer_table",
+      "web_directory",
+      "framebuffer",
+      "gps"
+    ],
+    "ordering": "Arrays are sorted by node_id; web_directory is sorted by (node_id,page_id); slot keys are decimal strings in ascending numeric order.",
+    "encoding": "JSON-safe values only; framebuffer bytes are lowercase hex."
+  },
+  "state_digest_vectors": [
+    {
+      "name": "web_open_then_host_patch_ex",
+      "anchors_hex": "1442c1c0b9e4e000",
+      "now_ms": 1000,
+      "peer_lease_ms": 45000,
+      "page_lease_ms": 60000,
+      "templates": [
+        {
+          "template_id": 1,
+          "slots": [
+            1,
+            2
+          ],
+          "actions": [
+            1
+          ]
+        }
+      ],
+      "frames": [
+        {
+          "hex": "200101000700006e6f64653700",
+          "expected": "APPLIED",
+          "at_ms": 1000
+        },
+        {
+          "hex": "230007010256454e4943450000",
+          "expected": "APPLIED",
+          "at_ms": 1010
+        }
+      ],
+      "expected_state": {
+        "peer_table": [],
+        "web_directory": [
+          {
+            "node_id": 7,
+            "page_id": 1,
+            "template_id": 1,
+            "expires_at_ms": 61010,
+            "slots": {
+              "2": "VENICE"
+            }
+          }
+        ],
+        "framebuffer": [],
+        "gps": []
+      }
+    }
+  ],
+  "atom_bundle_64x_vectors": [
+    {
+      "name": "bundle_64x_valid_variant_42_two_atoms",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff02a80010008000",
+      "expected_result": "APPLIED",
+      "expected_variant_64": 42,
+      "expected_atom_ids": [
+        1,
+        2
+      ],
+      "expected_tokens": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE"
+      ],
+      "expected_slots": {
+        "2": "CACHE_NEAR",
+        "3": "NORTH_RIDGE",
+        "4": "VARIANT_42"
+      }
+    },
+    {
+      "name": "bundle_64x_reject_noncanonical_padding_zero_then_nonzero",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff02140010000002",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_all_zero_atoms",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff02a80000000000",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_unknown_atom_atomic_rollback",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff0214001018c000",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_dict_version_mismatch",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2,
+        3,
+        4
+      ],
+      "frame_hex": "23000a0102ff01a80010008000",
+      "expected_result": "DROP_PREREQ_MISMATCH",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_reject_unconfigured_utf8_slot",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR",
+        "NORTH_RIDGE",
+        "ACTIVE"
+      ],
+      "slot_profile": "utf8-literal",
+      "allowed_slots": [
+        5
+      ],
+      "frame_hex": "23000a0105ff02a80010008000",
+      "expected_result": "DROP_MALFORMED",
+      "expected_slots_unchanged": true
+    },
+    {
+      "name": "bundle_64x_boundary_variant_zero_atom_one",
+      "dict_version": 2,
+      "dictionary_entries": [
+        "CACHE_NEAR"
+      ],
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2
+      ],
+      "frame_hex": "23000a0102ff02000010000000",
+      "expected_result": "DECODED",
+      "expected_variant_64": 0,
+      "expected_atom_ids": [
+        1
+      ],
+      "expected_tokens": [
+        "CACHE_NEAR"
+      ]
+    },
+    {
+      "name": "bundle_64x_boundary_variant_63_atom_id_16383",
+      "dict_version": 2,
+      "dictionary_count": 16383,
+      "synthetic_last_atom": "ATOM_16383",
+      "slot_profile": "atom-bundle-64x-v1",
+      "allowed_slots": [
+        2
+      ],
+      "frame_hex": "23000a0102ff02fffff0000000",
+      "expected_result": "DECODED",
+      "expected_variant_64": 63,
+      "expected_atom_ids": [
+        16383
+      ],
+      "expected_tokens": [
+        "ATOM_16383"
+      ]
+    }
+  ],
+  "atom_bundle_64x_profile": {
+    "rfc_section": "12.4",
+    "profile": "atom-bundle-64x-v1",
+    "dict_version": 2,
+    "min_dict_version": 2,
+    "dictionary_entries": [
+      "CACHE_NEAR",
+      "NORTH_RIDGE",
+      "ACTIVE"
+    ],
+    "allowed_slots": [
+      2,
+      3,
+      4
+    ],
+    "vectors": [
+      {
+        "name": "valid_variant_42_two_atoms",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff02a80010008000",
+        "expected_result": "APPLIED",
+        "expected_variant_64": 42,
+        "expected_tokens": [
+          "CACHE_NEAR",
+          "NORTH_RIDGE"
+        ],
+        "expected_slots": {
+          "2": "CACHE_NEAR",
+          "3": "NORTH_RIDGE",
+          "4": "VARIANT_42"
+        }
+      },
+      {
+        "name": "reject_noncanonical_padding",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff02140010000002",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_all_zero_atoms",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff02a80000000000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_unknown_atom_atomic_rollback",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff0214001018c000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_dict_version_mismatch",
+        "slot_profile": "atom-bundle-64x-v1",
+        "frame_hex": "23000a0102ff01a80010008000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_atom_sentinel_v1_no_autodetect",
+        "slot_profile": "atom-sentinel-v1",
+        "frame_hex": "23000a0102ff02a80010008000",
+        "expected_result": "DROP_PREREQ_MISMATCH",
+        "expected_slots_unchanged": true
+      },
+      {
+        "name": "reject_unconfigured_utf8_slot",
+        "slot_profile": "utf8-literal",
+        "frame_hex": "23000a0105ff02a80010008000",
+        "expected_result": "DROP_MALFORMED",
+        "expected_slots_unchanged": true
+      }
+    ]
+  }
+}

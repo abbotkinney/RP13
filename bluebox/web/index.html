@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlueBox · Exchange map</title>
+<style>
+  :root { --bg:#0b1020; --panel:#121a33; --ink:#e7ecff; --mute:#8b96c7; --blue:#3d7bff;
+          --relay:#29d3a2; --gateway:#ffb547; --fax:#c77dff; --leaf:#7aa2ff; --warn:#ff5d73; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif;
+         display:grid; grid-template-columns: 1fr 340px; height:100vh }
+  #stage { position:relative; overflow:hidden }
+  canvas { position:absolute; inset:0; width:100%; height:100% }
+  aside { background:var(--panel); padding:14px 16px; overflow:auto; border-left:1px solid #222b52 }
+  h1 { font-size:18px; margin:0 0 2px } h2 { font-size:13px; color:var(--mute); text-transform:uppercase;
+       letter-spacing:.08em; margin:18px 0 6px }
+  .sub { color:var(--mute); font-size:12px }
+  .badge { display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; margin-left:6px }
+  .sim { background:#3a2a00; color:#ffcf66 } .live { background:#0e3a2c; color:#6ff0c4 }
+  .node { padding:6px 8px; border-radius:8px; margin:4px 0; background:#18214a; cursor:pointer }
+  .node:hover, .node.sel { background:#22306a }
+  .row { display:flex; justify-content:space-between; gap:8px }
+  .bar { height:4px; background:#26305e; border-radius:2px; margin-top:4px }
+  .bar i { display:block; height:4px; border-radius:2px; background:var(--blue) }
+  .warn { color:var(--warn) } .faxes canvas { position:static; width:160px; height:120px;
+          image-rendering:pixelated; border:1px solid #2b3670; margin:4px 6px 4px 0 }
+  .legend span { margin-right:10px; font-size:12px } .dot { display:inline-block; width:9px; height:9px;
+          border-radius:50%; margin-right:4px; vertical-align:middle }
+  #gpu { color:var(--mute); font-size:11px; position:absolute; left:10px; bottom:8px }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
+  <div id="gpu"></div>
+</div>
+<aside>
+  <h1>BlueBox Exchange <span id="mode" class="badge"></span></h1>
+  <div class="sub" id="meta">connecting…</div>
+  <div class="legend" style="margin-top:8px">
+    <span><i class="dot" style="background:var(--gateway)"></i>gateway</span>
+    <span><i class="dot" style="background:var(--relay)"></i>relay</span>
+    <span><i class="dot" style="background:var(--fax)"></i>fax hub</span>
+    <span><i class="dot" style="background:var(--leaf)"></i>leaf</span>
+  </div>
+  <h2>Nodes</h2><div id="nodes"></div>
+  <h2>Predictions</h2><div id="pred" class="sub"></div>
+  <h2>Fax</h2><div id="faxes" class="faxes"></div>
+  <h2>Note</h2><div id="note" class="sub"></div>
+</aside>
+<script>
+"use strict";
+const ROLE = {gateway:[1,.71,.28], relay:[.16,.83,.64], "fax-hub":[.78,.49,1], leaf:[.48,.64,1]};
+const TCOL = {lora:"#29d3a2", ble:"#c77dff", udp:"#7aa2ff", audio:"#ffb547", reticulum:"#ff8fb1"};
+let snap = null, sel = null, pos = {};
+const ov = document.getElementById("ov"), gl = document.getElementById("gl");
+
+function layout(s) {
+  const W = ov.clientWidth, H = ov.clientHeight, pad = 60, geo = s.nodes.filter(n => n.lat != null);
+  pos = {};
+  if (geo.length >= 2) {
+    const la = geo.map(n => n.lat), lo = geo.map(n => n.lon);
+    const [a, b, c, d] = [Math.min(...la), Math.max(...la), Math.min(...lo), Math.max(...lo)];
+    const k = Math.min((W - 2*pad) / Math.max(d - c, 1e-6), (H - 2*pad) / Math.max(b - a, 1e-6));
+    for (const n of geo) pos[n.id] = [pad + (n.lon - c) * k, H - pad - (n.lat - a) * k];
+  }
+  const rest = s.nodes.filter(n => !(n.id in pos));
+  rest.forEach((n, i) => { const t = 2*Math.PI*i/Math.max(rest.length,1);
+    pos[n.id] = [W/2 + Math.cos(t)*Math.min(W,H)*.3, H/2 + Math.sin(t)*Math.min(W,H)*.3]; });
+  pos[s.host_id] = pos[s.host_id] || [W/2, H - 30];
+}
+
+function drawOverlay(s) {
+  const dpr = devicePixelRatio || 1, W = ov.clientWidth, H = ov.clientHeight;
+  ov.width = W*dpr; ov.height = H*dpr;
+  const g = ov.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0,0,W,H);
+  g.lineWidth = 1.5;
+  for (const l of s.links) {
+    const a = pos[l.a], b = pos[l.b]; if (!a || !b) continue;
+    g.strokeStyle = TCOL[l.transport] || "#556"; g.globalAlpha = .35 + .65*(l.delivery ?? .5);
+    g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+  }
+  g.globalAlpha = 1; g.setLineDash([5,5]); g.strokeStyle = "#ffffff55";
+  for (const p of s.predictions.suggested_links) {
+    const a = pos[p.a], b = pos[p.b]; if (!a || !b) continue;
+    g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+  }
+  g.setLineDash([]);
+  const host = pos[s.host_id];
+  if (host) { g.fillStyle = "#e7ecff"; g.fillRect(host[0]-6, host[1]-6, 12, 12);
+              g.font = "11px system-ui"; g.fillText("this host", host[0]+9, host[1]+4); }
+  g.font = "12px system-ui";
+  for (const n of s.nodes) {
+    const p = pos[n.id]; if (!p) continue;
+    if (s.predictions.single_points_of_failure.includes(n.id)) {
+      g.strokeStyle = "#ff5d73"; g.lineWidth = 2; g.beginPath();
+      g.arc(p[0], p[1], 10 + n.score.total/6, 0, 7); g.stroke();
+    }
+    if (!window.__gpu) { const c = ROLE[n.role] || ROLE.leaf;
+      g.fillStyle = `rgb(${c.map(v=>v*255|0)})`; g.globalAlpha = n.at_risk ? .45 : 1;
+      g.beginPath(); g.arc(p[0], p[1], 5 + n.score.total/10, 0, 7); g.fill(); g.globalAlpha = 1; }
+    g.fillStyle = n.id === sel ? "#fff" : "#c9d2ff";
+    g.fillText(`${n.id} · ${Math.round(n.score.total)}`, p[0] + 10 + n.score.total/10, p[1] - 6);
+  }
+}
+
+// ---------- WebGPU node layer (instanced discs); Canvas 2D draws them when unavailable ----------
+let G = null;
+async function initGPU() {
+  if (!navigator.gpu) return false;
+  try {
+    const adapter = await navigator.gpu.requestAdapter(); if (!adapter) return false;
+    const device = await adapter.requestDevice(), ctx = gl.getContext("webgpu");
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    ctx.configure({device, format, alphaMode:"premultiplied"});
+    const code = `
+      struct U { size: vec2f };
+      @group(0) @binding(0) var<uniform> u: U;
+      struct I { @location(0) p: vec2f, @location(1) r: f32, @location(2) c: vec4f };
+      struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) c: vec4f };
+      @vertex fn vs(@builtin(vertex_index) vi: u32, i: I) -> O {
+        var q = array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(-1,1),vec2f(1,-1),vec2f(1,1));
+        let px = i.p + q[vi] * i.r;
+        var o: O; o.pos = vec4f(px.x / u.size.x * 2 - 1, 1 - px.y / u.size.y * 2, 0, 1);
+        o.uv = q[vi]; o.c = i.c; return o; }
+      @fragment fn fs(o: O) -> @location(0) vec4f {
+        let d = length(o.uv); if (d > 1) { discard; }
+        let glow = smoothstep(1.0, 0.6, d);
+        return vec4f(o.c.rgb * glow, o.c.a * glow); }`;
+    const mod = device.createShaderModule({code});
+    const pipe = device.createRenderPipeline({layout:"auto",
+      vertex:{module:mod, entryPoint:"vs", buffers:[{arrayStride:28, stepMode:"instance", attributes:[
+        {shaderLocation:0, offset:0, format:"float32x2"}, {shaderLocation:1, offset:8, format:"float32"},
+        {shaderLocation:2, offset:12, format:"float32x4"}]}]},
+      fragment:{module:mod, entryPoint:"fs", targets:[{format, blend:{
+        color:{srcFactor:"src-alpha", dstFactor:"one-minus-src-alpha"},
+        alpha:{srcFactor:"one", dstFactor:"one-minus-src-alpha"}}}]},
+      primitive:{topology:"triangle-list"}});
+    const ubuf = device.createBuffer({size:16, usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+    const bind = device.createBindGroup({layout:pipe.getBindGroupLayout(0), entries:[{binding:0, resource:{buffer:ubuf}}]});
+    G = {device, ctx, pipe, ubuf, bind};
+    return true;
+  } catch (e) { return false; }
+}
+function drawGPU(s) {
+  if (!G) return;
+  const dpr = devicePixelRatio || 1, W = gl.clientWidth, H = gl.clientHeight;
+  gl.width = W*dpr; gl.height = H*dpr;
+  const data = new Float32Array(Math.max(1, s.nodes.length) * 7);
+  s.nodes.forEach((n, i) => { const p = pos[n.id] || [0,0], c = ROLE[n.role] || ROLE.leaf;
+    data.set([p[0]*dpr, p[1]*dpr, (8 + n.score.total/7)*dpr, c[0], c[1], c[2], n.at_risk ? .5 : 1], i*7); });
+  const vbuf = G.device.createBuffer({size:data.byteLength, usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST});
+  G.device.queue.writeBuffer(vbuf, 0, data);
+  G.device.queue.writeBuffer(G.ubuf, 0, new Float32Array([W*dpr, H*dpr, 0, 0]));
+  const enc = G.device.createCommandEncoder();
+  const pass = enc.beginRenderPass({colorAttachments:[{view:G.ctx.getCurrentTexture().createView(),
+    loadOp:"clear", storeOp:"store", clearValue:{r:0,g:0,b:0,a:0}}]});
+  pass.setPipeline(G.pipe); pass.setBindGroup(0, G.bind); pass.setVertexBuffer(0, vbuf);
+  pass.draw(6, s.nodes.length); pass.end(); G.device.queue.submit([enc.finish()]);
+}
+
+// ---------- side panel ----------
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls;
+  if (text != null) e.textContent = text; return e; }
+function panel(s) {
+  const m = document.getElementById("mode");
+  m.textContent = s.simulated ? "simulated" : "live"; m.className = "badge " + (s.simulated ? "sim" : "live");
+  document.getElementById("meta").textContent =
+    `rev ${s.revision} · ${s.nodes.length} nodes · ${s.links.length} links · ` +
+    `${s.stats.admitted}/${s.stats.frames} frames admitted`;
+  const box = document.getElementById("nodes"); box.replaceChildren();
+  for (const n of [...s.nodes].sort((a,b) => b.score.total - a.score.total)) {
+    const d = el("div", "node" + (n.id === sel ? " sel" : ""));
+    const r = el("div", "row"); r.append(el("b", null, `Node ${n.id}`), el("span", null, n.role));
+    const caps = el("div", "sub", `${n.caps.join(" ") || "no caps"} · ${n.transports.join(", ")}` +
+      (n.at_risk ? " · lease running out" : ""));
+    if (n.at_risk) caps.classList.add("warn");
+    const bar = el("div", "bar"), fill = el("i"); fill.style.width = Math.min(100, n.score.total) + "%"; bar.append(fill);
+    d.append(r, caps, bar); d.onclick = () => { sel = n.id; render(); }; box.append(d);
+  }
+  const pr = document.getElementById("pred"); pr.replaceChildren();
+  const spof = s.predictions.single_points_of_failure;
+  pr.append(el("div", spof.length ? "warn" : null, spof.length ?
+    `Single points of failure: ${spof.join(", ")}` : "No single point of failure seen."));
+  for (const p of s.predictions.suggested_links.slice(0, 5))
+    pr.append(el("div", null, `Try linking ${p.a} ↔ ${p.b} (${p.distance_m} m apart)`));
+  const fx = document.getElementById("faxes"); fx.replaceChildren();
+  for (const [id, hex] of Object.entries(s.fax || {})) {
+    const c = document.createElement("canvas"); c.width = 80; c.height = 60; c.title = `node ${id}`;
+    const g = c.getContext("2d"), img = g.createImageData(80, 60);
+    for (let i = 0; i < 600; i++) { const b = parseInt(hex.substr(i*2, 2), 16);
+      for (let k = 0; k < 8; k++) { const on = (b >> (7-k)) & 1, o = (i*8 + k) * 4;
+        img.data.set(on ? [230,236,255,255] : [18,26,51,255], o); } }
+    g.putImageData(img, 0, 0); fx.append(c);
+  }
+  document.getElementById("note").textContent = s.note;
+}
+function render() { if (!snap) return; layout(snap); drawGPU(snap); drawOverlay(snap); panel(snap); }
+
+(async () => {
+  window.__gpu = await initGPU();
+  document.getElementById("gpu").textContent = window.__gpu ? "nodes: WebGPU" : "nodes: Canvas 2D";
+  try { snap = await (await fetch("/api/topology")).json(); render(); } catch (e) {}
+  const es = new EventSource("/api/stream");
+  es.onmessage = ev => { snap = JSON.parse(ev.data); render(); };
+  addEventListener("resize", render);
+})();
+</script>
+</body>
+</html>

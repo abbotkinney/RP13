@@ -1,0 +1,10 @@
+{
+  "name": "BlueBox",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "forwardPorts": [8767],
+  "portsAttributes": {
+    "8767": { "label": "BlueBox map", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "python3 -m pip install --user pytest",
+  "postAttachCommand": "nohup bash bluebox/run-codespace.sh > /tmp/bluebox.log 2>&1 &"
+}
