@@ -96,6 +96,24 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         self.assertEqual(nodes[1].paths[3], [2])
         self.assertEqual(len(delivered), 2)
 
+    def test_route_retry_reuses_transaction_id_and_destination_deduplicates(self):
+        sent = []
+        node = RouteNode(1, sent.append, timeout_ms=1000, flood_tries=2)
+        frame = codec.pack_hello(4, codec.CAP_GPS, 0, 1)
+        first = node.message(4, frame, 0)
+        second = node.tick(1000)[0]
+        self.assertEqual(first["msg_id"], second["msg_id"])
+        self.assertEqual(RouteEnvelope.unpack(sent[0]).message_id,
+                         RouteEnvelope.unpack(sent[1]).message_id)
+        delivered = []
+        reports = []
+        destination = RouteNode(4, reports.append, deliver=lambda src, payload, env: delivered.append(payload))
+        data = RouteEnvelope(ROUTE_FLOOD, 1, 4, first["msg_id"], 4, [], frame=frame).pack()
+        destination.receive(data, now_ms=100)
+        destination.receive(data, now_ms=200)
+        self.assertEqual(delivered, [frame])
+        self.assertEqual(len(reports), 2)
+
     def test_report_same_marker_and_report_path(self):
         same = RouteEnvelope(ROUTE_REPORT, 9, 1, 4, 2, [], None, b"")
         self.assertIsNone(RouteEnvelope.unpack(same.pack()).forward_path)
