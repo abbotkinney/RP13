@@ -58,6 +58,14 @@ class CodexIntoRP13Engine(unittest.TestCase):
         self.assertIsNone(out["error"])
         self.assertEqual([r["reason"] for r in out["results"]], ["APPLIED", "APPLIED"])
 
+    def test_transport_bound_codex_frame_uses_the_shared_scout_ingress(self):
+        hello = c.pack_hello(42, c.CAP_FAX, 0, 1)
+        batch = codex.encode([("rp13-v1", hello)])
+        out = codex.dispatch(self.rt, batch, now_ms=1000, transport="udp",
+                             endpoint=("127.0.0.1", 9150), via=0)
+        self.assertTrue(out["results"][0]["accepted"])
+        self.assertIn("bluebox-heard:0:42:udp", self.rt.links)
+
     def test_rp13e_goes_to_the_protected_adapter_slot_never_v1(self):
         b = codex.encode([("rp13e", bytes(19))])
         out = codex.dispatch(self.rt, b, now_ms=1000)
