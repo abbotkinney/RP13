@@ -104,7 +104,8 @@ def decode(batch: bytes) -> Decoded:
     return d
 
 
-def dispatch(runtime: Any, batch: bytes, *, now_ms: int, peer_context: Any = None) -> dict:
+def dispatch(runtime: Any, batch: bytes, *, now_ms: int, peer_context: Any = None,
+             transport: str | None = None, endpoint: Any = None, via: int = 0) -> dict:
     """Decode a batch and hand each item to the RP13 runtime.
 
     `runtime` is an LWebMapRuntime (or anything with process_frame(frame, now_ms=,
@@ -116,8 +117,10 @@ def dispatch(runtime: Any, batch: bytes, *, now_ms: int, peer_context: Any = Non
     for it in d.items:
         p = BY_ID[it.profile]
         if p["route"] == "rp13":
-            r = runtime.process_frame(it.payload, now_ms=now_ms, peer_context=peer_context,
-                                      profile=p["engine_profile"])
+            kwargs = {"now_ms": now_ms, "peer_context": peer_context, "profile": p["engine_profile"]}
+            if transport is not None:
+                kwargs.update(transport=transport, endpoint=endpoint, via=via)
+            r = runtime.process_frame(it.payload, **kwargs)
             r = getattr(r, "engine_result", r)   # LWebMapRuntime wraps the engine's result
             results.append({"profile": it.profile, "accepted": bool(getattr(r, "accepted", False)),
                             "reason": getattr(r, "reason", None)})
