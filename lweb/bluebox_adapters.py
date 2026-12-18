@@ -430,8 +430,9 @@ class PendingRoute:
 class RouteNode:
     """End-to-end route discovery and retry state machine.
 
-    Each transmission attempt receives a fresh message ID so relay duplicate
-    suppression cannot suppress a later retry. A missing report is unconfirmed,
+    A logical delivery keeps one message ID across retries. Relay duplicate
+    suppression expires before the sender retry interval; destinations cache the
+    delivered frame and resend the same receipt without redelivering it. A missing report is unconfirmed,
     never proof that a link failed. RP13 v1 path IDs are still unauthenticated
     claims and must not grant relay authorization.
     """
@@ -445,7 +446,7 @@ class RouteNode:
         self.direct_tries=direct_tries; self.flood_tries=flood_tries
         self.paths={}; self.pending={}; self.pending_by_id={}
         self.seen=OrderedDict(); self.delivered=OrderedDict()
-        self.seen_limit=seen_limit; self.next_id=1; self.events=[]
+        self.seen_limit=seen_limit; self.seen_ttl_ms=max(1,timeout_ms//2); self.next_id=1; self.events=[]
     def reset_path(self,destination):
         self.paths.pop(destination,None); self.events.append(("reset",destination))
     def _new_id(self):
@@ -502,7 +503,7 @@ class RouteNode:
                 self.pending.pop(id(p),None)
                 old=self.paths.get(p.destination)
                 if env.forward_path is None:
-                    if attempt_mode!="direct": return None
+                    if not attempted_path: return None
                     learned=list(attempted_path)
                 else: learned=list(env.forward_path)
                 self.paths[p.destination]=learned
