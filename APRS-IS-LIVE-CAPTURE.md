@@ -11,3 +11,5 @@ Replace `W6ABC` with the operator's assigned callsign. The default filter subscr
 The JSON file is atomically refreshed after each accepted position. It contains the latest resource for each station, canonical LWeb names, revisions, content hashes, raw TNC2 lines, receive times, expiry, and rejected/ignored counts. The file can be copied into another LWeb node or passed to the map's `importAPRSResource(document)` entry point after extracting each resource document.
 
 The output is explicitly unverified feed data. It is not a signed resource bundle, a live RF route, or authorization to retransmit. The local `aprs.local` namespace uses unsigned publication only to construct the export; a receiving production namespace must verify its own publisher.
+
+The TCP reader polls with a one-second idle timeout, so the capture duration still expires when the feed is quiet. The live client yields no-packet idle sentinels internally; those are not counted as rejected feed lines.
