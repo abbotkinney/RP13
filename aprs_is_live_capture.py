@@ -37,11 +37,11 @@ def write_snapshot(
         rejected=rejected,
         errors=errors,
     )
-    rendered = json.dumps(bundle, ensure_ascii=True, sort_keys=True, indent=2) + "\\n"
+    rendered = json.dumps(bundle, ensure_ascii=True, sort_keys=True, indent=2) + "\n"
     temp_name = None
     try:
         with tempfile.NamedTemporaryFile(
-            "w", encoding="ascii", newline="\\n", dir=path.parent,
+            "w", encoding="ascii", newline="\n", dir=path.parent,
             prefix=path.name + ".", suffix=".tmp", delete=False,
         ) as temp:
             temp_name = temp.name
