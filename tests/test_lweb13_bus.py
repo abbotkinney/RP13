@@ -52,5 +52,41 @@ class LWebHostPersistenceTests(unittest.TestCase):
             lweb13_bus.RESOURCE_LIBRARY = None
 
 
+    def test_topology_snapshot_is_published_as_persistent_lweb_resource(self):
+        import time
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anchors = root / "anchors.bin"
+            anchors.write_bytes(codec.pack_anchor(339872400, -1184491600))
+            args = Namespace(
+                anchors=str(anchors),
+                topology_config=None,
+                resource_store=str(root / "resource-store"),
+            )
+            runtime = lweb13_bus.create_runtime(args)
+            previous_runtime = lweb13_bus.RUNTIME
+            lweb13_bus.RUNTIME = runtime
+            try:
+                manifest = lweb13_bus.publish_topology_resource()
+                result = runtime.resource_engine.resolve(
+                    "lweb://system/topology/current.json",
+                    now_s=int(time.time()) + 1,
+                    policy=__import__("lweb_resource_engine").ResolvePolicy(
+                        allow_unverified=True
+                    ),
+                )
+                self.assertEqual(result.body, manifest and result.body)
+                snapshot = json.loads(result.body)
+                self.assertEqual(snapshot["schema_version"], 1)
+                self.assertEqual(snapshot["nodes"], [])
+                self.assertEqual(manifest.media_type, "application/json")
+                self.assertEqual(manifest.publisher, "rp13-host")
+            finally:
+                lweb13_bus.RUNTIME = previous_runtime
+                lweb13_bus.RESOURCE_LIBRARY.close()
+                lweb13_bus.RESOURCE_LIBRARY = None
+
+
+
 if __name__ == "__main__":
     unittest.main()
