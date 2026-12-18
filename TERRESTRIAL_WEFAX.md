@@ -14,7 +14,7 @@ from terrestrial_wefax_adapter import TerrestrialWefaxAdapter
 
 resources = LWebResourceEngine()
 resources.register_namespace("fax.la.local", verifier=your_manifest_verifier)
-adapter = TerrestrialWefaxAdapter(resources)
+adapter = TerrestrialWefaxAdapter(resources, signer=your_manifest_signer)
 
 receipt = adapter.ingest(
     wav_bytes=captured_wav,
@@ -29,7 +29,7 @@ receipt = adapter.ingest(
 )
 ```
 
-Register a production namespace with its normal signature verifier. Tests use `allow_unsigned=True` only in an isolated in-memory engine. The adapter does not weaken Resource Engine publication policy.
+Register a production namespace with its normal signature verifier and inject the matching signer into the adapter. The signer receives the unsigned `ResourceManifest` (including canonical name, RID, revision, CID, size, media type, issue time, publisher and dependencies) and must return non-empty signature bytes. The Resource Engine then verifies the signed manifest normally. If the namespace requires signatures and no signer is supplied, publication fails closed. Tests use `allow_unsigned=True` only in an isolated in-memory engine. The adapter does not weaken Resource Engine publication policy.
 
 ## Provenance and trust
 
