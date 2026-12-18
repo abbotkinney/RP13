@@ -75,6 +75,7 @@ class Operator:
         self.host_id, self.lease_ms, self.near_m = host_id, lease_ms, near_m
         self.nodes: dict[int, Node] = {}
         self.links: dict[tuple, Link] = {}
+        self.hops: dict[tuple, dict] = {}   # (from, to) -> directed evidence from delivery reports
         self.revision = 0
 
     # ---------------- evidence in ----------------
@@ -119,12 +120,25 @@ class Operator:
         if key in self.links:
             self.links[key].rtt_ms = (self.links[key].rtt_ms + [float(ms)])[-16:]
 
+    def observe_path(self, path: list, *, now_ms: int):
+        """Record a delivery report's forward path (sender, relays..., destination) as
+        directed hops. Direction matters: a link can carry one way and not the other.
+        This is reported evidence (relay ids are claims in RP-13 v1); it never creates
+        a node, and a missing report is never counted against anything."""
+        for a, b in zip(path, path[1:]):
+            h = self.hops.setdefault((a, b), {"reports": 0, "last_ms": 0})
+            h["reports"] += 1
+            h["last_ms"] = now_ms
+        self.revision += 1
+
     def expire(self, now_ms: int):
         gone = [k for k, n in self.nodes.items() if now_ms - n.last_seen_ms >= self.lease_ms]
         for k in gone:
             del self.nodes[k]
         for key in [k for k in self.links if k[0] in gone or k[1] in gone]:
             del self.links[key]
+        for key in [k for k, h in self.hops.items() if now_ms - h["last_ms"] >= 4 * self.lease_ms]:
+            del self.hops[key]
         if gone:
             self.revision += 1
         return gone
@@ -216,8 +230,10 @@ class Operator:
                   "rtt_ms": round(sum(ln.rtt_ms) / len(ln.rtt_ms), 1) if ln.rtt_ms else None,
                   "last_ms": ln.last_ms, "evidence": "observed"}
                  for ln in sorted(self.links.values(), key=lambda l: (l.a, l.b, l.transport))]
+        hops = [{"from": a, "to": b, "reports": h["reports"], "last_ms": h["last_ms"],
+                 "evidence": "delivery-report"} for (a, b), h in sorted(self.hops.items())]
         return {"schema": "bluebox.topology/1", "revision": self.revision, "now_ms": now_ms,
-                "host_id": self.host_id, "nodes": nodes, "links": links,
+                "host_id": self.host_id, "nodes": nodes, "links": links, "directed_hops": hops,
                 "predictions": {"single_points_of_failure": self.articulation_points(),
                                 "suggested_links": self.suggested_links()},
                 "note": "Scores and predictions come only from admitted frames and observed links. "

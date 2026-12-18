@@ -11,6 +11,7 @@ size or RFC rule is changed.
 | `bluebox/switchboard.py` | the engine that decides | Picks the cheapest admissible frames: TABLE_PTR vs KEYFRAME for position; SPARSE vs SNAPSHOT for images. Receiver stages FAX bursts so a snapshot and a sparse update can never be confused. |
 | `bluebox/exchange.py` | the Operator | Headless topology from admitted frames only. Scores nodes 0-100 (capabilities, freshness, links, steadiness), assigns roles, predicts single points of failure and suggested links. |
 | `bluebox/crunch.py` | the Captain Crunch glitch | 2600 Hz "seize" tone as a local attention signal. The reverse: talk-off guard + out-of-band SignalChannel, so data can never act as control. |
+| `bluebox/routes.py` | relearning a path | MeshCore-style route finding: saved path goes direct, a flood records its hops, the destination's report carries the *forward* path home, retries go direct then flood. Plus the Exchange: skip direct tries when the relay's lease is gone, warn when it was a single point of failure. See `ROUTES.md`. |
 | `bluebox/btfax.py` | Bluetooth fax | One RP-13 frame per 25-byte BLE advert, broadcast as a carousel; the receiver self-hydrates the 600-byte image despite loss. |
 | `bluebox/scout.py` | headless scout | UDP ingress (lweb13_bus compatible), read-only HTTP map + SSE stream, `--demo` simulation. |
 | `web/index.html` | the human interface | Map: WebGPU instanced nodes with Canvas 2D fallback, links by transport, predictions, fax thumbnails. |
@@ -26,7 +27,7 @@ once = snapshot (reset to zero first); fewer = sparse; duplicates or any rejecte
 ## Run
     python3 -m bluebox.scout --demo        # map at http://127.0.0.1:8767/ (simulated traffic)
     python3 -m bluebox.scout               # live: send 13-byte frames to udp 127.0.0.1:9150
-    python3 -m pytest -q tests             # 24 tests
+    python3 -m pytest -q tests             # 33 tests
 
 Stdlib only. Loopback binds by default; binding 0.0.0.0 is refused; HTTP is read-only
 with Host/Origin checks.
