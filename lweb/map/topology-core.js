@@ -17,12 +17,14 @@ export function evidenceGrade(link){
 }
 export function edgeState(link, nowMs){
   const grade=evidenceGrade(link), rule=EVIDENCE[grade];
-  const seen=Number(link.last_seen_ms ?? (link.seen != null ? Number(link.seen)*1000 : nowMs));
-  const age=Math.max(0,nowMs-seen);
-  const decay=Math.pow(0.5,age/rule.halfLifeMs);
+  const rawSeen=link.last_seen_ms ?? (link.seen != null ? Number(link.seen)*1000 : null);
+  // Missing time is unknown evidence, never evidence observed "right now".
+  const hasTimestamp=Number.isFinite(Number(rawSeen));
+  const age=hasTimestamp ? Math.max(0,nowMs-Number(rawSeen)) : Infinity;
+  const decay=hasTimestamp ? Math.pow(0.5,age/rule.halfLifeMs) : 0;
   const confidence=clamp(rule.confidence*decay,0,1);
   return {grade, label:rule.name, age_ms:age, decay, confidence,
-    opacity:0.12+0.88*confidence, stale:confidence<0.12,
+    opacity:0.12+0.88*confidence, stale:!hasTimestamp || confidence<0.12,
     route_cost:(Number(link.km)||0)+4+(1-confidence)*40};
 }
 export function buildTopology(snapshot, nowMs=Date.now()){
@@ -64,7 +66,6 @@ export function findPath(topology, startId, endId){
   return {nodes:routeNodes,edges:path,cost:dist.get(end),grades:path.map(e=>e.state?.grade)};
 }
 export function renderOpacity(link){return link.state?.opacity ?? edgeState(link,Date.now()).opacity;}
-
 export function mergeTopologySnapshots(...snapshots){
   const nodes=new Map(), links=new Map(), sources=[];
   for(const snap of snapshots){
