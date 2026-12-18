@@ -215,12 +215,13 @@ class BleRp13Transport(private val context: Context) {
         if (frame.size != 13) throw IllegalArgumentException("RP13 frame must be exactly 13 bytes")
         val targets = clients.entries.toList()
         if (targets.isEmpty()) throw IllegalStateException("no BLE peers connected")
-        for ((address, _gatt) in targets) {
-            val queue = outbound.computeIfAbsent(address) { ConcurrentLinkedQueue() }
-            if (queue.size >= 256) throw IllegalStateException("BLE transmit queue full for peer " + address)
-            queue.add(frame.copyOf())
-            pumpNext(address)
+        val queues = targets.map { entry ->
+            entry.key to outbound.computeIfAbsent(entry.key) { ConcurrentLinkedQueue() }
         }
+        val full = queues.firstOrNull { it.second.size >= 256 }
+        if (full != null) throw IllegalStateException("BLE transmit queue full for peer " + full.first)
+        for ((address, queue) in queues) queue.add(frame.copyOf())
+        for ((address, _queue) in queues) pumpNext(address)
         return targets.size
     }
 
