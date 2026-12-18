@@ -1,0 +1,43 @@
+{
+  "schema": "lweb.mnp/1",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "phone-1",
+      "label": "Field phone",
+      "membership": "member",
+      "delivery_mode": "store-forward",
+      "transports": ["rf", "wifi"],
+      "last_round_trip_ms": 9000,
+      "round_trip_ms": 120,
+      "evidence": "observed"
+    },
+    {
+      "id": "radio-2",
+      "label": "Field radio",
+      "lat": 34.05,
+      "lon": -118.25
+    }
+  ],
+  "links": [
+    {
+      "id": "p-r",
+      "from": "phone-1",
+      "to": "radio-2",
+      "transport": "rf",
+      "observed_at_ms": 9000,
+      "last_round_trip_ms": 9000,
+      "round_trip_ms": 120,
+      "evidence": "observed",
+      "state": "verified"
+    }
+  ],
+  "observations": [
+    {
+      "id": "heard-1",
+      "subject": "radio-2",
+      "kind": "heard-peer",
+      "observed_at_ms": 9000
+    }
+  ]
+}

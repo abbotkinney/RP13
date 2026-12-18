@@ -1,8 +1,9 @@
 import test from"node:test";
+import{readFileSync}from"node:fs";
 import assert from"node:assert/strict";
 import{MNP_ADAPTER_STATUS,fromMNP}from"../adapters/mnp.js";
 import{LWebMapEngine}from"../map-engine.js";
-const sample=()=>({schema:"lweb.mnp/1",version:1,nodes:[{id:"phone-1",label:"Field phone",membership:"member",delivery_mode:"store-forward",transports:["rf","wifi"],last_round_trip_ms:9000,round_trip_ms:120,evidence:"observed"},{id:"radio-2",lat:34.05,lon:-118.25}],links:[{id:"p-r",from:"phone-1",to:"radio-2",transport:"rf",observed_at_ms:9000,evidence:"observed"}],observations:[{id:"heard-1",subject:"radio-2",kind:"heard-peer",observed_at_ms:9000}]});
+const sample=()=>JSON.parse(readFileSync(new URL("../fixtures/mnp-v1.json",import.meta.url),"utf8"));
 test("MNP v1 is an enabled semantic adapter, not an RP13 wire codec",()=>{assert.equal(MNP_ADAPTER_STATUS.enabled,true);const b=fromMNP(sample(),{nowMs:10000});assert.equal(b.accepted,true);assert.equal(b.nodes.length,2);assert.equal(b.links.length,1);assert.equal(b.observations.length,1);});
 test("MNP imports into shared topology with no authority grant and conservative direction",()=>{const map=new LWebMapEngine();const s=map.importMNP(sample(),{nowMs:10000});const n=s.nodes.find(x=>x.id==="mnp:phone-1");const l=s.links.find(x=>x.id==="mnp-link:p-r");assert.equal(n.membership,"candidate");assert.equal(n.networkState,"discovered");assert.equal(n.authorization,"not-authorized");assert.equal(n.trust,"mnp-reported");assert.equal(l.directed,true);assert.equal(map.route("mnp:radio-2","mnp:phone-1",10000),null);assert.equal(map.route("mnp:phone-1","mnp:radio-2",10000),null);});
 test("MNP partial data survives bad records with bounded diagnostics",()=>{const b=sample();b.nodes.push({id:"bad",lat:91,lon:0},{label:"no id"});b.links.push({from:"phone-1",to:"missing"});const out=fromMNP(b,{nowMs:10000});assert.equal(out.nodes.length,3);assert.equal(out.nodes.find(n=>n.id==="mnp:bad").lat,null);assert.ok(out.diagnostics.length>=3);});
