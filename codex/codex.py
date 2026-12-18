@@ -132,7 +132,9 @@ def dispatch(runtime: Any, batch: bytes, *, now_ms: int, peer_context: Any = Non
                 continue
             snap = runtime.import_mnp(bundle, now_ms=now_ms)
             mnp = snap.get("mnp", {}) if isinstance(snap, dict) else {}
-            results.append({"profile": it.profile, "accepted": bool(mnp.get("accepted", True)),
-                            "reason": "imported", "counts": mnp.get("counts")})
+            accepted = bool(mnp.get("accepted", False))
+            results.append({"profile": it.profile, "accepted": accepted,
+                            "reason": "imported" if accepted else str(mnp.get("reason") or "rejected"),
+                            "counts": mnp.get("counts")})
     return {"codex": f"{TABLE['codex']}/{VERSION}", "digest": digest(), "results": results,
             "error": d.error, "offset": d.offset}
