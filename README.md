@@ -191,3 +191,6 @@ A saved APRS-IS TNC2 capture can be exported as a portable, canonical JSON bundl
 
 
 The optional live feed client `aprs_is_client.py` connects to APRS-IS over TCP using the documented `pass -1` read-only login and a West LA 50 km range filter. It sends only the login line and exposes no packet-transmit method. Feed lines can be passed to `APRSISResourceAdapter`, then imported into the map with `LWebMapEngine.importAPRSResource(document)`. See `APRS-IS-LIVE.md`.
+
+
+For a live, read-only five-minute APRS-IS capture, run `python aprs_is_live_capture.py --callsign W6ABC --output aprs-live.json --duration 300` (replace the example with the operator's assigned callsign). The file is atomically refreshed with the latest station resources. See `APRS-IS-LIVE-CAPTURE.md`.
