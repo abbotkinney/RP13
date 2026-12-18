@@ -47,6 +47,31 @@ async def fanout(frame):
     for ws in stale:
         CLIENTS.discard(ws)
 
+async def fanout_status(payload):
+    message = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+    stale = []
+    for ws in tuple(CLIENTS):
+        try:
+            await ws.send(message)
+        except Exception:
+            stale.append(ws)
+    for ws in stale:
+        CLIENTS.discard(ws)
+
+
+def lora_ack_received(destination, sequence, remaining):
+    asyncio.create_task(fanout_status({
+        "type": "lora_ack", "destination": destination,
+        "sequence": sequence, "remaining": remaining,
+    }))
+
+
+def lora_frame_failed(destination, sequence, remaining):
+    asyncio.create_task(fanout_status({
+        "type": "lora_delivery_failed", "destination": destination,
+        "sequence": sequence, "remaining": remaining,
+    }))
+
 
 def publish_topology_resource():
     """Persist the current topology graph as a normal LWeb resource."""
@@ -323,12 +348,31 @@ async def ws_handler(ws):
                 print("WS DROP: expected valid 13-byte binary RP13 frame")
                 continue
             UDP_TRANSPORT.sendto(msg, ("127.0.0.1", 9150))
-            if LORA_GATEWAY is not None:
-                for peer_id in tuple(LORA_GATEWAY.known_peers):
-                    try:
-                        LORA_GATEWAY.send_frame(peer_id, msg)
-                    except (KeyError, RuntimeError, ValueError) as exc:
-                        print("LORA TX SKIP", peer_id, exc)
+            if LORA_GATEWAY is None:
+                await ws.send(json.dumps({
+                    "type": "lora_unavailable",
+                    "reason": "LoRa gateway is disabled on this host",
+                }))
+                continue
+            peers = tuple(LORA_GATEWAY.known_peers)
+            if not peers:
+                await ws.send(json.dumps({
+                    "type": "lora_no_peers",
+                    "reason": "No radio peer has been discovered by this gateway",
+                }))
+                continue
+            for peer_id in peers:
+                try:
+                    depth = LORA_GATEWAY.queue_frame(peer_id, msg)
+                    await ws.send(json.dumps({
+                        "type": "lora_queued", "destination": peer_id,
+                        "queue_depth": depth,
+                    }))
+                except (KeyError, RuntimeError, ValueError, BufferError) as exc:
+                    await ws.send(json.dumps({
+                        "type": "lora_queue_rejected", "destination": peer_id,
+                        "reason": str(exc),
+                    }))
     finally:
         CLIENTS.discard(ws)
         print("RP13 binary WebSocket client left")
@@ -494,7 +538,7 @@ async def main(args):
     else:
         cdf_transport = None
     if args.lora_link_port > 0:
-        LORA_GATEWAY = LoRaLinkGateway(args.lora_node_id, lora_frame_received)
+        LORA_GATEWAY = LoRaLinkGateway(\n            args.lora_node_id, lora_frame_received,\n            on_ack=lora_ack_received, on_failure=lora_frame_failed,\n        )
         lora_transport, _ = await loop.create_datagram_endpoint(
             lambda: LORA_GATEWAY, local_addr=(args.lora_link_host, args.lora_link_port)
         )
