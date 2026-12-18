@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         with Path(args.input).open("r", encoding="ascii", newline="") as source:
             bundle = export_aprs_lines(source, now_s=now_s, authority=args.authority)
 
-    rendered = json.dumps(bundle, ensure_ascii=True, sort_keys=True, indent=2) + "\\n"
+    rendered = json.dumps(bundle, ensure_ascii=True, sort_keys=True, indent=2) + "\n"
     if args.output == "-":
         sys.stdout.write(rendered)
     else:
