@@ -752,7 +752,9 @@ class BellService:
         raw=bytes(frame); decoded=codec.decode(raw,strict=False)
         if decoded is None: return None
         if decoded["opcode"]==codec.OP_WEB_OPEN and decoded["page_id"]==BELL_PAGE and decoded["tpl_id"]==BELL_TEMPLATE:
-            self.known[decoded["node_id"]]=int(now_ms)
+            node=decoded["node_id"]
+            if 1<=node<=0xFFFE and decoded["slug_short"]=="BELL":
+                self.known[node]=int(now_ms)
             return []
         result=self.runtime.process_frame(raw,now_ms=int(now_ms),transport=transport,
                                           endpoint=endpoint,via=via)
