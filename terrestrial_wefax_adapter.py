@@ -9,7 +9,7 @@ from io import BytesIO
 import math
 import re
 import wave
-from typing import Any
+from typing import Any, Callable
 
 from lweb_resource_engine import LWebResourceEngine, ResourceManifest
 from wefax_modem import (
@@ -30,12 +30,17 @@ class TerrestrialWefaxAdapter:
     """
 
     def __init__(
-        self, resources: LWebResourceEngine, *, require_stop_tone: bool = True,
+        self, resources: LWebResourceEngine, *,
+        require_stop_tone: bool = True,
+        signer: Callable[[ResourceManifest], bytes] | None = None,
     ) -> None:
         if not isinstance(resources, LWebResourceEngine):
             raise TypeError("resources must be an LWebResourceEngine")
+        if signer is not None and not callable(signer):
+            raise TypeError("signer must be callable")
         self.resources = resources
         self.require_stop_tone = bool(require_stop_tone)
+        self.signer = signer
 
     @staticmethod
     def _read_wav_bytes(wav_bytes: bytes) -> tuple[bytes, int]:
@@ -101,11 +106,33 @@ class TerrestrialWefaxAdapter:
         rid = self.resources.rid_for(canonical)
         previous = self.resources.manifests.get(rid, [])
         revision = max((item.revision for item in previous), default=0) + 1
+        issued_at = received_at_ms // 1000
+        publisher = f"terrestrial-rx:{source_id}"
+        signature = None
+        if self.signer is not None:
+            unsigned_manifest = ResourceManifest(
+                canonical_name=canonical,
+                rid=rid,
+                revision=revision,
+                cid=self.resources.cid_for(body),
+                size=len(body),
+                media_type="image/x-portable-graymap",
+                schema_id=None,
+                schema_version=None,
+                issued_at=issued_at,
+                expires_at=None,
+                publisher=publisher,
+                dependencies=(),
+                signature=None,
+            )
+            signature = self.signer(unsigned_manifest)
+            if not isinstance(signature, bytes) or not signature:
+                raise ValueError("signer must return non-empty signature bytes")
         manifest: ResourceManifest = self.resources.publish_local(
             name=canonical, body=body, revision=revision,
             media_type="image/x-portable-graymap",
-            issued_at=received_at_ms // 1000,
-            publisher=f"terrestrial-rx:{source_id}",
+            issued_at=issued_at, publisher=publisher,
+            signature=signature,
         )
         return {
             "mode": "receive-only",
