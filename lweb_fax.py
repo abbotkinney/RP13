@@ -1,5 +1,6 @@
 """LWeb digital-fax resources, authenticated reconstruction and durable custody."""
 from __future__ import annotations
+from dataclasses import dataclass
 import hashlib,re,sqlite3,threading,struct
 from typing import Any,Callable,Iterable
 import rp13_codec as codec
