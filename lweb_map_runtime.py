@@ -13,6 +13,7 @@ class LWebMapRuntime:
         self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.mnp_status={"enabled":True,"version":"lweb.mnp/1","mode":"semantic-adapter","accepted":False,"counts":{"nodes":0,"links":0,"observations":0,"rejected":0},"diagnostics":[]};self._bluebox_scout=None;self._bluebox_exchange=None;self.refresh_from_engine()
     def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1",transport:str|None=None,endpoint=None,via:int=0):
         if transport is not None:
+            if endpoint is None:raise ValueError("transport endpoint is required for peer binding")
             from lweb.bluebox_adapters import ScoutIngress, ExchangeEvidence
             if self._bluebox_scout is None:self._bluebox_scout=ScoutIngress(self.rp13_engine)
             if self._bluebox_exchange is None:self._bluebox_exchange=ExchangeEvidence()
