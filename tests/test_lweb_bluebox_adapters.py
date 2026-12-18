@@ -46,7 +46,7 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         forwarded = relay.forward(decoded)
         self.assertEqual(forwarded.path, [2])
         self.assertIsNone(relay.forward(decoded))
-        malformed = b"BR" + struct.pack(">BBHHHBB", 1, ROUTE_FLOOD, 1, 9, 12, 0, 1) + b"\\x00\\x02" + frame
+        malformed = b"BR" + struct.pack(">BBHHHBB", 1, ROUTE_FLOOD, 1, 9, 12, 0, 1) + bytes((0, 2)) + frame
         with self.assertRaises(ValueError):
             RouteEnvelope.unpack(malformed)
 
