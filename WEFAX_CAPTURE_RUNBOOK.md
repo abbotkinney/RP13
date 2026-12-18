@@ -24,8 +24,8 @@ These are directory-listed candidates, not confirmed live captures or confirmed 
 
 | Receiver | Site | Endpoint | Role |
 |---|---|---|---|
-| KPH HF KiwiSDR | Point Reyes, California | `kphsdr.com:8073` | Candidate A |
-| K6VZK KiwiSDR #1 | Palomar Mountain, California | `palomar-1.proxy.kiwisdr.com:8073` | Candidate B |
+| [KPH HF KiwiSDR](http://kphsdr.com:8073/) | Point Reyes, California | `kphsdr.com:8073` | Candidate A |
+| [K6VZK KiwiSDR #1](http://palomar-1.proxy.kiwisdr.com:8073/) | Palomar Mountain, California | `palomar-1.proxy.kiwisdr.com:8073` | Candidate B |
 
 The two sites are geographically separate and therefore better candidates for independent reception than the two KPH ports at the same site. The directory listings do not prove separate power, backhaul, antenna or administrative ownership. Record those facts as unknown until verified.
 
@@ -37,7 +37,7 @@ For a browser-only receiver, use its web interface or a browser-based receiver p
 
 ## WAV capture with the upstream KiwiSDR client
 
-The KiwiSDR maintainer's `kiwiclient` project includes `kiwirecorder.py`, which records receiver audio to WAV and supports output resampling. Its documented options include server host/port, frequency in kHz, USB mode, and `--resample`.
+The KiwiSDR maintainer's [`kiwiclient` project](https://github.com/jks-prv/kiwiclient) includes `kiwirecorder.py`, which records receiver audio to WAV and supports output resampling. Its documented options include server host/port, frequency in kHz, USB mode, and `--resample`. With the `samplerate` module installed, its resampler uses a high-quality sinc filter; without it, the client warns that it falls back to linear interpolation. Use the high-quality resampler for the reference capture.
 
 After the operator-policy gate passes, a 8 kHz capture command has this shape:
 
