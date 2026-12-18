@@ -27,7 +27,7 @@ once = snapshot (reset to zero first); fewer = sparse; duplicates or any rejecte
 ## Run
     python3 -m bluebox.scout --demo        # map at http://127.0.0.1:8767/ (simulated traffic)
     python3 -m bluebox.scout               # live: send 13-byte frames to udp 127.0.0.1:9150
-    python3 -m pytest -q tests             # 33 tests
+    python3 -m pytest -q tests             # 42 tests
 
 Stdlib only. Loopback binds by default; binding 0.0.0.0 is refused; HTTP is read-only
 with Host/Origin checks.
