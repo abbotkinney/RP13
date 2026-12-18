@@ -77,4 +77,5 @@ function scheduleTopologyReconnect(){
   retryDelay=Math.min(retryDelay*2,30000);
 }
 connectTopology();
+fetch("./data/socal.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("regional crawl not published yet");return r.json();}).then(d=>{engine.importSoCalSnapshot(d);status.textContent="Merged "+d.nodes.length+" external regional observations into live LWeb topology.";render();}).catch(()=>{});
 engine.store.subscribe(render);render();initGeoMap(()=>engine.snapshot());
