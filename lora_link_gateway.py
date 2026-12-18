@@ -59,6 +59,8 @@ class LoRaLinkGateway:
 
     def queue_frame(self, destination: int, frame: bytes, *, address: tuple | None = None) -> int:
         """Queue one frame and start transmission if this peer's ACK window is free."""
+        if self.transport is None:
+            raise RuntimeError("LoRa link datagram transport is not connected")
         if destination == BROADCAST:
             self.send_frame(destination, frame, address=address)
             return 0
