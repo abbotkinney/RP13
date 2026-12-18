@@ -14,9 +14,9 @@ class APRSISLiveCaptureTests(unittest.TestCase):
         resources.register_namespace("aprs.local", allow_unsigned=True)
         adapter = APRSISResourceAdapter(resources, namespace_authority="aprs.local")
         lines = [
-            b"# server ready\\r\\n",
-            b"KF6YQV-10>APLRG1:!3415.60N/11835.40W>old\\r\\n",
-            b"KF6YQV-10>APLRG1:!3415.61N/11835.41W>new\\r\\n",
+            b"# server ready\r\n",
+            b"KF6YQV-10>APLRG1:!3415.60N/11835.40W>old\r\n",
+            b"KF6YQV-10>APLRG1:!3415.61N/11835.41W>new\r\n",
         ]
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "aprs.json"
