@@ -74,3 +74,21 @@ Imagery requests require Internet access. The topology graph, local host feed, a
 Use the **Load LA amateur-radio communities** control in `lweb/map/index.html`. These are declared public-directory records, not live receiver telemetry, LWeb members, verified RF paths, relay offers, or authorization. The N6GLA marker uses the published repeater-site coordinate. KF6YQV-10 is plotted from its APRS-IS position record as a stale 433.775 MHz LoRa APRS candidate (last position 2026-10-24; last direct-heard record 2026-06-09), not as a live or currently reachable gateway. The club and meeting-location records remain unmapped where a verified coordinate was not available. Source URLs and radio details remain attached to each record.
 
 The directory is separate from the SoCal Mesh live discovery adapter. It does not open a radio, scan a band, transmit, or require an SDR.
+
+
+## Public read-only topology relay
+
+The hosted map connects by default to `wss://lweb-topology-relay.onrender.com/viewer`. The relay does not run RP13 and does not accept radio frames or commands. It forwards only schema-v1 snapshots produced by the canonical host.
+
+Run the local RP13 host as described above, keeping its topology socket bound to loopback. In a second process, install the existing `websockets` dependency and run:
+
+```sh
+export LWEB_TOPOLOGY_RELAY_TOKEN="the-host-token-configured-in-Render"
+python lweb/map/publish_topology.py
+```
+
+The publisher opens an outbound authenticated WSS connection to the relay and reads the local `127.0.0.1:8766` snapshot stream. It reconnects with backoff. The host token is not stored in this repository. The browser viewer is public and read-only; it has no host credential and cannot publish or command the RP13 host.
+
+For a private/local viewer, `?host=ws://127.0.0.1:8766` selects the local feed. To override the public relay endpoint, use `?relay=wss://your-relay.example/viewer`.
+
+The free Render service can spin down after 15 minutes without inbound traffic. The browser retries after a cold start; the relay keeps only the latest in-memory snapshot, so the reconnecting publisher supplies a fresh snapshot. No durable history is claimed.
