@@ -538,7 +538,10 @@ async def main(args):
     else:
         cdf_transport = None
     if args.lora_link_port > 0:
-        LORA_GATEWAY = LoRaLinkGateway(\n            args.lora_node_id, lora_frame_received,\n            on_ack=lora_ack_received, on_failure=lora_frame_failed,\n        )
+        LORA_GATEWAY = LoRaLinkGateway(
+            args.lora_node_id, lora_frame_received,
+            on_ack=lora_ack_received, on_failure=lora_frame_failed,
+        )
         lora_transport, _ = await loop.create_datagram_endpoint(
             lambda: LORA_GATEWAY, local_addr=(args.lora_link_host, args.lora_link_port)
         )
