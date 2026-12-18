@@ -137,3 +137,61 @@ class LWebLoRaFaxIngressTests(__import__("unittest").IsolatedAsyncioTestCase):
                 lweb13_bus.RESOURCE_LIBRARY = None
                 lweb13_bus.FAX_BRIDGE = None
                 lweb13_bus.FAX_COLLECTOR = None
+
+
+class LWebReticulumTopologyTests(unittest.TestCase):
+    def test_reticulum_peer_and_received_resource_enter_shared_topology(self):
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anchors = root / "anchors.bin"
+            anchors.write_bytes(codec.pack_anchor(339872400, -1184491600))
+            runtime = lweb13_bus.create_runtime(Namespace(
+                anchors=str(anchors), topology_config=None,
+                resource_store=str(root / "resource-store"),
+            ))
+            old_runtime = lweb13_bus.RUNTIME
+            old_adapter = getattr(lweb13_bus, "RETICULUM_ADAPTER", None)
+
+            class FakeAdapter:
+                identity = SimpleNamespace(hash=b"L" * 16)
+                trusted_peers = {b"P" * 16: "peer-publisher"}
+
+                @staticmethod
+                def _peer_hash_for_link(_link):
+                    return b"P" * 16
+
+            try:
+                lweb13_bus.RUNTIME = runtime
+                lweb13_bus.RETICULUM_ADAPTER = FakeAdapter()
+                peer_id = lweb13_bus.record_reticulum_peer(object())
+                self.assertEqual(peer_id, "reticulum:" + (b"P" * 16).hex())
+                self.assertEqual(runtime.nodes[peer_id]["availability"], "connected")
+                self.assertTrue(any(
+                    edge["kind"] == "reticulum-link"
+                    for edge in runtime.links.values()
+                ))
+
+                manifest = runtime.resource_engine.publish_local(
+                    name="lweb://system/peer/object.bin", body=b"peer-data",
+                    revision=1, media_type="application/octet-stream",
+                    issued_at=10, publisher="peer-publisher",
+                )
+                receipt = SimpleNamespace(
+                    manifest=manifest, peer_identity_hash=b"P" * 16,
+                    duplicate=False,
+                )
+                lweb13_bus.record_reticulum_resource(receipt)
+                resource_id = "resource:" + manifest.rid
+                self.assertIn(resource_id, runtime.nodes)
+                self.assertTrue(any(
+                    edge["kind"] == "reticulum-resource-transfer"
+                    and edge["from"] == peer_id and edge["to"] == resource_id
+                    for edge in runtime.links.values()
+                ))
+            finally:
+                lweb13_bus.RUNTIME = old_runtime
+                lweb13_bus.RETICULUM_ADAPTER = old_adapter
+                lweb13_bus.RESOURCE_LIBRARY.close()
+                lweb13_bus.RESOURCE_LIBRARY = None
