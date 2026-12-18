@@ -1,12 +1,14 @@
-"""Source-attributed LoRa link envelope for RP13 v1.
+"""Source-attributed reliable LoRa link envelope for RP13 v1.
 
-This is a transport layer, not a change to the 13-byte RP13 wire frame.
-It provides endpoint IDs, sequence numbers, CRC-16, duplicate suppression,
-and explicit ACK generation. The radio driver is responsible for TX/RX.
+The link envelope is deliberately separate from the fixed 13-byte RP13 frame.
+It adds endpoint IDs, sequence numbers, CRC-16, stop-and-wait ACK/retry state,
+and duplicate suppression. Physical radio I/O is supplied by an adapter.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+import rp13_codec
 
 MAGIC = b"RL"
 VERSION = 1
@@ -20,6 +22,7 @@ MAX_NODE_ID = 0xFFFE
 
 
 def crc16(data: bytes) -> int:
+    """CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, no reflection/xorout)."""
     crc = 0xFFFF
     for byte in data:
         crc ^= byte << 8
@@ -56,6 +59,9 @@ class Packet:
 
 
 def encode_data(source: int, destination: int, sequence: int, frame: bytes) -> bytes:
+    frame = bytes(frame)
+    if len(frame) != FRAME_LEN or rp13_codec.decode(frame, strict=False) is None:
+        raise ValueError("DATA payload must be one valid 13-byte RP13 v1 frame")
     body = _header(DATA, source, destination, sequence, frame)
     return body + crc16(body).to_bytes(2, "big")
 
@@ -86,11 +92,14 @@ def decode(packet: bytes) -> Packet:
         raise ValueError("invalid LoRa link endpoint")
     if not (1 <= destination <= MAX_NODE_ID or destination == BROADCAST):
         raise ValueError("invalid LoRa link destination")
-    return Packet(kind, source, destination, sequence, packet[11:-2])
+    payload = packet[11:-2]
+    if kind == DATA and rp13_codec.decode(payload, strict=False) is None:
+        raise ValueError("invalid inner RP13 frame")
+    return Packet(kind, source, destination, sequence, payload)
 
 
 class PeerLink:
-    """Small stop-and-wait endpoint state; caller handles actual radio I/O."""
+    """Stop-and-wait endpoint with per-peer duplicate suppression and ACK matching."""
 
     def __init__(self, node_id: int):
         if not 1 <= node_id <= MAX_NODE_ID:
@@ -98,20 +107,49 @@ class PeerLink:
         self.node_id = node_id
         self._next_sequence = 0
         self._last_received: dict[int, int] = {}
+        self._pending: dict[tuple[int, int], bytes] = {}
 
     def send(self, destination: int, frame: bytes) -> bytes:
+        if destination != BROADCAST and any(peer == destination for peer, _ in self._pending):
+            raise RuntimeError("stop-and-wait: destination already has an unacknowledged packet")
         sequence = self._next_sequence
+        raw = encode_data(self.node_id, destination, sequence, bytes(frame))
         self._next_sequence = (sequence + 1) & 0xFFFF
-        return encode_data(self.node_id, destination, sequence, frame)
+        if destination != BROADCAST:
+            self._pending[(destination, sequence)] = raw
+        return raw
+
+    def pending_packets(self) -> tuple[tuple[int, int, bytes], ...]:
+        return tuple((peer, seq, raw) for (peer, seq), raw in sorted(self._pending.items()))
+
+    def retransmit(self, destination: int, sequence: int) -> bytes:
+        try:
+            return self._pending[(destination, sequence)]
+        except KeyError as exc:
+            raise KeyError("no matching unacknowledged packet") from exc
+
+    def cancel_pending(self, destination: int, sequence: int) -> bool:
+        return self._pending.pop((destination, sequence), None) is not None
+
+    def acknowledge(self, raw: bytes) -> bool:
+        packet = decode(raw)
+        if packet.kind != ACK or packet.destination != self.node_id:
+            return False
+        return self.cancel_pending(packet.source, packet.sequence)
 
     def receive(self, raw: bytes) -> tuple[Packet, bytes | None, bool]:
         packet = decode(raw)
         if packet.destination not in (self.node_id, BROADCAST):
             raise ValueError("packet addressed to another node")
         if packet.kind == ACK:
+            self.acknowledge(raw)
             return packet, None, False
+
         previous = self._last_received.get(packet.source)
-        duplicate = previous == packet.sequence
+        delta = None if previous is None else (packet.sequence - previous) & 0xFFFF
+        # Stop-and-wait accepts only the next forward sequence. Equal and old
+        # packets are duplicates; modulo arithmetic handles uint16 wraparound.
+        duplicate = delta is not None and (delta == 0 or delta >= 0x8000)
         ack = None if packet.destination == BROADCAST else encode_ack(
             self.node_id, packet.source, packet.sequence
         )
