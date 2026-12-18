@@ -10,15 +10,25 @@ class MapRuntimeResult:
 class LWebMapRuntime:
     def __init__(self,rp13_engine:Any,resource_engine:Any|None=None):
         if rp13_engine is None or not callable(getattr(rp13_engine,"process_frame",None)):raise TypeError("a UnifiedRP13Engine-compatible runtime is required")
-        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.mnp_status={"enabled":True,"version":"lweb.mnp/1","mode":"semantic-adapter","accepted":False,"counts":{"nodes":0,"links":0,"observations":0,"rejected":0},"diagnostics":[]};self.refresh_from_engine()
-    def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1"):
-        result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile);observation_id=None;outcome=getattr(result,"outcome",None);reason=getattr(getattr(outcome,"reason",None),"value",None)
+        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.mnp_status={"enabled":True,"version":"lweb.mnp/1","mode":"semantic-adapter","accepted":False,"counts":{"nodes":0,"links":0,"observations":0,"rejected":0},"diagnostics":[]};self._bluebox_scout=None;self._bluebox_exchange=None;self.refresh_from_engine()
+    def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1",transport:str|None=None,endpoint=None,via:int=0):
+        if transport is not None:
+            from lweb.bluebox_adapters import ScoutIngress, ExchangeEvidence
+            if self._bluebox_scout is None:self._bluebox_scout=ScoutIngress(self.rp13_engine)
+            if self._bluebox_exchange is None:self._bluebox_exchange=ExchangeEvidence()
+            result=self._bluebox_scout.ingest(frame,transport=transport,endpoint=endpoint if endpoint is not None else via,now_ms=now_ms,profile=profile)
+        else:
+            result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile)
+        observation_id=None;outcome=getattr(result,"outcome",None);reason=getattr(getattr(outcome,"reason",None),"value",None)
         if getattr(result,"accepted",False) is True and outcome is not None and getattr(outcome,"applied",False) is True and reason=="APPLIED":
             self._event_sequence+=1;node_id=getattr(outcome,"node_id",None)
             if node_id is not None:
                 observation_id=f"rp13-event:{self._event_sequence}";self.observations[observation_id]={"id":observation_id,"subject":f"rp13:{node_id}","kind":f"opcode-{outcome.opcode}","source":"rp13-engine","observed_at_ms":int(now_ms),"evidence":"observed","memory":"operational","detail":"Accepted and applied by UnifiedRP13Engine"}
             self.refresh_from_engine()
             if node_id is not None and f"rp13:{node_id}" in self.nodes:self.nodes[f"rp13:{node_id}"]["last_seen_ms"]=int(now_ms)
+        if transport is not None and result is not None:
+            if self._bluebox_exchange.observe(result,frame=frame,transport=transport,via=via,now_ms=now_ms):
+                self.import_bluebox_exchange(self._bluebox_exchange)
         return MapRuntimeResult(result,self.revision,observation_id)
     def refresh_from_engine(self):
         state=self.rp13_engine.snapshot();next_nodes={};gps={int(r["node_id"]):r for r in state.get("gps",[])};peers={int(r["node_id"]):r for r in state.get("peer_table",[])};framebuffers={int(r["node_id"]):r for r in state.get("framebuffer",[])};peer_state=getattr(getattr(self.rp13_engine,"state",None),"peers",{})
