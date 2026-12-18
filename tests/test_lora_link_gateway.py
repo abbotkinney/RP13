@@ -51,6 +51,44 @@ class LoRaLinkGatewayTests(unittest.TestCase):
         self.assertEqual(len(b.transport.sent), 2)
         self.assertTrue(all(decode(item[0]).kind == 2 for item in b.transport.sent))
 
+    def test_queued_frames_wait_for_each_matching_ack(self):
+        delivered = []
+        a = LoRaLinkGateway(7, lambda *args: None)
+        b = LoRaLinkGateway(8, lambda frame, source, addr: delivered.append(frame))
+        a.transport = FakeDatagramTransport()
+        b.transport = FakeDatagramTransport()
+        addr_a, addr_b = ("127.0.0.1", 17007), ("127.0.0.1", 17008)
+        frames = [pack_hello(7, 15, 1, n) for n in (1, 2, 3)]
+
+        self.assertEqual(a.queue_frame(8, frames[0], address=addr_b), 1)
+        self.assertEqual(a.queue_frame(8, frames[1]), 2)
+        self.assertEqual(a.queue_frame(8, frames[2]), 3)
+        self.assertEqual(len(a.transport.sent), 1)
+
+        for index in range(3):
+            raw, target = a.transport.sent[index]
+            self.assertEqual(target, addr_b)
+            packet = decode(raw)
+            self.assertEqual(packet.sequence, index)
+            b.datagram_received(raw, addr_a)
+            self.assertEqual(delivered, frames[:index + 1])
+            ack, ack_target = b.transport.sent[-1]
+            self.assertEqual(ack_target, addr_a)
+            a.datagram_received(ack, addr_b)
+            self.assertEqual(len(a.transport.sent), index + 2)
+
+        self.assertEqual(a.link.pending_packets(), ())
+        self.assertEqual(a.queue_depth(8), 0)
+
+    def test_queue_is_bounded(self):
+        gateway = LoRaLinkGateway(7, lambda *args: None, max_queued_frames=1)
+        gateway.transport = FakeDatagramTransport()
+        addr = ("127.0.0.1", 18008)
+        gateway.queue_frame(8, pack_hello(7, 15, 1, 1), address=addr)
+        gateway.queue_frame(8, pack_hello(7, 15, 1, 2))
+        with self.assertRaises(BufferError):
+            gateway.queue_frame(8, pack_hello(7, 15, 1, 3))
+
     def test_retry_reuses_exact_envelope_and_times_out(self):
         now = [0.0]
         gateway = LoRaLinkGateway(7, lambda *args: None, retry_interval_s=2,
