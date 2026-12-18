@@ -9,7 +9,7 @@ The default server is `rotate.aprs2.net:14580`; both server and filter can be ov
 ## Bind feed lines to LWeb
 
 ```python
-from aprs_is_client import APRSISReadOnlyClient
+import time\nfrom aprs_is_client import APRSISReadOnlyClient
 from aprs_is_resource_adapter import APRSISResourceAdapter
 from lweb_resource_engine import LWebResourceEngine
 
@@ -26,3 +26,4 @@ with APRSISReadOnlyClient("YOUR-CALLSIGN") as feed:
 ```
 
 Import `time` in the calling program. The client does not know or store the operator's passcode; `-1` is explicitly unverified and receive-only. APRS-IS itself documents TCP port 14580 for user-defined filtered feeds and the `r/lat/lon/km` range filter. This path imports data from the shared APRS-IS network; it does not prove that a station is currently reachable over RF or authorize retransmission.
+\nThe APRS-IS TCP feed is a public, unencrypted data stream. The read-only login uses no passcode secret; do not treat feed contents as private or authenticated station identity.\n
