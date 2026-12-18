@@ -86,7 +86,7 @@ class ExchangeEvidence:
         return sorted(gone)
     def observe_path(self,path,*,now_ms):
         ids=list(path)
-        if len(ids)<2 or len(ids)>10 or any(not isinstance(x,int) or not 1<=x<=0xFFFE for x in ids):
+        if len(ids)<2 or len(ids)>10 or any(not isinstance(x,int) or isinstance(x,bool) or not 1<=x<=0xFFFE for x in ids):
             return False
         self.reported_paths.append({"path":ids,"reported_at_ms":int(now_ms),"evidence":"unverified-route-report"})
         self.reported_paths=self.reported_paths[-1024:]
@@ -157,14 +157,14 @@ class RouteEnvelope:
         if self.kind not in (0,1,2): raise ValueError("invalid route kind")
         if not (1<=self.source<=0xFFFE and 1<=self.destination<=0xFFFE) or self.source==self.destination: raise ValueError("invalid endpoints")
         if not 1<=self.message_id<=0xFFFF or not 0<=self.hops_left<=255 or len(self.path)>8 or (self.kind!=ROUTE_REPORT and self.hops_left==0): raise ValueError("route bounds")
-        if len(set(self.path))!=len(self.path) or any(not 1<=x<=0xFFFE for x in self.path): raise ValueError("invalid path")
+        if len(set(self.path))!=len(self.path) or any(not 1<=x<=0xFFFE or x in (self.source,self.destination) for x in self.path): raise ValueError("invalid path")
         out=b"BR"+struct.pack(">BBHHHBB",1,self.kind,self.source,self.destination,self.message_id,self.hops_left,len(self.path))
         out+=b"".join(struct.pack(">H",x) for x in self.path)
         if self.kind==ROUTE_REPORT:
             if self.frame: raise ValueError("report cannot carry data frame")
             if self.forward_path is None: out+=b"\xff"
             else:
-                if len(self.forward_path)>8 or len(set(self.forward_path))!=len(self.forward_path) or any(not 1<=x<=0xFFFE for x in self.forward_path): raise ValueError("invalid report path")
+                if len(self.forward_path)>8 or len(set(self.forward_path))!=len(self.forward_path) or any(not 1<=x<=0xFFFE or x in (self.source,self.destination) for x in self.forward_path): raise ValueError("invalid report path")
                 out+=bytes([len(self.forward_path)])+b"".join(struct.pack(">H",x) for x in self.forward_path)
         else:
             if len(self.frame)!=13 or codec.decode(self.frame,strict=False) is None: raise ValueError("valid RP13 frame required")
@@ -181,7 +181,7 @@ class RouteEnvelope:
         at=12
         if len(raw)<at+2*count: raise ValueError("truncated path")
         path=[int.from_bytes(raw[at+2*i:at+2*i+2],"big") for i in range(count)]; at+=2*count
-        if len(set(path))!=len(path) or any(not 1<=x<=0xFFFE for x in path): raise ValueError("invalid path")
+        if len(set(path))!=len(path) or any(not 1<=x<=0xFFFE or x in (src,dst) for x in path): raise ValueError("invalid path")
         if kind==ROUTE_REPORT:
             if len(raw)<at+1: raise ValueError("truncated report")
             n=raw[at]
@@ -189,7 +189,7 @@ class RouteEnvelope:
             else:
                 if n>8 or len(raw)!=at+1+2*n: raise ValueError("bad report path length")
                 forward=[int.from_bytes(raw[at+1+2*i:at+3+2*i],"big") for i in range(n)]
-                if len(set(forward))!=len(forward) or any(not 1<=x<=0xFFFE for x in forward): raise ValueError("invalid report path")
+                if len(set(forward))!=len(forward) or any(not 1<=x<=0xFFFE or x in (src,dst) for x in forward): raise ValueError("invalid report path")
             return cls(kind,src,dst,mid,hops,path,forward,b"")
         frame=raw[at:]
         if len(frame)!=13 or codec.decode(frame,strict=False) is None: raise ValueError("invalid RP13 frame")
