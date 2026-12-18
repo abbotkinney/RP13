@@ -387,9 +387,11 @@ class RouteNode:
             p.flood_left-=1; p.mode="flood"
             env=RouteEnvelope(ROUTE_FLOOD,self.node_id,p.destination,self._new_id(),self.hop_limit,[],frame=p.frame)
         else:
-            self.pending.pop(id(p),None); self.events.append(("unconfirmed",p.destination))
+            self.pending.pop(id(p),None)
+            for active in list(p.active_ids): self.pending_by_id.pop(active,None)
+            self.events.append(("unconfirmed",p.destination))
             return {"mode":"unconfirmed","why":"no destination report; no link is blamed",**note}
-        mid=env.message_id; p.active_ids.add(mid); self.pending_by_id[mid]=p
+        mid=env.message_id; p.active_ids.add(mid); self.pending_by_id[mid]=(p,p.mode,list(path or []))
         p.deadline_ms=now_ms+self.timeout_ms; p.attempts.append(p.mode)
         self.events.append((p.mode,p.destination,mid)); self.send(env.pack())
         return {"msg_id":mid,"mode":p.mode,**note}
@@ -404,14 +406,16 @@ class RouteNode:
         except (ValueError,IndexError,struct.error): return None
         if env.destination==self.node_id:
             if env.kind==ROUTE_REPORT:
-                p=self.pending_by_id.pop(env.message_id,None)
-                if p is None or p.destination!=env.source: return None
+                entry=self.pending_by_id.pop(env.message_id,None)
+                if entry is None: return None
+                p,attempt_mode,attempted_path=entry
+                if p.destination!=env.source: return None
                 for mid in list(p.active_ids): self.pending_by_id.pop(mid,None)
                 self.pending.pop(id(p),None)
                 old=self.paths.get(p.destination)
                 if env.forward_path is None:
-                    if p.mode!="direct" or old is None: return None
-                    learned=list(old)
+                    if attempt_mode!="direct": return None
+                    learned=list(attempted_path)
                 else: learned=list(env.forward_path)
                 self.paths[p.destination]=learned
                 if self.exchange is not None and hasattr(self.exchange,"observe_path"):
