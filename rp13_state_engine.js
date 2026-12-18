@@ -211,6 +211,7 @@ export class StateEngine {
         return this.result("DROP_PREREQ_MISMATCH",op,{node_id:boundPeer.node_id});
       if(d.anchor_idx>=this.anchors.length)return this.result("DROP_OUT_OF_BOUNDS",op,{node_id:boundPeer.node_id});
     } else if(op===OP.FAX_DELTA){
+      if(!((boundPeer.caps_mask||0)&0x0004))return this.result("DROP_PREREQ_MISMATCH",op,{node_id:boundPeer.node_id,detail:"peer did not advertise FAX capability"});
       if(!this.fax.has(boundPeer.node_id))return this.result("DROP_PREREQ_MISMATCH",op,{node_id:boundPeer.node_id,detail:"FAX baseline not installed"});
       if(d.row_y>=60)return this.result("DROP_OUT_OF_BOUNDS",op,{node_id:boundPeer.node_id});
     } else if([OP.WEB_PATCH,OP.WEB_PATCH_EX,OP.WEB_ACTION].includes(op)){
@@ -222,10 +223,11 @@ export class StateEngine {
       if(op===OP.WEB_ACTION&&!tpl.actions.has(d.btn_id))
         return this.result("DROP_PREREQ_MISMATCH",op,{node_id:pageEntry.node_id,page_id:d.page_id,detail:"action not registered by template"});
     }
-    if(op===OP.HELLO){const n=d.node_id;this.peers.set(n,{node_id:n,table_hash:d.table_hash,expires_at_ms:nowMs+this.peerLeaseMs,hello_expires_at_ms:nowMs+this.peerLeaseMs,last_keyframe:null});
+    if(op===OP.HELLO){const n=d.node_id;this.peers.set(n,{node_id:n,table_hash:d.table_hash,caps_mask:d.caps_mask,expires_at_ms:nowMs+this.peerLeaseMs,hello_expires_at_ms:nowMs+this.peerLeaseMs,last_keyframe:null});
+      if(d.caps_mask&0x0004){if(!this.fax.has(n))this.fax.set(n,new Uint8Array(600));}else this.fax.delete(n);
       this.expiredPeers.delete(n);return this.result("APPLIED",op,{node_id:n,value:{table_match:d.table_hash===this.anchorHash}});}
-    if(op===OP.KEYFRAME){const n=d.node_id,prev=this.peers.get(n),hash=prev?prev.table_hash:0,hello=prev?prev.hello_expires_at_ms:null;
-      this.peers.set(n,{node_id:n,table_hash:hash,expires_at_ms:nowMs+this.peerLeaseMs,hello_expires_at_ms:hello,last_keyframe:d});
+    if(op===OP.KEYFRAME){const n=d.node_id,prev=this.peers.get(n),hash=prev?prev.table_hash:0,hello=prev?prev.hello_expires_at_ms:null,caps=prev?(prev.caps_mask||0):0;
+      this.peers.set(n,{node_id:n,table_hash:hash,caps_mask:caps,expires_at_ms:nowMs+this.peerLeaseMs,hello_expires_at_ms:hello,last_keyframe:d});
       this.expiredPeers.delete(n);const point=[d.lat_e7,d.lon_e7,d.tick];this.gps.set(n,point);return this.result("APPLIED",op,{node_id:n,value:point});}
     if(op===OP.WEB_OPEN){const n=d.node_id,p=d.page_id,t=d.tpl_id;if(!this.templates.has(t))return this.result("DROP_PREREQ_MISMATCH",op,{node_id:n,page_id:p,detail:"template not installed"});
       const key=pageKey(n,p);this.pages.set(key,{node_id:n,page_id:p,template_id:t,expires_at_ms:nowMs+this.pageLeaseMs,slots:new Map()});this.expiredPages.delete(key);return this.result("APPLIED",op,{node_id:n,page_id:p});}

@@ -10,15 +10,26 @@ class MapRuntimeResult:
 class LWebMapRuntime:
     def __init__(self,rp13_engine:Any,resource_engine:Any|None=None):
         if rp13_engine is None or not callable(getattr(rp13_engine,"process_frame",None)):raise TypeError("a UnifiedRP13Engine-compatible runtime is required")
-        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.mnp_status={"enabled":True,"version":"lweb.mnp/1","mode":"semantic-adapter","accepted":False,"counts":{"nodes":0,"links":0,"observations":0,"rejected":0},"diagnostics":[]};self.refresh_from_engine()
-    def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1"):
-        result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile);observation_id=None;outcome=getattr(result,"outcome",None);reason=getattr(getattr(outcome,"reason",None),"value",None)
+        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.mnp_status={"enabled":True,"version":"lweb.mnp/1","mode":"semantic-adapter","accepted":False,"counts":{"nodes":0,"links":0,"observations":0,"rejected":0},"diagnostics":[]};self._bluebox_scout=None;self._bluebox_exchange=None;self.refresh_from_engine()
+    def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1",transport:str|None=None,endpoint=None,via:int=0):
+        if transport is not None:
+            if endpoint is None:raise ValueError("transport endpoint is required for peer binding")
+            from lweb.bluebox_adapters import ScoutIngress, ExchangeEvidence
+            if self._bluebox_scout is None:self._bluebox_scout=ScoutIngress(self.rp13_engine)
+            if self._bluebox_exchange is None:self._bluebox_exchange=ExchangeEvidence()
+            result=self._bluebox_scout.ingest(frame,transport=transport,endpoint=endpoint if endpoint is not None else via,now_ms=now_ms,profile=profile)
+        else:
+            result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile)
+        observation_id=None;outcome=getattr(result,"outcome",None);reason=getattr(getattr(outcome,"reason",None),"value",None)
         if getattr(result,"accepted",False) is True and outcome is not None and getattr(outcome,"applied",False) is True and reason=="APPLIED":
             self._event_sequence+=1;node_id=getattr(outcome,"node_id",None)
             if node_id is not None:
                 observation_id=f"rp13-event:{self._event_sequence}";self.observations[observation_id]={"id":observation_id,"subject":f"rp13:{node_id}","kind":f"opcode-{outcome.opcode}","source":"rp13-engine","observed_at_ms":int(now_ms),"evidence":"observed","memory":"operational","detail":"Accepted and applied by UnifiedRP13Engine"}
             self.refresh_from_engine()
             if node_id is not None and f"rp13:{node_id}" in self.nodes:self.nodes[f"rp13:{node_id}"]["last_seen_ms"]=int(now_ms)
+        if transport is not None and result is not None:
+            if self._bluebox_exchange.observe(result,frame=frame,transport=transport,via=via,now_ms=now_ms):
+                self.import_bluebox_exchange(self._bluebox_exchange)
         return MapRuntimeResult(result,self.revision,observation_id)
     def refresh_from_engine(self):
         state=self.rp13_engine.snapshot();next_nodes={};gps={int(r["node_id"]):r for r in state.get("gps",[])};peers={int(r["node_id"]):r for r in state.get("peer_table",[])};framebuffers={int(r["node_id"]):r for r in state.get("framebuffer",[])};peer_state=getattr(getattr(self.rp13_engine,"state",None),"peers",{})
@@ -300,6 +311,53 @@ class LWebMapRuntime:
             "evidence": "observed", "memory": "operational",
             "detail": f"{transfer['state']} · {transfer['rows']}/60 rows · {transfer['transport']}",
         }
+        self.revision += 1
+        return self.snapshot()
+
+    def import_bluebox_exchange(self, exchange, *, host_id: int = 0):
+        """Project Exchange evidence into shared topology; never authorize or route."""
+        data = exchange.snapshot() if callable(getattr(exchange, "snapshot", None)) else exchange
+        if not isinstance(data, dict) or not isinstance(data.get("nodes"), list) or not isinstance(data.get("directed_links"), list):
+            raise TypeError("BlueBox Exchange snapshot is malformed")
+        if len(data["nodes"]) > 10000 or len(data["directed_links"]) > 20000:
+            raise ValueError("BlueBox Exchange snapshot exceeds bounds")
+        for record in data["nodes"]:
+            if not isinstance(record, dict): continue
+            try: node_id = int(record["node_id"])
+            except (KeyError, TypeError, ValueError): continue
+            if not 1 <= node_id <= 0xFFFE: continue
+            key = f"rp13:{node_id}"
+            if key not in self.nodes:
+                self.nodes[key] = {"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node",
+                    "source":"bluebox-exchange","source_record_id":str(node_id),"lat":None,"lon":None,
+                    "evidence":"engine-admitted","memory":"operational","trust":"engine-admitted",
+                    "availability":"locally-observed","authorization":"not-authorized"}
+            self.nodes[key].setdefault("metadata", {}).update({
+                "blueboxCapabilities":int(record.get("capabilities",0)),
+                "blueboxTransports":list(record.get("transports") or []),
+                "blueboxLastSeenMs":record.get("last_seen_ms")})
+        for record in data["directed_links"]:
+            if not isinstance(record, dict): continue
+            try: source_id,target_id=int(record["from"]),int(record["to"])
+            except (KeyError,TypeError,ValueError): continue
+            if not (1 <= target_id <= 0xFFFE and (source_id == host_id or 1 <= source_id <= 0xFFFE)): continue
+            source = "lweb:host" if source_id == host_id else f"rp13:{source_id}"
+            target = f"rp13:{target_id}"
+            if source_id == host_id and source not in self.nodes:
+                self.nodes[source]={"id":source,"label":"LWeb host","kind":"lweb-host",
+                    "source":"bluebox-exchange","evidence":"local-transport","memory":"operational",
+                    "trust":"local","authorization":"not-authorized"}
+            if source not in self.nodes or target not in self.nodes: continue
+            transport=str(record.get("transport") or "unknown")[:32]
+            link_id=f"bluebox-heard:{source_id}:{target_id}:{transport}"
+            self.links[link_id]={"id":link_id,"from":source,"to":target,
+                "kind":"bluebox-one-way-heard","source":"bluebox-exchange","directed":True,
+                "evidence":"observed","state":"discovered","transport":transport,
+                "authorization":"not-authorized","metadata":{
+                    "heard":max(0,int(record.get("heard",0))),
+                    "deliveryReceipts":max(0,int(record.get("delivery_receipts",0))),
+                    "lastHeardMs":record.get("last_heard_ms"),
+                    "lastReceiptMs":record.get("last_receipt_ms")}}
         self.revision += 1
         return self.snapshot()
 

@@ -92,3 +92,42 @@ The publisher opens an outbound authenticated WSS connection to the relay and re
 For a private/local viewer, `?host=ws://127.0.0.1:8766` selects the local feed. To override the public relay endpoint, use `?relay=wss://your-relay.example/viewer`.
 
 The host publisher sends an authenticated heartbeat every 60 seconds while connected, so an active host connection keeps the free Render Web Service awake. This uses the workspace free instance-hour allowance while active (750 hours/month shared across free web services). If the host publisher is stopped, Render may spin down the relay after 15 minutes; the browser retries after a cold start and the publisher republishes a fresh snapshot. The relay keeps only the latest in-memory snapshot. No durable history is claimed.
+
+
+## Unified BlueBox capability adapters
+
+The RP13 host runtime accepts optional transport context on the existing
+`LWebMapRuntime.process_frame` entry point:
+
+```python
+runtime.process_frame(
+    frame,
+    now_ms=monotonic_ms,
+    transport="lora",
+    endpoint=transport_peer_key,
+    via=local_or_relay_node_id,
+)
+```
+
+When transport context is supplied, the existing UnifiedRP13Engine remains the
+only frame admission engine. ScoutIngress binds a transport endpoint to a HELLO
+node ID for demultiplexing; because RP13 v1 is unauthenticated, that binding is
+not cryptographic identity. ExchangeEvidence projects accepted receive events
+into this same topology as directed, discovered links. A heard frame is not a
+round trip, a delivery receipt, membership, or relay authorization.
+
+The optional `lweb.bluebox_adapters` module also provides RouteNode delivery
+discovery/retry/report state, BLE fax carousel assembly, baseline-confirmed
+fax/anchor planning, burst-aligned audio FSK, and a full-SHA-256 local content
+store. These are reusable software adapters, not a claim that the hardware
+transport drivers are physically connected or RF-tested. See
+`docs/UNIFIED-RP13-BLUEBOX-CONSOLIDATION.md` for exact boundaries and tests.
+
+
+Codex v1 is available under `codex/`. Its Python and JavaScript codecs share
+the canonical profile table and vectors. The dispatcher sends RP13 v1 frames
+through the existing LWebMapRuntime, routes RP13E only to the explicit protected
+profile adapter slot, and imports MNP JSON bundles through the semantic MNP
+adapter. The moved BlueBox Bell service also uses the same runtime and WEB frame
+admission; its six-character sigil is only a lookup hint, with SHA-256 used for
+content-integrity checking.

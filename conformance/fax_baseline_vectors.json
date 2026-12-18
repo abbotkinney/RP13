@@ -1,0 +1,128 @@
+{
+ "title": "FAX baseline establishment (RFC0001 \u00a710.1 amendment proposal)",
+ "rule": [
+  "An admitted HELLO with CAP_FAX (0x0004) establishes an all-zero 600-byte baseline for that node if none exists; it never overwrites an existing or host-installed baseline.",
+  "An admitted HELLO without CAP_FAX removes that node's baseline.",
+  "FAX_DELTA is rejected (DROP_PREREQ_MISMATCH) unless the bound peer's latest HELLO advertised CAP_FAX and a baseline exists.",
+  "KEYFRAME_GPS preserves the peer's advertised capabilities."
+ ],
+ "frame_hex_format": "opcode byte + 12 body bytes; FAX_DELTA steps are bound to the node of the most recent HELLO",
+ "now_ms": "step index x 10",
+ "sequences": [
+  {
+   "name": "hello_fax_then_rows",
+   "steps": [
+    [
+     "01",
+     "000100040000000000000000"
+    ],
+    [
+     "12",
+     "0000ff000000000000000000"
+    ],
+    [
+     "12",
+     "003b00000000000000000001"
+    ]
+   ],
+   "expect": [
+    "APPLIED",
+    "APPLIED",
+    "APPLIED"
+   ]
+  },
+  {
+   "name": "hello_nofax_then_row",
+   "steps": [
+    [
+     "01",
+     "000200000000000000000000"
+    ],
+    [
+     "12",
+     "0000ff000000000000000000"
+    ]
+   ],
+   "expect": [
+    "APPLIED",
+    "DROP_PREREQ_MISMATCH"
+   ]
+  },
+  {
+   "name": "fax_then_drop_cap",
+   "steps": [
+    [
+     "01",
+     "000300040000000000000000"
+    ],
+    [
+     "12",
+     "0000ff000000000000000000"
+    ],
+    [
+     "01",
+     "000300000000000000000000"
+    ],
+    [
+     "12",
+     "0000ff000000000000000000"
+    ]
+   ],
+   "expect": [
+    "APPLIED",
+    "APPLIED",
+    "APPLIED",
+    "DROP_PREREQ_MISMATCH"
+   ]
+  },
+  {
+   "name": "rehello_keeps_image",
+   "steps": [
+    [
+     "01",
+     "000400040000000000000000"
+    ],
+    [
+     "12",
+     "000aff000000000000000000"
+    ],
+    [
+     "01",
+     "000400040000000000000000"
+    ],
+    [
+     "12",
+     "000aff000000000000000000"
+    ]
+   ],
+   "expect": [
+    "APPLIED",
+    "APPLIED",
+    "APPLIED",
+    "APPLIED"
+   ]
+  },
+  {
+   "name": "keyframe_keeps_caps",
+   "steps": [
+    [
+     "01",
+     "000500040000000000000000"
+    ],
+    [
+     "10",
+     "00050000000000000000000a"
+    ],
+    [
+     "12",
+     "0000ff000000000000000000"
+    ]
+   ],
+   "expect": [
+    "APPLIED",
+    "APPLIED",
+    "APPLIED"
+   ]
+  }
+ ]
+}

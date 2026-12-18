@@ -24,6 +24,8 @@ jobs:
         run: python test_conformance.py
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: L-Web MCP v2 security and protocol tests
+        run: python -m pytest -q mcp/test_lweb_mcp_v2.py
       - name: Run two-player Game Mode protocol demo
         run: |
           python game_protocol_demo.py > /tmp/game-protocol-demo.json
