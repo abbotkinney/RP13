@@ -135,7 +135,10 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == BLE_PERMISSION_REQUEST) {
             val denied = grantResults.any { it != PackageManager.PERMISSION_GRANTED }
-            if (denied) status.text = "Some BLE permissions were denied. The private resource/map host will start, but BLE may remain unavailable."
+            if (denied) {
+                status.text = "Bluetooth permissions are required for the LWeb BLE node. Grant them and start again."
+                return
+            }
             startLWebHost()
         }
     }
