@@ -17,7 +17,7 @@ python lweb13_bus.py --anchors anchors.bin --serial-peer-id 7
 
 The UDP ingress is the point where frames enter `UnifiedRP13Engine`. HELLO establishes a source-address → node-ID association for subsequent frames that do not carry a node ID. Explicit node IDs in HELLO, KEYFRAME_GPS, WEB_OPEN and WEB_PATCH_EX are taken from the decoded, admitted RP13 event. The resource engine is invoked only for accepted/applied page patches.
 
-The host can load locally configured page templates, namespaces and RP13 slot bindings with `--topology-config`:
+The host persists resources in `.lweb-resource-store` by default (SQLite manifests plus SHA-256-addressed objects). Set `--resource-store PATH` to choose another local directory. The store is local to this host; it does not replicate resources to peers. The host can load locally configured page templates, namespaces and RP13 slot bindings with `--topology-config`:
 
 ```json
 {
