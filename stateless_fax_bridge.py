@@ -247,3 +247,93 @@ class StatelessFaxResourceBridge:
             issued_at=now_ms // 1000,
             publisher=self.publisher_id,
         )
+
+
+@dataclass
+class _FaxAssembly:
+    hello: bytes
+    rows: dict[int, bytes]
+    started_at_ms: int
+
+
+class FaxTransferCollector:
+    """Collect one source-attributed HELLO + 60-row fax snapshot.
+
+    RP13 FAX_DELTA rows do not carry a sender ID. The caller must therefore
+    supply the admitted link/peer source ID for row frames. A transfer is
+    returned only after every unique row is present; incomplete transfers
+    expire and never become LWeb resources.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_inflight: int = 8,
+        ttl_ms: int = 120_000,
+    ) -> None:
+        if max_inflight < 1 or ttl_ms < 1:
+            raise ValueError("fax collector limits must be positive")
+        self.max_inflight = max_inflight
+        self.ttl_ms = ttl_ms
+        self._pending: dict[int, _FaxAssembly] = {}
+
+    def expire(self, now_ms: int) -> int:
+        expired = [
+            node_id for node_id, item in self._pending.items()
+            if now_ms - item.started_at_ms >= self.ttl_ms
+        ]
+        for node_id in expired:
+            del self._pending[node_id]
+        return len(expired)
+
+    @property
+    def inflight_count(self) -> int:
+        return len(self._pending)
+
+    def ingest_frame(
+        self,
+        frame: bytes,
+        *,
+        source_node_id: int | None,
+        now_ms: int,
+    ) -> FaxTransfer | None:
+        if not isinstance(now_ms, int) or isinstance(now_ms, bool) or now_ms < 0:
+            raise ValueError("now_ms must be a non-negative integer")
+        decoded = codec.decode(frame, strict=False)
+        if decoded is None:
+            raise FaxTransferError("invalid RP13 frame in fax stream")
+        self.expire(now_ms)
+
+        if decoded["opcode"] == codec.OP_HELLO:
+            node_id = decoded["node_id"]
+            if not (decoded["caps_mask"] & codec.CAP_FAX):
+                return None
+            if source_node_id is not None and source_node_id != node_id:
+                raise FaxTransferError("link source does not match fax HELLO node ID")
+            if node_id in self._pending:
+                raise FaxTransferError("a fax transfer from this node is already in progress")
+            if len(self._pending) >= self.max_inflight:
+                raise FaxTransferError("too many concurrent fax transfers")
+            self._pending[node_id] = _FaxAssembly(bytes(frame), {}, now_ms)
+            return None
+
+        if decoded["opcode"] != codec.OP_FAX_DELTA:
+            return None
+        if source_node_id is None or not 1 <= source_node_id <= 0xFFFE:
+            raise FaxTransferError("FAX_DELTA requires an admitted source node ID")
+        assembly = self._pending.get(source_node_id)
+        if assembly is None:
+            return None
+        row = decoded["row_y"]
+        if not 0 <= row < FRAMEBUFFER_HEIGHT or row in assembly.rows:
+            del self._pending[source_node_id]
+            raise FaxTransferError("fax row index is out of range or duplicated")
+        assembly.rows[row] = bytes(frame)
+        if len(assembly.rows) != FRAMEBUFFER_HEIGHT:
+            return None
+
+        del self._pending[source_node_id]
+        frames = (assembly.hello,) + tuple(
+            assembly.rows[index] for index in range(FRAMEBUFFER_HEIGHT)
+        )
+        return FaxTransfer(source_node_id, frames)
