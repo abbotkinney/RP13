@@ -27,6 +27,11 @@
           image-rendering:pixelated; border:1px solid #2b3670; margin:4px 6px 4px 0 }
   .legend span { margin-right:10px; font-size:12px } .dot { display:inline-block; width:9px; height:9px;
           border-radius:50%; margin-right:4px; vertical-align:middle }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height:auto; min-height:100vh }
+    #stage { height:58vh } aside { border-left:none; border-top:1px solid #222b52 }
+    .faxes canvas { width:120px; height:90px }
+  }
   #gpu { color:var(--mute); font-size:11px; position:absolute; left:10px; bottom:8px }
 </style>
 </head>
