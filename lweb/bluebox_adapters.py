@@ -25,7 +25,10 @@ class ScoutIngress:
         self.frames = self.accepted = self.rejected = 0
     def ingest(self, frame, *, transport, endpoint, now_ms, profile="rp13-v1"):
         raw = bytes(frame); self.frames += 1
-        if len(raw) != codec.FRAME_SIZE or not isinstance(transport, str) or not transport:
+        if len(raw) != codec.FRAME_SIZE or not isinstance(transport, str) or not transport or endpoint is None:
+            self.rejected += 1; return None
+        try: hash(endpoint)
+        except TypeError:
             self.rejected += 1; return None
         decoded = codec.decode(raw, strict=False)
         if decoded is None: self.rejected += 1; return None
