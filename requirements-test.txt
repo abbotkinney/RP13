@@ -1,1 +1,2 @@
 -r requirements-fax.txt
+pytest>=8
