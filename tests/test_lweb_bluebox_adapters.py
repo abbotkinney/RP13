@@ -7,7 +7,7 @@ from lweb_map_runtime import LWebMapRuntime
 from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
     RouteForwarder, RouteNode, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
-    audio_demodulate_pcm, audio_modulate_pcm, build_ble_advert,
+    audio_demodulate_pcm, audio_modulate_pcm, audio_receive_pcm, audio_seize_tone, build_ble_advert,
     content_digest, framebuffer_hash,
 )
 
@@ -130,6 +130,31 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
     def test_audio_fsk_round_trip_preserves_canonical_frame(self):
         frame = codec.pack_hello(11, codec.CAP_GPS, 123, 99)
         self.assertEqual(audio_demodulate_pcm(audio_modulate_pcm(frame)), frame)
+
+    def test_switchboard_position_uses_keyframe_until_transport_bound(self):
+        sb = FaxSwitchboard(7, self.anchors, codec.CAP_GPS | codec.CAP_TABLE)
+        lat, lon = 339872400, -1184491600
+        self.assertEqual(sb.plan_position(8, lat, lon).kind, "keyframe")
+        sb.bind_peer_transport(8, table_hash=sb.anchor_hash, session_bound=True)
+        self.assertEqual(sb.plan_position(8, lat, lon).kind, "table-pointer")
+        sb.bind_peer_transport(8, table_hash=0, session_bound=True)
+        self.assertEqual(sb.plan_position(8, lat, lon).kind, "keyframe")
+
+    def test_audio_wake_is_attention_only_and_payload_round_trips(self):
+        frame = codec.pack_hello(12, codec.CAP_GPS, 0, 1)
+        payload = audio_modulate_pcm(frame)
+        silence_gap = bytes(2 * (48000 * 40 // 1000))
+        combined = audio_seize_tone() + silence_gap + payload
+        self.assertEqual(audio_receive_pcm(combined), frame)
+
+    def test_exchange_score_never_invents_delivery_reliability(self):
+        ex = ExchangeEvidence()
+        result = SimpleNamespace(accepted=True, outcome=SimpleNamespace(applied=True, node_id=8))
+        ex.observe(result, frame=codec.pack_hello(8, codec.CAP_RELAY, 0, 60),
+                   transport="lora", via=0, now_ms=1000)
+        score = ex.score(8, 1000)
+        self.assertIsNone(score["delivery_reliability"])
+        self.assertEqual(ex.role(8, 1000), "leaf")
 
     def test_content_digest_is_full_sha256(self):
         self.assertEqual(len(content_digest(b"payload")), 64)
