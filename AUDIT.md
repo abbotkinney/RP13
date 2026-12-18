@@ -90,7 +90,8 @@ RP13 owns the 13-byte protocol and state admission. LWeb owns resource identity,
 - `lora_link.py` defines a source/destination/sequence/CRC envelope around one unchanged 13-byte RP13 frame, with stop-and-wait ACK matching and duplicate suppression.
 - `lora_link_gateway.py` and `lora_link_runtime.py` provide datagram and serial endpoints with retry timers and bounded pending state.
 - `lweb13_bus.py` connects received link frames to the canonical RP13 engine, preserving link source attribution for ID-less TABLE_PTR/FAX_DELTA payloads.
-- CDF has a separate transport-neutral fragmentation/reassembly layer and SX1262 serial bridge; it is not the RP13 frame format.
+- CDF has a separate transport-neutral fragmentation/reassembly layer, serial/UDP packet adapters, and SX1262 serial bridge; it is not the RP13 frame format.
+- The canonical host now accepts CDF object datagrams on UDP port 9153, reassembles bounded fragmented objects, publishes complete objects through the same persistent LWeb Resource Engine, and adds explicitly unverified source/resource observations to topology. CDF itself does not provide authenticated source identity or ACK/retry.
 
 **Important limits**
 - `rp13_lora_bridge.ino` remains a raw RP13 frame bridge; the reliable link envelope is implemented in the host-side serial/datagram endpoints and is not yet wired into that sketch.
