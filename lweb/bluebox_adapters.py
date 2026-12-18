@@ -527,3 +527,41 @@ class RouteNode:
                                 env.hops_left-1,path,env.forward_path,env.frame)
         self.send(forwarded.pack()); return "relayed"
 
+
+class BellContentStore:
+    """Local content-addressed Bell primitive using full SHA-256 digests.
+
+    This intentionally does not reuse BlueBox's six-character 30-bit sigil as
+    an identity or authenticity token. It is a storage primitive, not a wire
+    protocol or proof of publisher identity.
+    """
+    def __init__(self,*,max_items=256,max_bytes=1_048_576):
+        if max_items<1 or max_bytes<1: raise ValueError("store bounds must be positive")
+        self.max_items=max_items; self.max_bytes=max_bytes; self.items=OrderedDict(); self.total_bytes=0
+    def offer(self,content):
+        raw=bytes(content)
+        if len(raw)>self.max_bytes: raise ValueError("content exceeds store byte limit")
+        digest=content_digest(raw)
+        old=self.items.pop(digest,None)
+        if old is not None: self.total_bytes-=len(old)
+        self.items[digest]=raw; self.total_bytes+=len(raw)
+        while len(self.items)>self.max_items or self.total_bytes>self.max_bytes:
+            _,removed=self.items.popitem(last=False); self.total_bytes-=len(removed)
+        return digest
+    def get(self,digest):
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("expected lowercase SHA-256 hex digest")
+        value=self.items.get(digest)
+        if value is not None: self.items.move_to_end(digest)
+        return value
+    def chunks(self,digest,*,chunk_bytes=512):
+        if not 1<=chunk_bytes<=4096: raise ValueError("chunk_bytes out of range")
+        value=self.get(digest)
+        if value is None: return None
+        return [value[i:i+chunk_bytes] for i in range(0,len(value),chunk_bytes)] or [b""]
+    @staticmethod
+    def assemble(digest,chunks):
+        raw=b"".join(bytes(c) for c in chunks)
+        if content_digest(raw)!=digest: raise ValueError("content digest mismatch")
+        return raw
+
