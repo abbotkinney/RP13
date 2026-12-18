@@ -19,7 +19,7 @@ export function edgeState(link, nowMs){
   const grade=evidenceGrade(link), rule=EVIDENCE[grade];
   const rawSeen=link.last_seen_ms ?? (link.seen != null ? Number(link.seen)*1000 : null);
   // Missing time is unknown evidence, never evidence observed "right now".
-  const hasTimestamp=Number.isFinite(Number(rawSeen));
+  const hasTimestamp=rawSeen!==null && rawSeen!==undefined && Number.isFinite(Number(rawSeen));
   const age=hasTimestamp ? Math.max(0,nowMs-Number(rawSeen)) : Infinity;
   const decay=hasTimestamp ? Math.pow(0.5,age/rule.halfLifeMs) : 0;
   const confidence=clamp(rule.confidence*decay,0,1);
