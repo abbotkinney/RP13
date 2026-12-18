@@ -168,6 +168,10 @@ The free local HTTPS/WSS deployment is documented in `docs/PHONE-LOCAL-HTTPS.md`
 
 Run its tests with the full Python suite: `python -m unittest discover -s tests -v`.
 
+## LWeb Resource Library
+
+The persistent [LWeb Resource Library](LWEB-RESOURCE-LIBRARY.md) adds a local SQLite manifest catalog and SHA-256 content-addressed object store behind the existing Resource Engine. It is optional and uses only the Python standard library. The Resource Engine remains responsible for namespace policy, publisher verification, schemas, revisions and resolution; transports such as Reticulum and CDF move complete resources but do not become storage authorities. Without a library, the existing in-memory behavior is unchanged.
+
 ## R-LINK compatibility boundary
 
 `RLINK-COMPATIBILITY-BOUNDARY.md` records the protocol boundary: RP13 remains the unchanged 13-byte legacy frame; R-LINK may normalize and carry it but must not reinterpret or silently expand it; RP13E remains a separate security profile. Carrying raw RP13 through R-LINK does not make the frame authenticated.

@@ -98,7 +98,8 @@ class LWebResourceEngine:
     """Reference local resolver; no peer, gateway, filesystem or network I/O."""
 
     def __init__(self, *, max_resource_bytes: int = 1_048_576,
-                 max_dependencies: int = 32, max_dependency_depth: int = 8):
+                 max_dependencies: int = 32, max_dependency_depth: int = 8,
+                 library: Any = None):
         if max_resource_bytes <= 0 or max_dependencies < 0 or max_dependency_depth < 1:
             raise ValueError("invalid resource engine limits")
         self.max_resource_bytes = int(max_resource_bytes)
@@ -106,9 +107,16 @@ class LWebResourceEngine:
         self.max_dependency_depth = int(max_dependency_depth)
         self.namespaces: dict[str, _Namespace] = {}
         self.schemas: set[tuple[str, int]] = set()
+        self.library = library
         self.objects: dict[str, bytes] = {}
-        self.manifests: dict[str, list[ResourceManifest]] = {}
+        self.manifests: dict[str, list[ResourceManifest]] = (
+            library.load_manifests() if library is not None else {}
+        )
         self.reverse_dependencies: dict[str, set[str]] = {}
+        for resource_rid, versions in self.manifests.items():
+            for stored_manifest in versions:
+                for dependency_rid in stored_manifest.dependencies:
+                    self.reverse_dependencies.setdefault(dependency_rid, set()).add(resource_rid)
         self._rp13_slot_bindings: dict[tuple[int, int, int], str] = {}
 
     @staticmethod
@@ -206,7 +214,10 @@ class LWebResourceEngine:
         if previous and revision <= max(item.revision for item in previous):
             raise ResourceError("manifest revision must increase monotonically")
         self._check_dependency_graph(manifest.rid, deps)
-        self.objects[manifest.cid] = raw
+        if self.library is not None:
+            self.library.commit_resource(manifest, raw)
+        else:
+            self.objects[manifest.cid] = raw
         self.manifests.setdefault(manifest.rid, []).append(manifest)
         for dep in deps:
             self.reverse_dependencies.setdefault(dep, set()).add(manifest.rid)
@@ -327,6 +338,8 @@ class LWebResourceEngine:
                                  "stale" if stale else "current", manifest.publisher,
                                  verification, "local-cache")
         body = self.objects.get(manifest.cid)
+        if body is None and self.library is not None:
+            body = self.library.get_object(manifest.cid)
         if body is None:
             return ResolveResult(ResolveStatus.OFFLINE, canonical, rid, manifest.cid,
                                  manifest.revision, manifest.media_type,
