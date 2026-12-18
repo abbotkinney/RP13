@@ -66,7 +66,7 @@ class ExchangeEvidence:
         d=codec.decode(bytes(frame),strict=False) or {}
         if d.get("opcode")==codec.OP_HELLO:
             node.capabilities=d["caps_mask"]; node.uptime_s=d["uptime_s"]
-        if isinstance(via,int) and 1<=via<=0xFFFE and via!=nid:
+        if isinstance(via,int) and 0<=via<=0xFFFE and via!=nid:
             key=(via,nid,str(transport)); link=self.links.setdefault(key,DirectedEvidence(via,nid,str(transport)))
             link.heard+=1; link.last_heard_ms=now_ms
         self.revision+=1; return True
