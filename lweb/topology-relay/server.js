@@ -10,7 +10,8 @@ if (!hostToken || hostToken.length < 32) {
 
 let hostSocket = null;
 let latestSnapshot = null;
-let lastUpdateAt = null;\nlet lastHostActivityAt = null;
+let lastUpdateAt = null;
+let lastHostActivityAt = null;\nlet lastHostActivityAt = null;
 const viewers = new Set();
 
 const server = http.createServer((req, res) => {
@@ -20,6 +21,7 @@ const server = http.createServer((req, res) => {
       hostConnected: Boolean(hostSocket && hostSocket.readyState === WebSocket.OPEN),
       hasSnapshot: Boolean(latestSnapshot),
       snapshotAgeSeconds: lastUpdateAt === null ? null : Math.max(0, Math.floor((Date.now() - lastUpdateAt) / 1000)),
+      hostActivityAgeSeconds: lastHostActivityAt === null ? null : Math.max(0, Math.floor((Date.now() - lastHostActivityAt) / 1000)),
       viewers: viewers.size
     });
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
@@ -85,9 +87,16 @@ wss.on("connection", ws => {
     }
 
     try {
+      const message = JSON.parse(raw.toString());
+      if (message && message.type === "heartbeat") {
+        lastHostActivityAt = Date.now();
+        ws.send(JSON.stringify({ type: "heartbeat_ack" }));
+        return;
+      }
       const snapshot = parseSnapshot(raw.toString());
       latestSnapshot = snapshot;
       lastUpdateAt = Date.now();
+      lastHostActivityAt = lastUpdateAt;
       broadcast(snapshot);
     } catch (error) {
       ws.close(4005, error.message.slice(0, 120));
