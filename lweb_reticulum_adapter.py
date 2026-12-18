@@ -60,6 +60,7 @@ class LWebReticulumAdapter:
         rns: Any = None,
         clock: Callable[[], float] = time.time,
         on_receive: Callable[[ReticulumTransferReceipt], None] | None = None,
+        on_link: Callable[[Any], None] | None = None,
     ) -> None:
         if not isinstance(resources, LWebResourceEngine):
             raise TypeError("resources must be an LWebResourceEngine")
@@ -95,6 +96,7 @@ class LWebReticulumAdapter:
         self.rns = rns or self._import_rns()
         self.clock = clock
         self.on_receive = on_receive
+        self.on_link = on_link
         self.destination = None
         self.links: dict[bytes, Any] = {}
         self.receipts: list[ReticulumTransferReceipt] = []
@@ -174,6 +176,8 @@ class LWebReticulumAdapter:
         if getattr(link, "initiator", False):
             # Only the initiator can identify itself over the encrypted link.
             link.identify(self.identity)
+        if self.on_link is not None:
+            self.on_link(link)
 
     def _bind_link(self, link: Any) -> None:
         link.set_resource_strategy(self.rns.Link.ACCEPT_APP)
