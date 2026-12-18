@@ -1,0 +1,94 @@
+import unittest
+from types import SimpleNamespace
+
+import rp13_codec as codec
+from lweb.bluebox_adapters import (
+    BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
+    RouteForwarder, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
+    audio_demodulate_pcm, audio_modulate_pcm, build_ble_advert,
+    content_digest, framebuffer_hash,
+)
+
+class BlueBoxUnifiedAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.anchors = codec.pack_anchor(339872400, -1184491600)
+        from rp13_engine import UnifiedRP13Engine
+        self.engine = UnifiedRP13Engine(self.anchors)
+
+    def test_scout_uses_existing_engine_and_binds_hello_endpoint(self):
+        ingress = ScoutIngress(self.engine)
+        hello = codec.pack_hello(7, codec.CAP_GPS, codec.anchors_crc32(self.anchors), 1)
+        result = ingress.ingest(hello, transport="udp", endpoint=("127.0.0.1", 10), now_ms=1000)
+        self.assertTrue(result.accepted)
+        self.assertEqual(ingress.bindings[("udp", ("127.0.0.1", 10))], 7)
+        self.assertIs(ingress.engine, self.engine)
+
+    def test_exchange_records_directed_heard_evidence_not_expected_delivery(self):
+        ex = ExchangeEvidence()
+        result = SimpleNamespace(accepted=True, outcome=SimpleNamespace(applied=True, node_id=8))
+        frame = codec.pack_hello(8, codec.CAP_RELAY, 0, 10)
+        self.assertTrue(ex.observe(result, frame=frame, transport="lora", via=3, now_ms=1000))
+        link = ex.snapshot()["directed_links"][0]
+        self.assertEqual((link["from"], link["to"]), (3, 8))
+        self.assertEqual(link["delivery_receipts"], 0)
+        self.assertEqual(link["state"], "observed-one-way")
+        self.assertTrue(ex.confirm_delivery(3, 8, "lora", now_ms=1100))
+        self.assertFalse(ex.confirm_delivery(8, 3, "lora", now_ms=1100))
+
+    def test_route_envelope_round_trip_and_zero_hop_validation(self):
+        frame = codec.pack_hello(9, codec.CAP_GPS, 0, 0)
+        env = RouteEnvelope(ROUTE_FLOOD, 1, 9, 12, 4, [], frame=frame)
+        decoded = RouteEnvelope.unpack(env.pack())
+        self.assertEqual(decoded.frame, frame)
+        relay = RouteForwarder(2, relay_enabled=True)
+        forwarded = relay.forward(decoded)
+        self.assertEqual(forwarded.path, [2])
+        self.assertIsNone(relay.forward(decoded))
+        malformed = bytearray(env.pack())
+        malformed[10] = 0
+        with self.assertRaises(ValueError):
+            RouteEnvelope.unpack(bytes(malformed))
+
+    def test_report_same_marker_and_report_path(self):
+        same = RouteEnvelope(ROUTE_REPORT, 9, 1, 4, 2, [], None, b"")
+        self.assertIsNone(RouteEnvelope.unpack(same.pack()).forward_path)
+        path = RouteEnvelope(ROUTE_REPORT, 9, 1, 5, 2, [], [2, 3], b"")
+        self.assertEqual(RouteEnvelope.unpack(path.pack()).forward_path, [2, 3])
+
+    def test_ble_carousel_hydrates_complete_page_and_rejects_test_company_id(self):
+        with self.assertRaises(ValueError):
+            build_ble_advert(codec.pack_hello(7, codec.CAP_FAX, 0, 0), 1, 0, company_id=0xFFFF)
+        company = 0x1234  # test fixture only; production must use an authorized assigned ID
+        frames = [codec.pack_hello(7, codec.CAP_FAX, 0, 0)]
+        rows = [bytes([r]) * 10 for r in range(60)]
+        frames += [codec.pack_fax_delta(r, rows[r]) for r in range(60)]
+        hydrator = BLEFaxHydrator()
+        result = None
+        for seq, frame in enumerate(frames):
+            advert = build_ble_advert(frame, 21, seq, company_id=company)
+            result = hydrator.hear(advert, company_id=company, sender_hint=7)
+        self.assertEqual(result, b"".join(rows))
+
+    def test_switchboard_requires_exact_receiver_baseline_confirmation(self):
+        sb = FaxSwitchboard(7, self.anchors, codec.CAP_FAX)
+        first = bytes(600)
+        p1 = sb.plan_image(8, first)
+        self.assertEqual(p1.kind, "snapshot")
+        self.assertTrue(sb.confirm(8, framebuffer_hash(first)))
+        second = bytearray(first)
+        second[0] = 1
+        p2 = sb.plan_image(8, bytes(second))
+        self.assertEqual(p2.kind, "sparse")
+        self.assertFalse(sb.confirm(8, framebuffer_hash(first)))
+        p3 = sb.plan_image(8, bytes(second))
+        self.assertEqual(p3.kind, "snapshot")
+
+    def test_audio_fsk_round_trip_preserves_canonical_frame(self):
+        frame = codec.pack_hello(11, codec.CAP_GPS, 123, 99)
+        self.assertEqual(audio_demodulate_pcm(audio_modulate_pcm(frame)), frame)
+
+    def test_content_digest_is_full_sha256(self):
+        self.assertEqual(len(content_digest(b"payload")), 64)
+
+if __name__ == "__main__":
+    unittest.main()
