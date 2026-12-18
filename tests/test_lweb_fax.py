@@ -80,7 +80,7 @@ class LWebFaxTests(unittest.TestCase):
             session_context=None,now_ms=1000,now_s=200,framebuffer_resource_name="lweb://venice/fax/frames/x",publisher="node-7")
         with self.assertRaises(PermissionError):service.receive_bundle(self.bundle.encode(),**args)
         service.session_verifier=lambda context,node:True
-        with self.assertRaises(FaxError):service.receive_bundle(self.bundle.encode(),**{**args,"baseline":bytes(600)})
+        with self.assertRaises(FaxError):service.receive_bundle(self.bundle.encode(),**{**args,"baseline":bytes([1])+bytes(599)})
         self.assertNotIn(42,self.engine.state.fax)
 
     def test_custody_release_requires_valid_receiver_receipt(self):
