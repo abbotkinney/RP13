@@ -25,7 +25,10 @@ import hashlib
 import random
 from dataclasses import dataclass, field
 
-from . import _VENDOR  # noqa: F401
+try:
+    from . import _VENDOR  # noqa: F401  (inside the bluebox package)
+except ImportError:
+    pass                     # standalone: rp13_codec / rp13_state_engine on sys.path
 import rp13_codec as codec
 from rp13_state_engine import StateEngine
 
@@ -82,9 +85,10 @@ class Responder:
             raise ValueError("split it with constellation() first")
         s = sigil(content); self.store[s] = content; return s
 
-    def beacon(self) -> list[bytes]:
-        return [codec.pack_hello(self.node_id, codec.CAP_WEB, 0, 0),
-                codec.pack_web_open(BELL_PAGE, TPL_BELL, self.node_id, 0, 0, "BELL")]
+    def beacon(self, count: int = 0) -> list[bytes]:
+        # count varies uptime/theme so repeated beacons aren't collapsed by mesh dedup
+        return [codec.pack_hello(self.node_id, codec.CAP_WEB, 0, count & 0xFFFFFFFF),
+                codec.pack_web_open(BELL_PAGE, TPL_BELL, self.node_id, count & 0xFF, 0, "BELL")]
 
     def hear(self, frame: bytes, now_ms: int) -> list[bytes]:
         # The inbox holds only this node's own bell page, so other bells can't make an ask ambiguous.
