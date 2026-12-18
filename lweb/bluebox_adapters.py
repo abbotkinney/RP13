@@ -5,7 +5,7 @@ does not vendor or instantiate a second RP13 engine. Discovery, delivery
 evidence, routing claims and authorization remain separate concepts.
 """
 from __future__ import annotations
-import hashlib, math, struct
+import base64, hashlib, math, random, struct
 from collections import OrderedDict
 from dataclasses import dataclass, field
 import rp13_codec as codec
@@ -644,4 +644,184 @@ class BellContentStore:
         raw=b"".join(bytes(c) for c in chunks)
         if content_digest(raw)!=digest: raise ValueError("content digest mismatch")
         return raw
+
+
+# ---------- Bell: content discovery over admitted WEB frames ----------
+
+BELL_TEMPLATE=0xB1
+BELL_REPLY_TEMPLATE=0xB2
+BELL_PAGE=1
+BELL_ASK_ACTION=1
+BELL_CHUNK_BYTES=6
+BELL_MAX_BYTES=245*BELL_CHUNK_BYTES
+_BELL32="0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+def bell_sigil(content):
+    """30-bit routing hint used by the legacy six-character Bell wire slug.
+
+    This is deliberately only a lookup hint, never an authentication token.
+    Replies also carry a full SHA-256 digest for end-to-end corruption checks.
+    """
+    value=int.from_bytes(hashlib.sha256(bytes(content)).digest()[:4],"big")>>2
+    return "".join(_BELL32[(value>>(5*i))&31] for i in range(5,-1,-1))
+
+def bell_is_sigil(value):
+    return isinstance(value,str) and len(value)==6 and all(c in _BELL32 for c in value)
+
+@dataclass
+class BellRing:
+    sigil:str
+    nonce:int
+    asked_at_ms:int
+    deadline_ms:int
+    heard:set=field(default_factory=set)
+    outcomes:dict=field(default_factory=dict)
+    content:bytes|None=None
+
+class BellService:
+    """Bell responder/asker that uses the caller's existing LWebMapRuntime.
+
+    It registers two WEB templates on that runtime's one RP13 engine. Remote
+    BELL beacons are observed but not opened as local WEB_ACTION pages; this
+    avoids page-id ambiguity between peers that all use BELL_PAGE=1.
+    """
+    def __init__(self,runtime,node_id,*,rng=None):
+        if not 1<=int(node_id)<=0xFFFE: raise ValueError("invalid Bell node ID")
+        self.runtime=runtime; self.engine=runtime.rp13_engine; self.node_id=int(node_id)
+        self.engine.register_template(BELL_TEMPLATE,slots=(1,),actions=(BELL_ASK_ACTION,))
+        self.engine.register_template(BELL_REPLY_TEMPLATE,slots=range(1,255))
+        self.rng=rng or random.Random()
+        self.known={}; self.rings={}; self.store=BellContentStore()
+        self.short_index={}
+    def offer(self,content):
+        raw=bytes(content)
+        if len(raw)>BELL_MAX_BYTES: raise ValueError("split large content with bell_constellation")
+        digest=self.store.offer(raw); short=bell_sigil(raw)
+        old=self.short_index.get(short)
+        self.short_index[short]=digest if old in (None,digest) else None
+        return short
+    def beacon(self,now_ms,*,uptime_s=0):
+        hello=codec.pack_hello(self.node_id,codec.CAP_WEB,self.engine.anchor_hash,int(uptime_s)&0xFFFFFFFF)
+        page=codec.pack_web_open(BELL_PAGE,BELL_TEMPLATE,self.node_id,0,0,"BELL")
+        self.runtime.process_frame(hello,now_ms=int(now_ms),peer_context={"node_id":self.node_id})
+        self.runtime.process_frame(page,now_ms=int(now_ms),peer_context={"node_id":self.node_id})
+        return [hello,page]
+    def ring(self,short_sigil,now_ms,*,wait_ms=3000):
+        if not bell_is_sigil(short_sigil): raise ValueError("invalid Bell sigil")
+        if not 1<=int(wait_ms)<=60000: raise ValueError("wait_ms out of range")
+        nonce=self.rng.randrange(0,65536)
+        self.rings[nonce]=BellRing(short_sigil,nonce,int(now_ms),int(now_ms)+int(wait_ms),
+                                   heard={n for n in self.known if n!=self.node_id})
+        return codec.pack_web_action(BELL_PAGE,BELL_ASK_ACTION,self.node_id,
+                                     short_sigil.encode("ascii")+nonce.to_bytes(2,"big"))
+    def _reply(self,short_sigil,nonce):
+        digest=self.short_index.get(short_sigil)
+        data=self.store.get(digest) if digest else None
+        page=2+nonce%253
+        if data is None:
+            return [codec.pack_web_open(page,BELL_REPLY_TEMPLATE,self.node_id,0,0,short_sigil),
+                    codec.pack_web_patch_ex(self.node_id,page,1,"NONE")]
+        digest=hashlib.sha256(data).hexdigest()
+        frames=[codec.pack_web_open(page,BELL_REPLY_TEMPLATE,self.node_id,0,1,short_sigil),
+                codec.pack_web_patch_ex(self.node_id,page,1,f"HAVE{len(data)}")]
+        for i in range(8):
+            frames.append(codec.pack_web_patch_ex(self.node_id,page,2+i,digest[i*8:(i+1)*8]))
+        chunks=[data[i:i+BELL_CHUNK_BYTES] for i in range(0,len(data),BELL_CHUNK_BYTES)]
+        for i,chunk in enumerate(chunks):
+            frames.append(codec.pack_web_patch_ex(self.node_id,page,10+i,
+                base64.urlsafe_b64encode(chunk).decode("ascii").rstrip("=")))
+        return frames
+    def hear(self,frame,*,now_ms,transport,endpoint,via=0):
+        raw=bytes(frame); decoded=codec.decode(raw,strict=False)
+        if decoded is None: return None
+        if decoded["opcode"]==codec.OP_WEB_OPEN and decoded["page_id"]==BELL_PAGE and decoded["tpl_id"]==BELL_TEMPLATE:
+            self.known[decoded["node_id"]]=int(now_ms)
+            return []
+        result=self.runtime.process_frame(raw,now_ms=int(now_ms),transport=transport,
+                                          endpoint=endpoint,via=via)
+        engine_result=getattr(result,"engine_result",None)
+        if not getattr(engine_result,"accepted",False): return []
+        if decoded["opcode"]==codec.OP_HELLO:
+            self.known[decoded["node_id"]]=int(now_ms)
+            return []
+        if decoded["opcode"]!=codec.OP_WEB_ACTION: return []
+        outcome=getattr(engine_result,"outcome",None)
+        value=getattr(outcome,"value",None)
+        if not isinstance(value,dict) or value.get("action_id")!=BELL_ASK_ACTION: return []
+        sender=int(value.get("sender_id",0))
+        if sender==self.node_id: return []
+        args=bytes(value.get("args",b""))
+        if len(args)!=8: return []
+        short=args[:6].decode("ascii","ignore")
+        if not bell_is_sigil(short): return []
+        nonce=int.from_bytes(args[6:8],"big")
+        return self._reply(short,nonce)
+    def settle(self,now_ms,*,force=False):
+        done=[]; pages=self.engine.state.pages
+        for nonce,ring in list(self.rings.items()):
+            page_id=2+nonce%253
+            partial=set()
+            for (node,pid),entry in list(pages.items()):
+                if pid!=page_id or entry.template_id!=BELL_REPLY_TEMPLATE or node in ring.outcomes:
+                    continue
+                if entry.expires_at_ms < ring.asked_at_ms+self.engine.state.page_lease_ms: continue
+                status=entry.slots.get(1)
+                if status=="NONE":
+                    ring.outcomes[node]="NONE"
+                elif isinstance(status,str) and status.startswith("HAVE"):
+                    try: length=int(status[4:])
+                    except ValueError:
+                        ring.outcomes[node]="BAD"; continue
+                    if not 0<=length<=BELL_MAX_BYTES or not (entry.flags if hasattr(entry,"flags") else True):
+                        pass
+                    digest="".join(str(entry.slots.get(2+i,"")) for i in range(8))
+                    count=(length+BELL_CHUNK_BYTES-1)//BELL_CHUNK_BYTES
+                    if len(digest)!=64 or not all(10+i in entry.slots for i in range(count)):
+                        partial.add(node); continue
+                    try:
+                        raw=b"".join(base64.urlsafe_b64decode(str(entry.slots[10+i])+"="*(-len(str(entry.slots[10+i]))%4))
+                                     for i in range(count))[:length]
+                    except Exception:
+                        ring.outcomes[node]="BAD"; continue
+                    if hashlib.sha256(raw).hexdigest()==digest and bell_sigil(raw)==ring.sigil:
+                        ring.outcomes[node]="HAVE"; ring.content=ring.content or raw
+                    else: ring.outcomes[node]="BAD"
+            if force or int(now_ms)>=ring.deadline_ms:
+                for node in partial: ring.outcomes[node]="BAD"
+                for node in ring.heard-set(ring.outcomes): ring.outcomes[node]="SILENT"
+                done.append({"sigil":ring.sigil,"nonce":nonce,"outcomes":dict(ring.outcomes),
+                             "content":ring.content,"deadline_ms":ring.deadline_ms})
+                self.rings.pop(nonce,None)
+        return done
+
+def bell_constellation(content,*,part_bytes=BELL_MAX_BYTES-64):
+    """Build a full-SHA-256 manifest and collision-checked short-sigil part map."""
+    raw=bytes(content)
+    if not 1<=part_bytes<=BELL_MAX_BYTES-64: raise ValueError("part_bytes out of range")
+    parts=[raw[i:i+part_bytes] for i in range(0,len(raw),part_bytes)] or [b""]
+    short_parts=[bell_sigil(p) for p in parts]
+    if len(set(short_parts))!=len(short_parts): raise ValueError("30-bit Bell sigil collision between parts")
+    manifest=("BXC2 "+str(len(raw))+" "+hashlib.sha256(raw).hexdigest()+" "+" ".join(short_parts)).encode("ascii")
+    if len(manifest)>BELL_MAX_BYTES: raise ValueError("manifest exceeds Bell page capacity")
+    root=bell_sigil(manifest)
+    mapping={bell_sigil(p):p for p in parts}
+    if root in mapping and mapping[root]!=manifest: raise ValueError("Bell manifest sigil collision")
+    mapping[root]=manifest
+    return root,mapping
+
+def bell_assemble(manifest,parts):
+    fields=bytes(manifest).decode("ascii").split()
+    if len(fields)<4 or fields[0]!="BXC2": raise ValueError("invalid Bell constellation manifest")
+    length=int(fields[1]); expected=fields[2]; ids=fields[3:]
+    raw=b"".join(bytes(parts[s]) for s in ids)
+    if len(raw)!=length or hashlib.sha256(raw).hexdigest()!=expected: raise ValueError("Bell constellation digest mismatch")
+    return raw
+
+class SignalChannel:
+    """Out-of-band supervision; events are never interpreted as payload commands."""
+    ALLOWED={"seize","release","busy"}
+    def __init__(self): self.events=[]
+    def post(self,kind,**detail):
+        if kind not in self.ALLOWED: raise ValueError("unknown supervisory event")
+        self.events.append({"kind":kind,**detail})
 
