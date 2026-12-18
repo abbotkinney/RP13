@@ -1,5 +1,7 @@
 import json, os, pathlib, sys, unittest
-HERE = pathlib.Path(__file__).resolve().parents[1] / "codex"\nROOT = HERE.parent\nsys.path.insert(0, str(ROOT))
+HERE = pathlib.Path(__file__).resolve().parents[1] / "codex"
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 if os.environ.get("RP13_DIR"):
     sys.path.insert(0, os.environ["RP13_DIR"])
