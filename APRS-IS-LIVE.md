@@ -19,7 +19,7 @@ resources = LWebResourceEngine()
 resources.register_namespace("radio.example", allow_unsigned=True)
 adapter = APRSISResourceAdapter(resources, namespace_authority="radio.example")
 
-with APRSISReadOnlyClient("YOUR-CALLSIGN") as feed:
+with APRSISReadOnlyClient("W6ABC") as feed:
     for line in feed.iter_lines():
         receipt = adapter.ingest_line(line, now_s=int(time.time()))
         if receipt is not None:
