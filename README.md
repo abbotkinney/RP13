@@ -146,6 +146,8 @@ LoraBell also includes a separate continuous HF WEFAX image receiver (`wefax_mod
 
 A receive-only continuous WEFAX-to-LWeb adapter is available in `satellite_wefax_adapter.py`. It consumes precomputed LEO pass windows, applies first-order Doppler correction as an RF tuning target, requires a complete WEFAX capture by default, and publishes the decoded PGM through the LWeb Resource Engine. It does not transmit, predict SGP4 passes, power-control an SDR, or decode GOES HRIT/EMWIN. See [SATELLITE_WEFAX.md](SATELLITE_WEFAX.md).
 
+A receive-only terrestrial HF WEFAX adapter is available in `terrestrial_wefax_adapter.py`. It accepts an already captured WAV, validates phasing and (by default) the stop-tone sequence, decodes with the same `wefax_modem.py`, and publishes a versioned PGM resource through the LWeb Resource Engine. It has no satellite-pass assumptions, SDR control, network capture, or transmit path. See [TERRESTRIAL_WEFAX.md](TERRESTRIAL_WEFAX.md) and `tests/test_terrestrial_wefax_adapter.py`.
+
 
 ## Chirp Data Frame (CDF) v1 — independent stateless packet transport
 
