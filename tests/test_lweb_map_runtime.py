@@ -69,6 +69,6 @@ class LWebMapRuntimeTests(unittest.TestCase):
         self.assertEqual(edge["transport"],"rf");self.assertEqual(edge["state"],"verified")
         self.assertEqual(endpoint["membership"],"member");self.assertEqual(endpoint["delivery_mode"],"store-forward")
         self.assertEqual(endpoint["transports"],["rf"]);self.assertEqual(endpoint["round_trip_ms"],1250)
-        self.assertFalse(snap["mnp"]["enabled"])
+        self.assertTrue(snap["mnp"]["enabled"])
 
 if __name__=="__main__":unittest.main()

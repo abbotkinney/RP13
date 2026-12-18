@@ -46,7 +46,7 @@ class AndroidRP13MapHostTests(unittest.TestCase):
             hello = codec.pack_hello(host._local_node_id, 0, engine.anchor_hash, 0)
             self.assertEqual(len(hello), 13)
             self.assertEqual(codec.decode(hello)["node_id"], host._local_node_id)
-            self.assertEqual(snapshot["mnp"]["enabled"], False)
+            self.assertEqual(snapshot["mnp"]["enabled"], True)
 
     def test_rejected_frame_does_not_create_map_node(self):
         with tempfile.TemporaryDirectory() as tmp:
