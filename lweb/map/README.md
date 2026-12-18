@@ -122,3 +122,12 @@ fax/anchor planning, burst-aligned audio FSK, and a full-SHA-256 local content
 store. These are reusable software adapters, not a claim that the hardware
 transport drivers are physically connected or RF-tested. See
 `docs/UNIFIED-RP13-BLUEBOX-CONSOLIDATION.md` for exact boundaries and tests.
+
+
+Codex v1 is available under `codex/`. Its Python and JavaScript codecs share
+the canonical profile table and vectors. The dispatcher sends RP13 v1 frames
+through the existing LWebMapRuntime, routes RP13E only to the explicit protected
+profile adapter slot, and imports MNP JSON bundles through the semantic MNP
+adapter. The moved BlueBox Bell service also uses the same runtime and WEB frame
+admission; its six-character sigil is only a lookup hint, with SHA-256 used for
+content-integrity checking.
