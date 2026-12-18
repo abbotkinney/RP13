@@ -27,6 +27,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -47,7 +50,9 @@ class BleRp13Transport(private val context: Context) {
     private var server: BluetoothGattServer? = null
     private val clients = ConcurrentHashMap<String, BluetoothGatt>()
     private val connecting = ConcurrentHashMap.newKeySet<String>()
-    private val sentTo = ConcurrentHashMap.newKeySet<String>()
+    private val writing = ConcurrentHashMap.newKeySet<String>()
+    private val scheduler = Executors.newSingleThreadScheduledExecutor()
+    private var presenceTask: ScheduledFuture<*>? = null
     @Volatile private var running = false
 
     private val advertiseCallback = object : AdvertiseCallback() {
@@ -94,7 +99,7 @@ class BleRp13Transport(private val context: Context) {
             if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
                 clients.remove(address)
                 connecting.remove(address)
-                sentTo.remove(address)
+                writing.remove(address)
                 gatt.close()
                 return
             }
@@ -106,11 +111,13 @@ class BleRp13Transport(private val context: Context) {
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) return
-            val characteristic = gatt.getService(SERVICE_UUID)?.getCharacteristic(FRAME_UUID) ?: return
-            thread(name = "lweb-ble-send-hello") {
-                val frame = fetchLocalHelloFrame() ?: return@thread
-                writeFrame(gatt, characteristic, frame)
-            }
+            sendHello(gatt)
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int
+        ) {
+            writing.remove(gatt.device.address)
         }
     }
 
@@ -157,8 +164,11 @@ class BleRp13Transport(private val context: Context) {
         val scanSettings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
-        scanner.startScan(filters, scanSettings, scanCallback)
         running = true
+        scanner.startScan(filters, scanSettings, scanCallback)
+        presenceTask = scheduler.scheduleAtFixedRate({
+            clients.values.forEach { gatt -> sendHello(gatt) }
+        }, 30, 30, TimeUnit.SECONDS)
     }
 
     private val scanCallback = object : ScanCallback() {
@@ -181,26 +191,34 @@ class BleRp13Transport(private val context: Context) {
         }
     }
 
+    private fun sendHello(gatt: BluetoothGatt) {
+        thread(name = "lweb-ble-send-hello") {
+            val characteristic = gatt.getService(SERVICE_UUID)?.getCharacteristic(FRAME_UUID) ?: return@thread
+            val frame = fetchLocalHelloFrame() ?: return@thread
+            writeFrame(gatt, characteristic, frame)
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun writeFrame(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, frame: ByteArray) {
         val address = gatt.device.address
-        if (!running || frame.size != 13 || !sentTo.add(address)) return
+        if (!running || frame.size != 13 || !writing.add(address)) return
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 val result = gatt.writeCharacteristic(
                     characteristic, frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 )
-                if (result != BluetoothStatusCodes.SUCCESS) sentTo.remove(address)
+                if (result != BluetoothStatusCodes.SUCCESS) writing.remove(address)
             } else {
                 @Suppress("DEPRECATION")
                 characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 @Suppress("DEPRECATION")
                 characteristic.value = frame
                 @Suppress("DEPRECATION")
-                if (!gatt.writeCharacteristic(characteristic)) sentTo.remove(address)
+                if (!gatt.writeCharacteristic(characteristic)) writing.remove(address)
             }
         } catch (_: SecurityException) {
-            sentTo.remove(address)
+            writing.remove(address)
         }
     }
 
@@ -249,9 +267,12 @@ class BleRp13Transport(private val context: Context) {
         clients.values.forEach { gatt ->
             try { gatt.disconnect(); gatt.close() } catch (_: Exception) { }
         }
+        presenceTask?.cancel(true)
+        presenceTask = null
+        scheduler.shutdownNow()
         clients.clear()
         connecting.clear()
-        sentTo.clear()
+        writing.clear()
         try { server?.close() } catch (_: Exception) { }
         server = null
         adapter = null
