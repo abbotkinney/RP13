@@ -30,6 +30,7 @@ LORA_GATEWAY = None
 LORA_RETRY_TASK = None
 FAX_BRIDGE = None
 FAX_COLLECTOR = None
+CDF_BRIDGE = None
 
 
 def valid(frame):
@@ -191,6 +192,46 @@ async def publish_topology():
             pass
 
 
+class CDFProtocol(asyncio.DatagramProtocol):
+    """Receive fragmented CDF objects and publish completed objects to LWeb."""
+
+    def datagram_received(self, data, addr):
+        if CDF_BRIDGE is None or RUNTIME is None:
+            return
+        try:
+            receipt = CDF_BRIDGE.ingest(bytes(data), now_s=int(time.time()))
+        except (ValueError, BufferError) as exc:
+            print("CDF DROP", addr, exc)
+            return
+        if receipt is None:
+            return
+        source_id = f"cdf-source:{receipt.source_id}"
+        RUNTIME.nodes[source_id] = {
+            "id": source_id, "label": f"CDF source {receipt.source_id}",
+            "kind": "cdf-source", "source": "chirp-data-frame",
+            "source_record_id": str(receipt.source_id),
+            "evidence": "received", "memory": "operational",
+            "trust": "transport-unverified", "availability": "object-received",
+            "transports": ["udp"], "authorization": "not-authorized",
+            "metadata": {"sequence": receipt.sequence, "kind": receipt.kind,
+                         "verification": receipt.verification},
+        }
+        record_resource_manifest(receipt.manifest)
+        resource_id = f"resource:{receipt.manifest.rid}"
+        link_id = f"cdf-resource:{receipt.source_id}:{receipt.sequence}"
+        RUNTIME.links[link_id] = {
+            "id": link_id, "from": source_id, "to": resource_id,
+            "kind": "cdf-resource-publication", "source": "chirp-data-frame",
+            "evidence": "received", "transport": "udp",
+            "authorization": "not-authorized",
+            "metadata": {"verification": receipt.verification},
+        }
+        RUNTIME.revision += 1
+        print("LWEB CDF OBJECT PUBLISHED", receipt.manifest.canonical_name,
+              receipt.manifest.cid)
+        asyncio.create_task(publish_topology())
+
+
 class UDPProtocol(asyncio.DatagramProtocol):
     def datagram_received(self, data, addr):
         if not valid(data):
@@ -323,7 +364,7 @@ def create_runtime(args):
     from lweb_resource_library import LWebResourceLibrary
     from lweb_map_runtime import LWebMapRuntime
 
-    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR
+    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR, CDF_BRIDGE
     anchors = Path(args.anchors).read_bytes()
     rp13 = UnifiedRP13Engine(anchors)
     RESOURCE_LIBRARY = LWebResourceLibrary(args.resource_store)
@@ -352,6 +393,11 @@ def create_runtime(args):
     from stateless_fax_bridge import StatelessFaxResourceBridge, FaxTransferCollector
     FAX_BRIDGE = StatelessFaxResourceBridge(runtime, namespace_authority="system", publisher_id="rp13-host")
     FAX_COLLECTOR = FaxTransferCollector()
+    from chirp_data_resource_bridge import CDFResourceBridge
+    CDF_BRIDGE = CDFResourceBridge(
+        resources, namespace_authority="system", publisher_id="cdf-ingress",
+        local_node_id=args.cdf_node_id if hasattr(args, "cdf_node_id") else 1,
+    )
     return runtime
 
 
@@ -440,6 +486,13 @@ async def main(args):
         UDPProtocol, local_addr=(args.udp_host, 9150)
     )
     UDP_TRANSPORT = transport
+    if args.cdf_port > 0 and RUNTIME is not None:
+        cdf_transport, _ = await loop.create_datagram_endpoint(
+            CDFProtocol, local_addr=(args.cdf_host, args.cdf_port)
+        )
+        print("LWeb CDF object ingress: UDP %s:%d" % (args.cdf_host, args.cdf_port))
+    else:
+        cdf_transport = None
     if args.lora_link_port > 0:
         LORA_GATEWAY = LoRaLinkGateway(args.lora_node_id, lora_frame_received)
         lora_transport, _ = await loop.create_datagram_endpoint(
@@ -485,6 +538,8 @@ async def main(args):
                 pass
         if lora_transport is not None:
             lora_transport.close()
+        if cdf_transport is not None:
+            cdf_transport.close()
         transport.close()
         if RESOURCE_LIBRARY is not None:
             RESOURCE_LIBRARY.close()
@@ -501,6 +556,11 @@ if __name__ == "__main__":
                         help="persistent local SQLite/content-addressed resource directory")
     parser.add_argument("--topology-host", default="127.0.0.1")
     parser.add_argument("--topology-port", type=int, default=8766)
+    parser.add_argument("--cdf-host", default="127.0.0.1")
+    parser.add_argument("--cdf-port", type=int, default=9153,
+                        help="CDF fragmented-object UDP ingress; set 0 to disable")
+    parser.add_argument("--cdf-node-id", type=int, default=1,
+                        help="local CDF destination node ID")
     parser.add_argument("--lora-link-host", default="127.0.0.1")
     parser.add_argument("--lora-link-port", type=int, default=9152,
                         help="software LoRa-envelope datagram ingress; set 0 to disable")
