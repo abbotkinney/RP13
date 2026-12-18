@@ -110,6 +110,22 @@ class ReticulumAdapterTests(unittest.TestCase):
         self.assertEqual(link.identifications, [self.local_identity])
         self.assertEqual(link.strategy, FakeLink.ACCEPT_APP)
 
+
+    def test_host_callback_receives_established_link_for_resource_exchange(self):
+        links = []
+        adapter = LWebReticulumAdapter(
+            self.resources,
+            namespace_authority="venice",
+            publisher_id="venice-peer-a",
+            identity=self.local_identity,
+            trusted_peers={self.peer_identity.hash: "venice-peer-b"},
+            rns=FakeRNS,
+            on_link=links.append,
+        )
+        link = FakeLink(self.peer_identity, initiator=True)
+        adapter._on_link_established(link)
+        self.assertEqual(links, [link])
+
     def test_admission_rejects_unknown_peer_and_oversize(self):
         unknown = FakeLink(FakeIdentity(b"X" * 16), initiator=True)
         self.adapter._bind_link(unknown)
