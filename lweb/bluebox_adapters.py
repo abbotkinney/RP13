@@ -1,0 +1,326 @@
+"""BlueBox capability adapters for the canonical RP13 runtime.
+
+Uses the repository's rp13_codec and a caller-owned UnifiedRP13Engine. It
+does not vendor or instantiate a second RP13 engine. Discovery, delivery
+evidence, routing claims and authorization remain separate concepts.
+"""
+from __future__ import annotations
+import hashlib, math, struct
+from collections import OrderedDict
+from dataclasses import dataclass, field
+import rp13_codec as codec
+
+class ScoutIngress:
+    """Transport-bound peer demultiplexing over the one shared engine.
+
+    HELLO binding is a local routing hint, not identity proof: RP13 v1 is
+    unauthenticated.
+    """
+    def __init__(self, engine, *, max_bindings=4096):
+        if not callable(getattr(engine, "process_frame", None)):
+            raise TypeError("UnifiedRP13Engine-compatible engine required")
+        if not 1 <= max_bindings <= 65536: raise ValueError("max_bindings out of range")
+        self.engine, self.max_bindings = engine, max_bindings
+        self.bindings = OrderedDict()
+        self.frames = self.accepted = self.rejected = 0
+    def ingest(self, frame, *, transport, endpoint, now_ms, profile="rp13-v1"):
+        raw = bytes(frame); self.frames += 1
+        if len(raw) != codec.FRAME_SIZE or not isinstance(transport, str) or not transport:
+            self.rejected += 1; return None
+        decoded = codec.decode(raw, strict=False)
+        if decoded is None: self.rejected += 1; return None
+        key = (transport, endpoint); peer_id = self.bindings.get(key)
+        if decoded["opcode"] == codec.OP_HELLO: peer_id = decoded["node_id"]
+        result = self.engine.process_frame(raw, now_ms=int(now_ms),
+            peer_context={"node_id": peer_id} if peer_id else None, profile=profile)
+        if result.accepted:
+            self.accepted += 1
+            if decoded["opcode"] == codec.OP_HELLO:
+                self.bindings[key] = peer_id; self.bindings.move_to_end(key)
+                while len(self.bindings) > self.max_bindings: self.bindings.popitem(last=False)
+        else: self.rejected += 1
+        return result
+
+@dataclass
+class EvidenceNode:
+    node_id:int; first_seen_ms:int; last_seen_ms:int
+    capabilities:int=0; uptime_s:int=0; transports:set=field(default_factory=set)
+@dataclass
+class DirectedEvidence:
+    source:int; target:int; transport:str
+    heard:int=0; last_heard_ms:int=0; delivery_receipts:int=0; last_receipt_ms:int|None=None
+
+class ExchangeEvidence:
+    """Evidence from accepted/applied frames; directed links; no inferred loss."""
+    def __init__(self, *, lease_ms=45000):
+        if lease_ms <= 0: raise ValueError("lease_ms must be positive")
+        self.lease_ms=int(lease_ms); self.nodes={}; self.links={}; self.revision=0
+    def observe(self, result, *, frame, transport, via, now_ms):
+        outcome=getattr(result,"outcome",None)
+        if not getattr(result,"accepted",False) or outcome is None or not getattr(outcome,"applied",False): return False
+        nid=getattr(outcome,"node_id",None)
+        if not isinstance(nid,int) or not 1<=nid<=0xFFFE: return False
+        now_ms=int(now_ms); node=self.nodes.get(nid)
+        if node is None: node=self.nodes[nid]=EvidenceNode(nid,now_ms,now_ms)
+        node.last_seen_ms=now_ms; node.transports.add(str(transport))
+        d=codec.decode(bytes(frame),strict=False) or {}
+        if d.get("opcode")==codec.OP_HELLO:
+            node.capabilities=d["caps_mask"]; node.uptime_s=d["uptime_s"]
+        if isinstance(via,int) and 1<=via<=0xFFFE and via!=nid:
+            key=(via,nid,str(transport)); link=self.links.setdefault(key,DirectedEvidence(via,nid,str(transport)))
+            link.heard+=1; link.last_heard_ms=now_ms
+        self.revision+=1; return True
+    def confirm_delivery(self, source, target, transport, *, now_ms):
+        link=self.links.get((int(source),int(target),str(transport)))
+        if link is None: return False
+        link.delivery_receipts+=1; link.last_receipt_ms=int(now_ms); self.revision+=1; return True
+    def expire(self, now_ms):
+        gone={n for n,v in self.nodes.items() if int(now_ms)-v.last_seen_ms>=self.lease_ms}
+        for n in gone: del self.nodes[n]
+        for k in list(self.links):
+            if k[0] in gone or k[1] in gone or int(now_ms)-self.links[k].last_heard_ms>=self.lease_ms: del self.links[k]
+        if gone: self.revision+=1
+        return sorted(gone)
+    def snapshot(self):
+        return {"revision":self.revision,
+          "nodes":[{"node_id":n.node_id,"first_seen_ms":n.first_seen_ms,"last_seen_ms":n.last_seen_ms,
+                    "capabilities":n.capabilities,"uptime_s":n.uptime_s,"transports":sorted(n.transports),
+                    "authorization":"not-authorized"} for n in sorted(self.nodes.values(),key=lambda x:x.node_id)],
+          "directed_links":[{"from":l.source,"to":l.target,"transport":l.transport,"heard":l.heard,
+             "last_heard_ms":l.last_heard_ms,"delivery_receipts":l.delivery_receipts,
+             "last_receipt_ms":l.last_receipt_ms,"state":"observed-one-way" if not l.delivery_receipts else "receipt-confirmed"}
+             for l in sorted(self.links.values(),key=lambda x:(x.source,x.target,x.transport))]}
+
+ROUTE_MAGIC=b"BR"; ROUTE_VERSION=1
+ROUTE_FLOOD,ROUTE_DIRECT,ROUTE_REPORT=0,1,2
+ROUTE_MAX_PATH=8
+
+@dataclass
+class RouteEnvelope:
+    kind:int; source:int; destination:int; message_id:int; hops_left:int
+    path:list=field(default_factory=list); forward_path:list|None=None; frame:bytes=b""
+    def pack(self):
+        if self.kind not in (0,1,2): raise ValueError("invalid route kind")
+        if not (1<=self.source<=0xFFFE and 1<=self.destination<=0xFFFE) or self.source==self.destination: raise ValueError("invalid endpoints")
+        if not 1<=self.message_id<=0xFFFF or not 0<=self.hops_left<=255 or len(self.path)>8: raise ValueError("route bounds")
+        if len(set(self.path))!=len(self.path) or any(not 1<=x<=0xFFFE for x in self.path): raise ValueError("invalid path")
+        out=b"BR"+struct.pack(">BBHHHBB",1,self.kind,self.source,self.destination,self.message_id,self.hops_left,len(self.path))
+        out+=b"".join(struct.pack(">H",x) for x in self.path)
+        if self.kind==ROUTE_REPORT:
+            if self.frame: raise ValueError("report cannot carry data frame")
+            if self.forward_path is None: out+=b"\xff"
+            else:
+                if len(self.forward_path)>8 or len(set(self.forward_path))!=len(self.forward_path): raise ValueError("invalid report path")
+                out+=bytes([len(self.forward_path)])+b"".join(struct.pack(">H",x) for x in self.forward_path)
+        else:
+            if len(self.frame)!=13 or codec.decode(self.frame,strict=False) is None: raise ValueError("valid RP13 frame required")
+            if self.forward_path is not None: raise ValueError("data envelope cannot carry report path")
+            out+=bytes(self.frame)
+        return out
+    @classmethod
+    def unpack(cls,raw):
+        raw=bytes(raw)
+        if len(raw)<12 or raw[:2]!=b"BR": raise ValueError("not a route envelope")
+        ver,kind,src,dst,mid,hops,count=struct.unpack(">BBHHHBB",raw[2:12])
+        if ver!=1 or kind not in (0,1,2) or count>8: raise ValueError("unsupported route header")
+        if not(1<=src<=0xFFFE and 1<=dst<=0xFFFE and src!=dst and 1<=mid<=0xFFFF): raise ValueError("invalid route identity")
+        at=12
+        if len(raw)<at+2*count: raise ValueError("truncated path")
+        path=[int.from_bytes(raw[at+2*i:at+2*i+2],"big") for i in range(count)]; at+=2*count
+        if len(set(path))!=len(path) or any(not 1<=x<=0xFFFE for x in path): raise ValueError("invalid path")
+        if kind==ROUTE_REPORT:
+            if len(raw)<at+1: raise ValueError("truncated report")
+            n=raw[at]
+            if n==255 and len(raw)==at+1: forward=None
+            else:
+                if n>8 or len(raw)!=at+1+2*n: raise ValueError("bad report path length")
+                forward=[int.from_bytes(raw[at+1+2*i:at+3+2*i],"big") for i in range(n)]
+                if len(set(forward))!=len(forward) or any(not 1<=x<=0xFFFE for x in forward): raise ValueError("invalid report path")
+            return cls(kind,src,dst,mid,hops,path,forward,b"")
+        frame=raw[at:]
+        if len(frame)!=13 or codec.decode(frame,strict=False) is None: raise ValueError("invalid RP13 frame")
+        if hops==0 and path: raise ValueError("zero-hop packet cannot claim relay hops")
+        return cls(kind,src,dst,mid,hops,path,None,frame)
+
+class RouteForwarder:
+    """Bounded relay deduplication and strict direct/flood forwarding."""
+    def __init__(self,node_id,*,relay_enabled=False,seen_limit=8192):
+        if not 1<=node_id<=0xFFFE or seen_limit<1: raise ValueError("invalid relay config")
+        self.node_id=node_id; self.relay_enabled=bool(relay_enabled); self.seen_limit=seen_limit; self.seen=OrderedDict()
+    def forward(self,env):
+        if not self.relay_enabled or env.source==self.node_id or env.hops_left<=1: return None
+        key=(env.kind,env.source,env.message_id)
+        if key in self.seen: return None
+        if env.kind==ROUTE_DIRECT:
+            if not env.path or env.path[0]!=self.node_id: return None
+            path=env.path[1:]
+        elif env.kind==ROUTE_FLOOD:
+            if self.node_id in env.path or len(env.path)>=8: return None
+            path=env.path+[self.node_id]
+        else: return None
+        self.seen[key]=None
+        while len(self.seen)>self.seen_limit: self.seen.popitem(last=False)
+        return RouteEnvelope(env.kind,env.source,env.destination,env.message_id,env.hops_left-1,path,frame=env.frame)
+
+BLE_MAGIC=b"BX"; BLE_TEST_COMPANY_ID=0xFFFF
+FAX_ROWS,FAX_ROW_BYTES,FAX_BYTES=60,10,600
+
+def crc16(data):
+    crc=0xFFFF
+    for byte in data:
+        crc^=byte<<8
+        for _ in range(8): crc=((crc<<1)^0x1021)&0xFFFF if crc&0x8000 else (crc<<1)&0xFFFF
+    return crc
+
+def build_ble_advert(frame,page,sequence,*,company_id):
+    if len(frame)!=13 or codec.decode(frame,strict=False) is None: raise ValueError("valid RP13 frame required")
+    if company_id==BLE_TEST_COMPANY_ID: raise ValueError("0xFFFF is test-only; use assigned company ID or service data")
+    if not 0<=company_id<=0xFFFE or not 0<=page<=255 or not 0<=sequence<=255: raise ValueError("BLE field out of range")
+    body=BLE_MAGIC+bytes((page,sequence))+frame; body+=struct.pack(">H",crc16(body))
+    mfg=struct.pack("<H",company_id)+body
+    out=bytes((2,1,6,len(mfg)+1,0xFF))+mfg
+    if len(out)>31: raise ValueError("legacy advertisement too long")
+    return out
+
+def parse_ble_advert(advert,*,company_id):
+    raw=bytes(advert); i=0
+    while i<len(raw):
+        size=raw[i]
+        if size==0: break
+        end=i+1+size
+        if end>len(raw): return None
+        data=raw[i+2:end]
+        if raw[i+1]==0xFF and len(data)==21 and int.from_bytes(data[:2],"little")==company_id:
+            body=data[2:]
+            if body[:2]!=BLE_MAGIC or crc16(body[:-2])!=int.from_bytes(body[-2:],"big"): return None
+            frame=body[4:17]
+            if codec.decode(frame,strict=False) is None: return None
+            return body[2],body[3],frame
+        i=end
+    return None
+
+class BLEFaxHydrator:
+    """Page assembly scoped to sender/page; all 60 unique rows plus HELLO required."""
+    def __init__(self,*,max_pages=128):
+        if not 1<=max_pages<=4096: raise ValueError("max_pages out of range")
+        self.max_pages=max_pages; self.pages=OrderedDict(); self.completed=OrderedDict()
+    def hear(self,advert,*,company_id,sender_hint=None):
+        parsed=parse_ble_advert(advert,company_id=company_id)
+        if parsed is None: return None
+        page,seq,frame=parsed; d=codec.decode(frame,strict=False)
+        if d["opcode"]==codec.OP_HELLO: sender=d["node_id"]
+        elif isinstance(sender_hint,int) and 1<=sender_hint<=0xFFFE: sender=sender_hint
+        else:
+            candidates=[k for k in self.pages if k[1]==page and k not in self.completed]
+            if len(candidates)!=1: return None
+            sender=candidates[0][0]
+        key=(sender,page)
+        if key in self.completed: return self.completed[key]
+        slot=self.pages.setdefault(key,{"hello":None,"rows":{}})
+        self.pages.move_to_end(key)
+        if d["opcode"]==codec.OP_HELLO:
+            if seq!=0: return None
+            if slot["hello"] is not None and slot["hello"]!=frame: self.pages.pop(key,None); return None
+            slot["hello"]=frame
+        elif d["opcode"]==codec.OP_FAX_DELTA:
+            row=d["row_y"]
+            if not 0<=row<60 or seq!=row+1: return None
+            old=slot["rows"].get(row)
+            if old is not None and old!=d["xor_mask"]: self.pages.pop(key,None); return None
+            slot["rows"][row]=d["xor_mask"]
+        else: return None
+        while len(self.pages)>self.max_pages: self.pages.popitem(last=False)
+        if slot["hello"] is None or len(slot["rows"])!=60: return None
+        image=b"".join(slot["rows"][r] for r in range(60))
+        self.completed[key]=image; self.pages.pop(key,None)
+        while len(self.completed)>self.max_pages: self.completed.popitem(last=False)
+        return image
+
+def framebuffer_hash(image):
+    if len(image)!=600: raise ValueError("framebuffer must be 600 bytes")
+    return hashlib.sha256(image).hexdigest()
+
+@dataclass
+class FaxPlan:
+    kind:str; frames:tuple; reason:str
+
+class FaxSwitchboard:
+    """Sparse XOR only after receiver confirms the exact previous image hash."""
+    def __init__(self,node_id,anchors,capabilities):
+        if not 1<=node_id<=0xFFFE: raise ValueError("invalid node ID")
+        self.node_id=node_id; self.anchors=bytes(anchors); self.capabilities=capabilities
+        self.anchor_hash=codec.anchors_crc32(self.anchors); self.confirmed={}; self.sent={}
+    def confirm(self,peer_id,reported_hash):
+        old=self.sent.get(peer_id); ok=old is not None and hashlib.sha256(old).hexdigest()==reported_hash
+        if ok: self.confirmed[peer_id]=reported_hash
+        else: self.confirmed.pop(peer_id,None); self.sent.pop(peer_id,None)
+        return ok
+    def plan_image(self,peer_id,image):
+        image=bytes(image)
+        if len(image)!=600: raise ValueError("framebuffer must be 600 bytes")
+        if not self.capabilities&codec.CAP_FAX: raise ValueError("FAX capability not advertised")
+        old=self.sent.get(peer_id); old_hash=hashlib.sha256(old).hexdigest() if old is not None else None
+        if old is None or self.confirmed.get(peer_id)!=old_hash:
+            frames=(codec.pack_hello(self.node_id,self.capabilities,self.anchor_hash,0),)+tuple(codec.pack_fax_delta(r,image[r*10:(r+1)*10]) for r in range(60))
+            self.sent[peer_id]=image; self.confirmed.pop(peer_id,None)
+            return FaxPlan("snapshot",frames,"unconfirmed baseline; zero-baseline snapshot")
+        changed=[r for r in range(60) if old[r*10:(r+1)*10]!=image[r*10:(r+1)*10]]
+        sparse=(codec.pack_hello(self.node_id,self.capabilities,self.anchor_hash,0),)+tuple(codec.pack_fax_delta(r,bytes(a^b for a,b in zip(old[r*10:(r+1)*10],image[r*10:(r+1)*10]))) for r in changed)
+        if len(sparse)>=61:
+            frames=(codec.pack_hello(self.node_id,self.capabilities,self.anchor_hash,0),)+tuple(codec.pack_fax_delta(r,image[r*10:(r+1)*10]) for r in range(60))
+            kind="snapshot"; reason="sparse update does not save frames"
+        else: frames=sparse; kind="sparse"; reason=f"{len(changed)} changed rows"
+        self.sent[peer_id]=image; self.confirmed.pop(peer_id,None)
+        return FaxPlan(kind,frames,reason+"; confirmation required before next sparse update")
+
+# Audio FSK transport. It carries a canonical frame; the caller performs engine admission.
+AUDIO_RATE,AUDIO_SYMBOL_RATE=48000,1200
+AUDIO_MARK_HZ,AUDIO_SPACE_HZ=1200,2200
+AUDIO_PREAMBLE,AUDIO_SYNC=bytes([0x55]*8),bytes.fromhex("D391")
+def audio_envelope(frame):
+    if len(frame)!=13 or codec.decode(frame,strict=False) is None: raise ValueError("valid RP13 frame required")
+    return AUDIO_PREAMBLE+AUDIO_SYNC+frame+crc16(frame).to_bytes(2,"big")
+def audio_modulate_pcm(frame,amplitude=12000):
+    if not 1<=amplitude<=32767: raise ValueError("amplitude out of range")
+    out=bytearray(); phase=0.0
+    for byte in audio_envelope(frame):
+        for shift in range(7,-1,-1):
+            freq=AUDIO_MARK_HZ if (byte>>shift)&1 else AUDIO_SPACE_HZ
+            step=2*math.pi*freq/AUDIO_RATE
+            for _ in range(40):
+                out.extend(struct.pack("<h",int(amplitude*math.sin(phase))))
+                phase=(phase+step)%(2*math.pi)
+    return bytes(out)
+def audio_demodulate_pcm(pcm):
+    if len(pcm)%2: raise ValueError("odd PCM byte count")
+    samples=struct.unpack("<"+"h"*(len(pcm)//2),pcm); sps=40
+    nbits=len(audio_envelope(bytes([1])+bytes(12)))*8; required=nbits*sps
+    if len(samples)<required: raise ValueError("truncated audio")
+    def energy(win,freq):
+        omega=2*math.pi*freq/AUDIO_RATE; coeff=2*math.cos(omega); q1=q2=0.0
+        for x in win:
+            q0=x+coeff*q1-q2; q2,q1=q1,q0
+        return q1*q1+q2*q2-coeff*q1*q2
+    prefix=AUDIO_PREAMBLE+AUDIO_SYNC
+    for offset in range(sps):
+        if len(samples)-offset<required: continue
+        raw=bytearray()
+        for bit in range(nbits):
+            win=samples[offset+bit*sps:offset+(bit+1)*sps]
+            b=1 if energy(win,AUDIO_MARK_HZ)>energy(win,AUDIO_SPACE_HZ) else 0
+            if bit%8==0: raw.append(0)
+            raw[-1]=((raw[-1]<<1)|b)&255
+        data=bytes(raw)
+        if data[:len(prefix)]!=prefix: continue
+        frame=data[len(prefix):len(prefix)+13]; c=data[len(prefix)+13:len(prefix)+15]
+        if len(frame)==13 and len(c)==2 and int.from_bytes(c,"big")==crc16(frame) and codec.decode(frame,strict=False): return frame
+    raise ValueError("audio preamble/sync/CRC not found")
+
+def audio_seize_tone(ms=120,amplitude=9000):
+    """2600 Hz attention only; never a command or authentication token."""
+    n=AUDIO_RATE*int(ms)//1000
+    return struct.pack("<"+"h"*n,*(int(amplitude*math.sin(2*math.pi*2600*i/AUDIO_RATE)) for i in range(n)))
+
+def content_digest(content):
+    """Full SHA-256 content identity; do not use the legacy 30-bit sigil as authority."""
+    return hashlib.sha256(bytes(content)).hexdigest()
