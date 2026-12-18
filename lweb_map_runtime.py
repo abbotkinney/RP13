@@ -10,7 +10,7 @@ class MapRuntimeResult:
 class LWebMapRuntime:
     def __init__(self,rp13_engine:Any,resource_engine:Any|None=None):
         if rp13_engine is None or not callable(getattr(rp13_engine,"process_frame",None)):raise TypeError("a UnifiedRP13Engine-compatible runtime is required")
-        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.refresh_from_engine()
+        self.rp13_engine=rp13_engine;self.resource_engine=resource_engine;self.nodes={};self.links={};self.observations={};self._event_sequence=0;self.revision=0;self.mnp_status={"enabled":True,"version":"lweb.mnp/1","mode":"semantic-adapter","accepted":False,"counts":{"nodes":0,"links":0,"observations":0,"rejected":0},"diagnostics":[]};self.refresh_from_engine()
     def process_frame(self,frame:bytes,*,now_ms:int,peer_context=None,profile:str="rp13-v1"):
         result=self.rp13_engine.process_frame(frame,now_ms=now_ms,peer_context=peer_context,profile=profile);observation_id=None;outcome=getattr(result,"outcome",None);reason=getattr(getattr(outcome,"reason",None),"value",None)
         if getattr(result,"accepted",False) is True and outcome is not None and getattr(outcome,"applied",False) is True and reason=="APPLIED":
@@ -63,6 +63,163 @@ class LWebMapRuntime:
             if a in ids and b in ids and a!=b:
                 key=f"rlink-link:{r.get('id',a+':'+b)}";self.links[key]={"id":key,"from":a,"to":b,"kind":r.get("kind","route-link"),"source":"rlink","evidence":r.get("evidence","observed"),"state":r.get("state","discovered"),"transport":r.get("transport","unknown"),"delivery_mode":r.get("delivery_mode","unknown"),"last_round_trip_ms":r.get("last_round_trip_ms"),"round_trip_ms":r.get("round_trip_ms"),"capacity":r.get("capacity"),"reliability":r.get("reliability"),"provenance":r.get("provenance","rlink-normalized-record"),"authorization":"not-authorized"}
         self.revision+=1;return self.snapshot()
+    def import_mnp(self, bundle, *, now_ms: int | None = None):
+        """Import versioned MNP semantic records into the shared topology.
+
+        This is a semantic adapter, not an RP13 frame decoder. Bad records are
+        skipped with bounded diagnostics; valid records in the same bundle land.
+        Imported membership/reachability is descriptive only and never grants
+        authorization or relay permission.
+        """
+        import math
+        now_ms = int(now_ms if now_ms is not None else __import__("time").time() * 1000)
+        diagnostics = []
+        nodes_added = links_added = observations_added = 0
+        def warn(kind, index, reason):
+            if len(diagnostics) < 200:
+                diagnostics.append({"kind": kind, "index": index, "reason": reason})
+        def record_id(value):
+            if isinstance(value, bool) or value is None:
+                return None
+            if isinstance(value, int):
+                value = str(value)
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > 128:
+                return None
+            value = value.strip()
+            if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+                return None
+            return value
+        def finite(value):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            value = float(value)
+            return value if math.isfinite(value) else None
+        def enum(value, allowed, fallback):
+            return value if isinstance(value, str) and value in allowed else fallback
+        def ms(value):
+            value = finite(value)
+            return int(value) if value is not None and 0 <= value <= now_ms + 300000 else None
+        if not isinstance(bundle, dict):
+            warn("bundle", -1, "bundle-must-be-object")
+            self.mnp_status = {"enabled": True, "version": "lweb.mnp/1", "mode": "semantic-adapter",
+                               "accepted": False, "counts": {"nodes": 0, "links": 0, "observations": 0, "rejected": 1},
+                               "diagnostics": diagnostics}
+            return self.snapshot()
+        if bundle.get("schema") != "lweb.mnp/1" or bundle.get("version") != 1:
+            warn("bundle", -1, "unsupported-schema-or-version")
+            self.mnp_status = {"enabled": True, "version": "lweb.mnp/1", "mode": "semantic-adapter",
+                               "accepted": False, "counts": {"nodes": 0, "links": 0, "observations": 0, "rejected": 1},
+                               "diagnostics": diagnostics}
+            return self.snapshot()
+        node_records = bundle.get("nodes") if isinstance(bundle.get("nodes"), list) else []
+        link_records = bundle.get("links") if isinstance(bundle.get("links"), list) else []
+        observation_records = bundle.get("observations") if isinstance(bundle.get("observations"), list) else []
+        if len(node_records) > 10000: warn("nodes", -1, "node-limit-truncated")
+        if len(link_records) > 20000: warn("links", -1, "link-limit-truncated")
+        if len(observation_records) > 20000: warn("observations", -1, "observation-limit-truncated")
+        node_records, link_records, observation_records = node_records[:10000], link_records[:20000], observation_records[:20000]
+        ids = set()
+        memberships = {"unknown", "candidate", "member", "gateway"}
+        delivery_modes = {"unknown", "realtime", "store-forward", "intermittent"}
+        transports = {"rf", "wifi", "ethernet", "usb", "udp", "websocket", "internet", "unknown"}
+        evidence_values = {"observed", "simulated", "predicted", "declared"}
+        memories = {"operational", "encounter", "learned"}
+        for i, raw in enumerate(node_records):
+            if not isinstance(raw, dict):
+                warn("node", i, "record-must-be-object"); continue
+            sid = record_id(raw.get("id", raw.get("node_id")))
+            if sid is None:
+                warn("node", i, "invalid-id"); continue
+            key = "mnp:" + sid
+            if key in ids:
+                warn("node", i, "duplicate-id"); continue
+            lat, lon = finite(raw.get("latitude", raw.get("lat"))), finite(raw.get("longitude", raw.get("lon")))
+            if (lat is None) != (lon is None) or (lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180)):
+                lat = lon = None
+                warn("node", i, "invalid-coordinates-dropped")
+            round_trip_at = ms(raw.get("last_round_trip_ms"))
+            if raw.get("last_round_trip_ms") is not None and round_trip_at is None:
+                warn("node", i, "invalid-or-future-round-trip-time-dropped")
+            round_trip_ms = finite(raw.get("round_trip_ms"))
+            self.nodes[key] = {
+                "id": key, "label": str(raw.get("label") or raw.get("name") or sid)[:160],
+                "kind": str(raw.get("kind") or "mnp-node")[:48], "source": "mnp",
+                "source_record_id": sid, "lat": lat, "lon": lon,
+                "evidence": enum(raw.get("evidence"), evidence_values, "declared"),
+                "observed_at_ms": ms(raw.get("observed_at_ms")),
+                "trust": "mnp-reported", "availability": "discovered-only",
+                "membership": ("candidate" if isinstance(raw.get("membership"), str) and raw.get("membership") in {"member", "gateway"} else enum(raw.get("membership"), memberships, "unknown")),
+                "delivery_mode": enum(raw.get("delivery_mode"), delivery_modes, "unknown"),
+                "transports": [v for v in (raw.get("transports") or [])[:16] if isinstance(v, str) and v in transports] if isinstance(raw.get("transports") or [], list) else [],
+                "last_round_trip_ms": None,
+                "round_trip_ms": None,
+                "capacity": raw.get("capacity") if isinstance(raw.get("capacity"), dict) else None,
+                "reliability": finite(raw.get("reliability")),
+                "provenance": str(raw.get("provenance") or "mnp")[:256],
+                "authorization": "not-authorized",
+                "metadata": {**(raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}),
+                             **({"capabilities": raw["capabilities"]} if raw.get("capabilities") is not None else {}),
+                             "reported_membership": raw.get("membership", "unknown"),
+                             "reported_last_round_trip_ms": round_trip_at,
+                             "reported_round_trip_ms": round_trip_ms},
+            }
+            ids.add(key); nodes_added += 1
+        for i, raw in enumerate(link_records):
+            if not isinstance(raw, dict):
+                warn("link", i, "record-must-be-object"); continue
+            src, dst = record_id(raw.get("from", raw.get("source_id"))), record_id(raw.get("to", raw.get("target_id")))
+            if src is None or dst is None or src == dst or "mnp:" + src not in ids or "mnp:" + dst not in ids:
+                warn("link", i, "invalid-or-unknown-endpoint"); continue
+            observed_at, last_round_trip_at = ms(raw.get("observed_at_ms")), ms(raw.get("last_round_trip_ms"))
+            round_trip_ms = finite(raw.get("round_trip_ms"))
+            link_id = record_id(raw.get("id")) or f"{src}:{dst}:{i}"
+            key = "mnp-link:" + link_id
+            self.links[key] = {
+                "id": key, "from": "mnp:" + src, "to": "mnp:" + dst,
+                "directed": raw.get("directed") is not False,
+                "kind": str(raw.get("kind") or "mnp-relationship")[:48], "source": "mnp",
+                "evidence": "declared",
+                "observed_at_ms": None, "last_seen_ms": None,
+                "state": enum(raw.get("state"), {"discovered", "contacted", "verified", "reachable-now", "deferred", "unreachable"}, "discovered"),
+                "transport": enum(raw.get("transport"), transports, "unknown"),
+                "delivery_mode": enum(raw.get("delivery_mode"), delivery_modes, "unknown"),
+                "last_round_trip_ms": None,
+                "round_trip_ms": None,
+                "capacity": raw.get("capacity") if isinstance(raw.get("capacity"), dict) else None,
+                "reliability": finite(raw.get("reliability")),
+                "provenance": str(raw.get("provenance") or "mnp")[:256],
+                "authorization": "not-authorized",
+                "metadata": {**(raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}),
+                            "reported_evidence": enum(raw.get("evidence"), evidence_values, "declared"),
+                            "reported_observed_at_ms": observed_at,
+                            "reported_last_round_trip_ms": last_round_trip_at,
+                            "reported_round_trip_ms": round_trip_ms},
+            }
+            links_added += 1
+        for i, raw in enumerate(observation_records):
+            if not isinstance(raw, dict):
+                warn("observation", i, "record-must-be-object"); continue
+            sid, oid, kind = record_id(raw.get("subject", raw.get("node_id"))), record_id(raw.get("id")), raw.get("kind")
+            if sid is None or "mnp:" + sid not in ids or oid is None or not isinstance(kind, str) or not kind.strip():
+                warn("observation", i, "invalid-or-unknown-subject"); continue
+            key = "mnp-observation:" + oid
+            self.observations[key] = {
+                "id": key, "subject": "mnp:" + sid, "kind": kind.strip()[:64],
+                "source": "mnp", "observed_at_ms": ms(raw.get("observed_at_ms")),
+                "evidence": enum(raw.get("evidence"), evidence_values, "declared"),
+                "memory": enum(raw.get("memory"), memories, "encounter"),
+                "detail": str(raw.get("detail"))[:512] if raw.get("detail") is not None else None,
+            }
+            observations_added += 1
+        if nodes_added or links_added or observations_added:
+            self.revision += 1
+        self.mnp_status = {
+            "enabled": True, "version": "lweb.mnp/1", "mode": "semantic-adapter", "accepted": True,
+            "counts": {"nodes": nodes_added, "links": links_added, "observations": observations_added, "rejected": len(diagnostics)},
+            "diagnostics": diagnostics,
+        }
+        return self.snapshot()
+
     def resolve_resource(self,engine_result,*,now_s:int,policy=None):
         """Resolve through Resource Engine and splice its resource record into topology."""
         if self.resource_engine is None:raise RuntimeError("LWeb Resource Engine is not attached")
@@ -146,4 +303,4 @@ class LWebMapRuntime:
         return self.snapshot()
 
     def snapshot(self):
-        return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":{"enabled":False,"deferred_to":"Version 3"}}
+        return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":self.mnp_status}

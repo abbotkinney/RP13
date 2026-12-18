@@ -27,7 +27,7 @@ A large node count is not a useful network by itself. Quality depends on verifie
 - Resource resolution delegates to LWebResourceEngine; topology may reference resolved resource metadata but does not duplicate resource bodies or resolution logic.
 - R-LINK contributes existing route/link observations; it is not replaced by a second routing protocol.
 - CMOM remains the capability/instruction layer.
-- MNP is not activated by this candidate. No new pointer or hydration protocol is introduced.
+- MNP v1 is available as a first-class semantic adapter into the same topology model; it does not alter RP13 framing or grant authorization. See MNP-ADAPTER.md for its contract and limits.
 - Canoe may present the same topology to people. Machines consume the same records directly and do not need to open the map.
 - WebGPU is optional presentation/acceleration. CPU state remains authoritative.
 
