@@ -99,10 +99,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _cors_origin(self):
         origin = self.headers.get("Origin")
         try:
-            loopback = ipaddress.ip_address(self.client_address[0]).is_loopback
+            remote = ipaddress.ip_address(self.client_address[0])
+            trusted_local = remote.is_loopback or remote in ipaddress.ip_network("100.64.0.0/10")
         except ValueError:
-            loopback = False
-        if loopback and origin == "https://canoe-stateless.onrender.com":
+            trusted_local = False
+        if trusted_local and origin == "https://canoe-stateless.onrender.com":
             return origin
         return None
 
