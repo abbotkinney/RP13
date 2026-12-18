@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LWeb Regional Topology · Offline</title>
+<style>
+:root{color-scheme:dark;font:14px system-ui;background:#0b1020;color:#e7ecff}*{box-sizing:border-box}body{margin:0}header{position:sticky;top:0;background:#121a33f2;padding:12px 16px;border-bottom:1px solid #29345b;z-index:2}h1{font-size:17px;margin:0}#meta{color:#9aa7ce;font-size:12px;margin-top:4px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;padding:12px}#map{width:100%;height:calc(100vh - 100px);min-height:400px;background:#101a30;border:1px solid #29345b;border-radius:12px;touch-action:pan-y}aside{background:#121a33;border:1px solid #29345b;border-radius:12px;padding:12px;max-height:calc(100vh - 100px);overflow:auto}button{background:#3d7bff;color:white;border:0;border-radius:8px;padding:8px 12px;margin:3px}button.secondary{background:#26345a}li{margin:8px 0;color:#c9d2ff}.muted{color:#9aa7ce;font-size:12px}.legend{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.swatch{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}.edge{stroke-linecap:round}@media(max-width:760px){.layout{grid-template-columns:1fr}#map{height:55vh;min-height:330px}aside{max-height:none}}
+</style></head><body>
+<header><h1>LWeb Regional Topology</h1><div id="meta">Offline snapshot</div></header>
+<div class="layout"><svg id="map" viewBox="0 0 1200 760" role="img" aria-label="Offline topology map"></svg>
+<aside><div><b>Topology is the router</b></div><p class="muted">Select a start node, then a destination. Path selection uses the same evidence and decay model that controls link visibility.</p>
+<button id="start" class="secondary">Select start</button><button id="clear" class="secondary">Clear route</button>
+<div class="legend"><span><i class="swatch" style="background:#57e0b0"></i>A direct live</span><span><i class="swatch" style="background:#7aa2ff"></i>B direct recent</span><span><i class="swatch" style="background:#c4a0ff"></i>C peer reported</span><span><i class="swatch" style="background:#e7b45b"></i>D inferred strong</span><span><i class="swatch" style="background:#e77b82"></i>E inferred weak</span></div>
+<div id="route" class="muted">No route selected.</div><h3>Nodes</h3><ul id="nodes"></ul><div class="muted" id="sources"></div></aside></div>
+<script>
+const DATA=/*TOPOLOGY_DATA*/{};
+/*TOPOLOGY_CORE*/
+const COLORS={A:"#57e0b0",B:"#7aa2ff",C:"#c4a0ff",D:"#e7b45b",E:"#e77b82"};
+let graph=LWebTopology.buildTopology(DATA,Date.now()),positions={},start=null,chooseStart=false;
+const svg=document.getElementById("map"),NS="http://www.w3.org/2000/svg";
+function el(tag,attrs={},txt){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(txt!==undefined)n.textContent=txt;return n}
+function project(){const ns=graph.nodes.filter(n=>Number.isFinite(n.lat)&&Number.isFinite(n.lon));if(!ns.length){graph.nodes.forEach((n,i)=>positions[n.id]=[600+Math.cos(i*6.28/Math.max(1,graph.nodes.length))*250,380+Math.sin(i*6.28/Math.max(1,graph.nodes.length))*250]);return}const la=ns.map(n=>n.lat),lo=ns.map(n=>n.lon),a=Math.min(...la),b=Math.max(...la),c=Math.min(...lo),d=Math.max(...lo);for(const n of ns)positions[n.id]=[70+(n.lon-c)/Math.max(.00001,d-c)*1060,690-(n.lat-a)/Math.max(.00001,b-a)*620];let i=0;for(const n of graph.nodes)if(!positions[n.id]){const t=i++*2.4;positions[n.id]=[600+Math.cos(t)*260,380+Math.sin(t)*260]}}
+function draw(){svg.replaceChildren();project();for(const e of graph.links){const a=positions[e.a],b=positions[e.b];if(!a||!b)continue;svg.append(el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:COLORS[e.state.grade], "stroke-width":e.state.grade==="A"||e.state.grade==="B"?3:2,opacity:e.state.opacity,"stroke-dasharray":e.state.grade==="D"||e.state.grade==="E"?"7 7":"none",class:"edge"}))}
+const route=start&&window.routeResult?window.routeResult.nodes:[];for(let i=1;i<route.length;i++){const a=positions[route[i-1]],b=positions[route[i]];svg.append(el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:"#fff","stroke-width":6,opacity:.9}))}
+for(const n of graph.nodes){const p=positions[n.id],g=el("g",{tabindex:0,role:"button","aria-label":n.name||n.id});g.append(el("circle",{cx:p[0],cy:p[1],r:n.infra?8:5,fill:n.net==="meshtastic"?"#57e0b0":n.net==="meshcore"?"#c4a0ff":n.net==="aprs"?"#e7b45b":"#7aa2ff",stroke:"#e7ecff","stroke-width":1.3}));g.append(el("text",{x:p[0]+10,y:p[1]-9,fill:"#e7ecff","font-size":11},n.name||n.id));g.addEventListener("click",()=>pick(n.id));svg.append(g)}}
+function pick(id){if(chooseStart||!start){start=id;chooseStart=false;window.routeResult=null;document.getElementById("route").textContent="Start selected: "+id+". Select destination.";draw();return}const r=LWebTopology.findPath(graph,start,id);window.routeResult=r;document.getElementById("route").textContent=r?("Path "+r.nodes.join(" → ")+" · evidence "+r.grades.join(",")+" · cost "+r.cost.toFixed(1)):"No admissible path in current topology.";draw()}
+document.getElementById("start").onclick=()=>{chooseStart=true;start=null;window.routeResult=null;document.getElementById("route").textContent="Select a start node on the map.";draw()};
+document.getElementById("clear").onclick=()=>{start=null;window.routeResult=null;chooseStart=false;document.getElementById("route").textContent="No route selected.";draw()};
+document.getElementById("meta").textContent=graph.nodes.length+" nodes · "+graph.links.length+" links · built "+new Date(DATA.built).toLocaleString()+" · no network tiles or CDN required";
+document.getElementById("nodes").innerHTML=graph.nodes.slice(0,300).map(n=>"<li>"+String(n.name||n.id).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))+" <span class='muted'>"+(n.net||n.kind||"")+"</span></li>").join("");
+document.getElementById("sources").textContent="Sources: "+Object.values(DATA.sources||{}).join(" · ");draw();
+</script></body></html>

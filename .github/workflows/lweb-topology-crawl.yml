@@ -1,0 +1,61 @@
+name: LWeb topology crawl and offline map
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      aprs_seconds:
+        description: "Receive-only APRS-IS crawl duration in seconds"
+        required: false
+        default: "20"
+permissions:
+  contents: write
+concurrency:
+  group: lweb-topology-crawl
+  cancel-in-progress: false
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Crawl public radio observations and build offline topology
+        env:
+          APRS_SECONDS: ${{ github.event.inputs.aprs_seconds || '20' }}
+        run: python lweb/map/socal_crawl.py lweb/map/data/socal.json "$APRS_SECONDS"
+      - name: Validate generated topology and offline bundle
+        run: |
+          python -m py_compile lweb/map/socal_crawl.py
+          python - <<'PY'
+          import json, re, pathlib
+          d=json.load(open("lweb/map/data/socal.json"))
+          assert d["nodes"] and isinstance(d["links"], list)
+          assert all("evidence_grade" in e and e["evidence_grade"] in "ABCDE" for e in d["links"])
+          h=open("lweb/map/offline-map.html").read()
+          assert "TOPOLOGY_DATA" not in h and "TOPOLOGY_CORE" not in h
+          assert "window.LWebTopology" in h
+          scripts=re.findall(r"<script>(.*?)</script>",h,re.S)
+          assert len(scripts)==1
+          pathlib.Path("/tmp/lweb-offline-map.js").write_text(scripts[0])
+          PY
+          node --check /tmp/lweb-offline-map.js
+      - name: Commit refreshed snapshot and offline map
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lweb/map/data/socal.json lweb/map/offline-map.html
+          if git diff --cached --quiet; then
+            echo "Topology snapshot unchanged."
+          else
+            git commit -m "Refresh regional topology crawl"
+            git push origin HEAD:main
+          fi
