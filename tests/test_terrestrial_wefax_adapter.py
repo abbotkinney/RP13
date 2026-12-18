@@ -98,6 +98,47 @@ class TerrestrialWefaxAdapterTests(unittest.TestCase):
                 assigned_frequency_hz=float("nan"), **base,
             )
 
+    def test_signed_namespace_uses_injected_signer(self):
+        resources = LWebResourceEngine()
+        resources.register_namespace(
+            "fax.la.local",
+            verifier=lambda manifest: manifest.signature == b"trusted-test-signature",
+        )
+        adapter = TerrestrialWefaxAdapter(
+            resources,
+            signer=lambda unsigned_manifest: b"trusted-test-signature",
+        )
+        receipt = adapter.ingest(
+            wav_bytes=_make_wav([[0.0] * 80, [255.0] * 80]),
+            received_at_ms=350_000,
+            resource_name="lweb://fax.la.local/noaa/signed.pgm",
+            source_id="kph-8073",
+            station="NOAA Point Reyes",
+            ioc=288,
+        )
+        self.assertEqual(receipt["revision"], 1)
+        rid = resources.rid_for("lweb://fax.la.local/noaa/signed.pgm")
+        self.assertEqual(resources.manifests[rid][-1].signature, b"trusted-test-signature")
+
+    def test_signed_namespace_without_signer_fails_closed(self):
+        resources = LWebResourceEngine()
+        resources.register_namespace(
+            "fax.la.local",
+            verifier=lambda manifest: manifest.signature == b"trusted-test-signature",
+        )
+        adapter = TerrestrialWefaxAdapter(resources)
+        name = "lweb://fax.la.local/noaa/unsigned-rejected.pgm"
+        with self.assertRaises(ValueError):
+            adapter.ingest(
+                wav_bytes=_make_wav([[0.0] * 80, [255.0] * 80]),
+                received_at_ms=350_000,
+                resource_name=name,
+                source_id="kph-8073",
+                station="NOAA Point Reyes",
+                ioc=288,
+            )
+        self.assertNotIn(resources.rid_for(name), resources.manifests)
+
     def test_resource_engine_namespace_is_required(self):
         resources = LWebResourceEngine()
         adapter = TerrestrialWefaxAdapter(resources)
