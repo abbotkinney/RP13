@@ -196,3 +196,8 @@ The optional live feed client `aprs_is_client.py` connects to APRS-IS over TCP u
 
 
 For a live, read-only five-minute APRS-IS capture, run `python aprs_is_live_capture.py --callsign W6ABC --output aprs-live.json --duration 300` (replace the example with the operator's assigned callsign). The file is atomically refreshed with the latest station resources. See `APRS-IS-LIVE-CAPTURE.md`.
+
+
+## Optional Reticulum transport
+
+`lweb_reticulum_adapter.py` connects the existing LWeb Resource Engine to Reticulum's encrypted links and reliable Resource transfer API. It uses compact binary MessagePack metadata, verifies the received content hash, and publishes through the existing LWeb namespace policy. Reticulum is optional; RP13's 13-byte wire format, Unified RP13 Engine, Resource Engine, topology model, CDF, and existing transport adapters remain unchanged. See [LWEB-RETICULUM.md](LWEB-RETICULUM.md) for trust boundaries, setup, license notes, and current limitations. Tests: `tests/test_lweb_reticulum_adapter.py`.
