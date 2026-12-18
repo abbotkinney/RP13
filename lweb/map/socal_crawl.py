@@ -205,9 +205,12 @@ def prune(edges, k=5):
 
 def main(argv):
     now = time.time()
+    root = pathlib.Path(__file__).resolve().parent
+    out = pathlib.Path(argv[0]) if argv else root / "data" / "socal.json"
+    seconds = int(argv[1]) if len(argv) > 1 else 90
     mt = meshtastic(get_json("https://meshmap.net/nodes.json"), now)
     mc = meshcore(get_json("https://map.meshcore.io/api/v1/nodes"), now)
-    ap = aprs(aprs_listen(int(argv[1]) if len(argv) > 1 else 90), now)
+    ap = aprs(aprs_listen(seconds), now)
     nodes = mt + mc + ap + nwr(now)
     for n in nodes:
         n["third_party"] = True
@@ -216,16 +219,6 @@ def main(argv):
                bbox=BBOX, max_age_days=MAX_AGE_DAYS, nodes=nodes, links=edges,
                sources={"meshtastic": "meshmap.net", "meshcore": "map.meshcore.io", "aprs": "APRS-IS (read-only)",
                         "nwr": "NOAA Weather Radio / FCC antenna sites"})
-    root = pathlib.Path(__file__).resolve().parent
-    out = pathlib.Path(argv[0]) if argv else root / "data" / "socal.json"
-    seconds = int(argv[1]) if len(argv) > 1 else 90
-    if len(argv) > 1:
-        # argv[1] controls the bounded APRS-IS receive-only listen.
-        ap = aprs(aprs_listen(seconds), now)
-        nodes = mt + mc + ap + nwr(now)
-        for n in nodes: n["third_party"] = True
-        edges = links(nodes, now)
-        doc.update(nodes=nodes, links=edges)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, separators=(",", ":")))
     template = (root / "offline-map-template.html").read_text()
