@@ -102,6 +102,18 @@ RP13 owns the 13-byte protocol and state admission. LWeb owns resource identity,
 
 **Decision:** first prove a two-node, source-attributed, integrity-checked RF link; then add store-and-forward and multi-hop routing. Do not label a raw SX1262 packet bridge a complete LoRa mesh.
 
+**Reliable SX1262 bridge integration (software implementation)**
+
+- `src/rp13_lora_link.cpp` is the shared RadioLib SX1262 firmware path; the root Arduino sketch includes this same source.
+- The firmware now transports the existing RL envelope unchanged over radio. DATA remains one 13-byte RP13 frame inside the 26-byte RL packet; ACK packets are 13 bytes.
+- USB/UART uses a uint16 big-endian length prefix followed by the exact RL packet, matching `ReliableLoRaSerialEndpoint` and `SerialPacketTransport`.
+- The bridge validates RL magic/version, endpoint fields, payload length, CRC-16/CCITT-FALSE, inner RP13 v1 opcode, and destination node ID before forwarding. It discards packets for other nodes and accepts broadcast.
+- ACK generation, stop-and-wait sequencing, duplicate suppression and bounded retries remain in the host `PeerLink` runtime. The firmware is a radio/serial packet adapter, not a second protocol engine.
+- A dedicated `heltec_lora_link` PlatformIO environment compiles this source separately from the portal firmware. Set `RP13_LINK_NODE_ID` to a unique nonzero node ID and configure the host endpoint with the same ID.
+- Serial partial records reset after a bounded timeout. The bridge does not claim encryption or cryptographic identity.
+
+**Still requires hardware validation:** the new firmware target must compile in CI, then two physical boards must be configured with distinct node IDs and matching regional radio settings. Verify DATA delivery, ACK return, dropped-ACK retry, duplicate suppression, wrong-destination rejection and CRC rejection over the air. No physical link test is claimed here.
+
 ### 5. Fax and satellite
 
 **Implemented**
