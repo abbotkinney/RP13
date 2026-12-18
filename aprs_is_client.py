@@ -11,7 +11,7 @@ import socket
 from typing import Any, Callable, Iterator
 
 
-_CALLSIGN = re.compile(r"[A-Z0-9]{1,6}(?:-[0-9]{1,2})?\\Z")
+_CALLSIGN = re.compile(r"[A-Z0-9]{1,6}(?:-[0-9]{1,2})?\Z")
 
 
 def _validate_filter(value: str) -> str:
@@ -62,7 +62,7 @@ class APRSISReadOnlyClient:
     def login_line(self) -> bytes:
         return (
             f"user {self.callsign} pass -1 vers LWeb-RP13 1.0 "
-            f"filter {self.filter_spec}\\r\\n"
+            f"filter {self.filter_spec}\r\n"
         ).encode("ascii")
 
     def connect(self) -> "APRSISReadOnlyClient":
@@ -87,7 +87,7 @@ class APRSISReadOnlyClient:
                 return
             if len(line) > 512:
                 raise ValueError("APRS-IS line exceeds 512 bytes including CR/LF")
-            if not line.endswith(b"\\r\\n"):
+            if not line.endswith(b"\r\n"):
                 raise ValueError("APRS-IS server line is not CR/LF terminated")
             yield line
 
