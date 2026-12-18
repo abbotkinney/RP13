@@ -67,6 +67,7 @@ class LWebHostPersistenceTests(unittest.TestCase):
             previous_runtime = lweb13_bus.RUNTIME
             lweb13_bus.RUNTIME = runtime
             try:
+                expected = json.dumps(runtime.snapshot(), separators=(",", ":"), sort_keys=True).encode("utf-8")
                 manifest = lweb13_bus.publish_topology_resource()
                 result = runtime.resource_engine.resolve(
                     "lweb://system/topology/current.json",
@@ -75,7 +76,7 @@ class LWebHostPersistenceTests(unittest.TestCase):
                         allow_unverified=True
                     ),
                 )
-                self.assertEqual(result.body, manifest and result.body)
+                self.assertEqual(result.body, expected)
                 snapshot = json.loads(result.body)
                 self.assertEqual(snapshot["schema_version"], 1)
                 self.assertEqual(snapshot["nodes"], [])
