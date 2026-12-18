@@ -289,7 +289,7 @@ class _Handler(BaseHTTPRequestHandler):
                         manifest = _fax_bridge.receive_and_publish(
                             transfer=transfer,
                             resource_path=f"fax/{transfer.sender_node_id}/latest.bin",
-                            now_ms=now_ms,
+                            now_ms=int(time.time() * 1000),
                         )
                         _map_runtime.record_fax_transfer({
                             "transfer_id": f"ble-{transfer.sender_node_id}-{now_ms}",
