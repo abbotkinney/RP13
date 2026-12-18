@@ -157,6 +157,8 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         silence_gap = bytes(2 * (48000 * 40 // 1000))
         combined = audio_seize_tone() + silence_gap + payload
         self.assertEqual(audio_receive_pcm(combined), frame)
+        with self.assertRaisesRegex(ValueError, "talk-off"):
+            audio_receive_pcm(payload + audio_seize_tone(ms=100))
 
     def test_exchange_score_never_invents_delivery_reliability(self):
         ex = ExchangeEvidence()
