@@ -24,7 +24,7 @@ const server = http.createServer((req, res) => {
       hostActivityAgeSeconds: lastHostActivityAt === null ? null : Math.max(0, Math.floor((Date.now() - lastHostActivityAt) / 1000)),
       viewers: viewers.size
     });
-    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" });
     res.end(body);
     return;
   }
