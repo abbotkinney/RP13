@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import secrets
 import struct
 import threading
 import time
@@ -21,6 +22,7 @@ from lweb_resource_library import LWebResourceLibrary
 from lweb_map_ui import HTML as MAP_HTML
 from lweb_map_runtime import LWebMapRuntime
 from rp13_engine import UnifiedRP13Engine
+import rp13_codec
 
 _lock = threading.RLock()
 _servers = []
@@ -28,6 +30,8 @@ _library = None
 _resource_engine = None
 _rp13_engine = None
 _map_runtime = None
+_local_node_id = None
+_host_started_at = time.monotonic()
 
 
 def _json_bytes(value) -> bytes:
@@ -44,14 +48,39 @@ def _build_anchor_bytes() -> bytes:
     )
 
 
+def _load_node_id(root: str) -> int:
+    path = Path(root) / "node_id.bin"
+    try:
+        raw = path.read_bytes()
+        if len(raw) == 2:
+            value = int.from_bytes(raw, "big")
+            if 1 <= value <= 0xFFFE:
+                return value
+    except OSError:
+        pass
+    value = secrets.randbelow(0xFFFE) + 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(value.to_bytes(2, "big"))
+    return value
+
+
 def _open_engine(root: str):
-    global _library, _resource_engine, _rp13_engine, _map_runtime
+    global _library, _resource_engine, _rp13_engine, _map_runtime, _local_node_id, _host_started_at
     _library = LWebResourceLibrary(Path(root) / "resource-library")
     _resource_engine = LWebResourceEngine(library=_library)
     # Development namespace only. Production must install the real verifier.
     _resource_engine.register_namespace("venice", allow_unsigned=True)
     _rp13_engine = UnifiedRP13Engine(_build_anchor_bytes())
     _map_runtime = LWebMapRuntime(_rp13_engine, _resource_engine)
+    _local_node_id = _load_node_id(root)
+    _host_started_at = time.monotonic()
+    _map_runtime.nodes[f"local:{_local_node_id}"] = {
+        "id": f"local:{_local_node_id}", "label": f"This phone ({_local_node_id})",
+        "kind": "lweb-local-node", "source": "local-host",
+        "source_record_id": str(_local_node_id), "evidence": "observed",
+        "memory": "operational", "trust": "local-host",
+        "availability": "online", "authorization": "not-authorized",
+    }
     return _resource_engine
 
 
@@ -76,6 +105,21 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, MAP_HTML.encode("utf-8"), "text/html; charset=utf-8")
             return
 
+        if parsed.path == "/v1/hello":
+            with _lock:
+                if _rp13_engine is None or _local_node_id is None:
+                    self._send(503, _json_bytes({"error": "rp13_engine_unavailable"}))
+                    return
+                frame = rp13_codec.pack_hello(
+                    _local_node_id, 0, _rp13_engine.anchor_hash,
+                    int(time.monotonic() - _host_started_at),
+                )
+            self._send(200, _json_bytes({
+                "node_id": _local_node_id, "frame_length": len(frame),
+                "frame_hex": frame.hex(), "profile": "rp13-v1",
+            }))
+            return
+
         if parsed.path == "/v1/health":
             with _lock:
                 stats = _library.stats() if _library is not None else {}
@@ -85,6 +129,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "service": "lweb-resource-node", "api": 1, "status": "ready",
                 "storage": stats, "rp13_engine": "ready",
                 "map_revision": map_revision, "node_count": node_count,
+                "local_node_id": _local_node_id, "ble_transport": "native-gatt-adapter",
                 "rp13_wire_changed": False,
             }))
             return
@@ -222,11 +267,11 @@ def start_server(root: str, bind_host: str, port: int = 8765) -> str:
 
 
 def stop_server() -> None:
-    global _servers, _library, _resource_engine, _rp13_engine, _map_runtime
+    global _servers, _library, _resource_engine, _rp13_engine, _map_runtime, _local_node_id
     with _lock:
         servers, library = _servers, _library
         _servers = []
-        _library = _resource_engine = _rp13_engine = _map_runtime = None
+        _library = _resource_engine = _rp13_engine = _map_runtime = _local_node_id = None
     for server in servers:
         server.shutdown()
         server.server_close()
