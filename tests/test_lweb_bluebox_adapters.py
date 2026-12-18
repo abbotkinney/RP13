@@ -6,7 +6,7 @@ import rp13_codec as codec
 from lweb_map_runtime import LWebMapRuntime
 from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
-    RouteForwarder, RouteNode, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
+    RouteForwarder, RouteNode, ScoutIngress, SignalChannel, ROUTE_FLOOD, ROUTE_REPORT,
     audio_demodulate_pcm, audio_modulate_pcm, audio_receive_pcm, audio_receive_into_runtime, audio_seize_tone, build_ble_advert,
     BellContentStore, BellService, bell_assemble, bell_constellation, content_digest, framebuffer_hash,
 )
@@ -202,7 +202,9 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         payload = audio_modulate_pcm(frame)
         silence_gap = bytes(2 * (48000 * 40 // 1000))
         combined = audio_seize_tone() + silence_gap + payload
-        self.assertEqual(audio_receive_pcm(combined), frame)
+        signals = SignalChannel()
+        self.assertEqual(audio_receive_pcm(combined, signals=signals), frame)
+        self.assertEqual([e["kind"] for e in signals.events], ["seize", "release"])
         with self.assertRaisesRegex(ValueError, "talk-off"):
             audio_receive_pcm(payload + audio_seize_tone(ms=100))
 
