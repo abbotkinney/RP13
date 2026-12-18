@@ -161,7 +161,7 @@ class RouteEnvelope:
             return cls(kind,src,dst,mid,hops,path,forward,b"")
         frame=raw[at:]
         if len(frame)!=13 or codec.decode(frame,strict=False) is None: raise ValueError("invalid RP13 frame")
-        if hops==0 and path: raise ValueError("zero-hop packet cannot claim relay hops")
+        if hops==0: raise ValueError("data envelope has exhausted hop budget")
         return cls(kind,src,dst,mid,hops,path,None,frame)
 
 class RouteForwarder:
@@ -234,8 +234,10 @@ class BLEFaxHydrator:
             sender=d["node_id"]
             generation=d["uptime_s"]
             key=(sender,page,generation)
-            # A repeated carousel HELLO starts a fresh collection cycle even if
-            # the sender reuses its page number and uptime field.
+            # A repeated HELLO starts a fresh carousel cycle. Discard stale
+            # incomplete generations for this sender/page before accepting rows.
+            for prior_key in list(self.pages):
+                if prior_key[:2]==(sender,page) and prior_key!=key: self.pages.pop(prior_key,None)
             self.completed.pop(key,None)
         else:
             if isinstance(sender_hint,int) and 1<=sender_hint<=0xFFFE:
@@ -400,6 +402,7 @@ def audio_receive_pcm(pcm,*,talkoff_ratio=0.05):
     return audio_demodulate_pcm(payload)
 def audio_seize_tone(ms=120,amplitude=9000):
     """2600 Hz attention only; never a command or authentication token."""
+    if not 1<=int(ms)<=1000 or not 1<=int(amplitude)<=32767: raise ValueError("tone parameters out of range")
     n=AUDIO_RATE*int(ms)//1000
     return struct.pack("<"+"h"*n,*(int(amplitude*math.sin(2*math.pi*2600*i/AUDIO_RATE)) for i in range(n)))
 
@@ -484,10 +487,11 @@ class RouteNode:
         except (ValueError,IndexError,struct.error): return None
         if env.destination==self.node_id:
             if env.kind==ROUTE_REPORT:
-                entry=self.pending_by_id.pop(env.message_id,None)
+                entry=self.pending_by_id.get(env.message_id)
                 if entry is None: return None
                 p,attempt_mode,attempted_path=entry
                 if p.destination!=env.source: return None
+                self.pending_by_id.pop(env.message_id,None)
                 for mid in list(p.active_ids): self.pending_by_id.pop(mid,None)
                 self.pending.pop(id(p),None)
                 old=self.paths.get(p.destination)
