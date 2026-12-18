@@ -42,3 +42,6 @@ digital_fax.py creates a 1728-pixel-wide bilevel TIFF using CCITT Group 4 compre
 - Resource namespace signature policy remains enforced by LWebResourceEngine.
 - Receiver signature trust must be bound to an authenticated identity/key through the control plane.
 - CI validates binary codecs, 600-byte reconstruction, SQLite restart durability, event-chain continuity, Ed25519 receipts, custody release, resource resolution, topology projection and Group 4 TIFF generation.
+## Optional host dependencies
+
+Install the signed-receipt and Group 4 TIFF extras with `python -m pip install -r requirements-fax.txt`. The base RP13 runtime does not require these packages unless the digital-fax signing or TIFF-rendering modules are used.
