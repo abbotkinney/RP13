@@ -73,7 +73,7 @@ class APRSISResourceAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ASCII"):
             parse_aprs_is_position("N0CALL>APRS:!3415.60N/11835.40W>café")
         with self.assertRaisesRegex(ValueError, "exactly one line"):
-            parse_aprs_is_position("N0CALL>APRS:!3415.60N/11835.40W>ok\\nN0CALL>APRS:>x")
+            parse_aprs_is_position("N0CALL>APRS:!3415.60N/11835.40W>ok\nN0CALL>APRS:>x")
 
     def test_revisions_and_feed_timestamp_are_validated(self):
         with self.assertRaises(ValueError):
