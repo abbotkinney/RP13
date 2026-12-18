@@ -15,12 +15,12 @@ from lweb_resource_engine import LWebResourceEngine, ResourceError, ResourceMani
 
 
 _MAX_LINE_BYTES = 512
-_STATION = re.compile(r"[A-Z0-9]{1,6}(?:-[0-9]{1,2})?\\Z")
+_STATION = re.compile(r"[A-Z0-9]{1,6}(?:-[0-9]{1,2})?\Z")
 _POSITION = re.compile(
     r"^[!=]"
-    r"(?P<lat>\\d{4}\\.\\d{2})(?P<ns>[NS])"
-    r"(?P<table>[/\\\\A-Z])"
-    r"(?P<lon>\\d{5}\\.\\d{2})(?P<ew>[EW])"
+    r"(?P<lat>\d{4}\.\d{2})(?P<ns>[NS])"
+    r"(?P<table>[/\\A-Z])"
+    r"(?P<lon>\d{5}\.\d{2})(?P<ew>[EW])"
     r"(?P<symbol>[ -~])(?P<comment>.*)$"
 )
 
@@ -83,10 +83,10 @@ def parse_aprs_is_position(line: str | bytes) -> APRSPosition | None:
     else:
         raise TypeError("line must be str or bytes")
 
-    text = text.rstrip("\\r\\n")
+    text = text.rstrip("\r\n")
     if not text:
         return None
-    if any(ch in text for ch in "\\r\\n\\x00"):
+    if any(ch in text for ch in "\r\n\x00"):
         raise ValueError("APRS-IS input must contain exactly one line")
     if text.startswith("#"):
         return None
