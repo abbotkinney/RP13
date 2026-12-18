@@ -92,10 +92,6 @@ python -m unittest discover -s tests -p 'test_serial_hello_world.py' -v
 
 See [SCENE96.md](SCENE96.md) for the deterministic local 96-frame renderer, FAX-capability self-hydration, and the validated WAV-to-UDP audio bridge. The renderer creates animation locally; it does not add RP13 opcodes or transmit 96 full images.
 
-## LWeb 96-frame scenes and audio transport
-
-See [SCENE96.md](SCENE96.md) for the deterministic local 96-frame renderer, FAX-capability self-hydration, and validated WAV-to-UDP audio bridge. The renderer creates animation locally; it does not add RP13 opcodes or transmit 96 full images.
-
 ## RP-13 three-tier architecture and Game Profile
 
 The architecture and Game Mode artifacts are application-layer references; `RFC0001-DRAFT.md` remains the sole normative wire contract.
