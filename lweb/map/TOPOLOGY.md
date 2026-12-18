@@ -17,7 +17,7 @@ Confidence decays exponentially from the observation timestamp. Rendering opacit
 is derived from that confidence. Links below the stale threshold remain in the
 snapshot for provenance but are excluded from path selection. Route cost includes
 distance, hop cost, and a penalty for weak or decayed evidence. Thus the same
-relationship controls what is drawn and what can be selected as a route.
+relationship controls what is drawn and what can be selected as a route. Directed observations (such as a packet heard by an APRS iGate) are traversable only in their recorded direction; inferred radio-range edges are explicitly bidirectional assumptions.
 
 These grades describe evidence quality, not cryptographic identity or authorization.
 An externally reported node remains an external observation. It does not become an
