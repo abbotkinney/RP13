@@ -432,13 +432,14 @@ def audio_band_share(pcm,freq):
         q0=x+coeff*q1-q2; q2,q1=q1,q0
     power=q1*q1+q2*q2-coeff*q1*q2
     return max(0.0,power*2/(total*n))
-def audio_receive_pcm(pcm,*,talkoff_ratio=0.5):
+def audio_receive_pcm(pcm,*,talkoff_ratio=0.5,signals=None):
     """Decode FSK; optional 2600 Hz preamble wakes receiver but grants no authority."""
     raw=bytes(pcm)
     head_samples=AUDIO_RATE*160//1000
     head=raw[:head_samples*2]
     has_wake=len(head)>=head_samples*2 and audio_band_share(head,2600)>0.5
     payload=raw[head_samples*2:] if has_wake else raw
+    if has_wake and signals is not None: signals.post("seize",frequency_hz=2600)
     window=AUDIO_RATE*20//1000
     samples=struct.unpack("<"+"h"*(len(payload)//2),payload[:len(payload)//2*2])
     consecutive=0
