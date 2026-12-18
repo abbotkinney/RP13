@@ -1,7 +1,8 @@
 # LWeb Android Node — first private-network milestone
 
 The Android app embeds the repository's existing Python Resource Engine and
-Resource Library using Chaquopy. It requires no Termux, Android Studio,
+Resource Library using Chaquopy 16.1.0 (Python 3.11). The build uses Android
+Gradle Plugin 8.7.3, Kotlin 2.0.21, and Gradle 8.9. It requires no Termux, Android Studio,
 laptop, or separate computer. The host binds only to the phone's Tailscale
 IPv4 address (100.64.0.0/10), not to the ordinary Wi-Fi address.
 
