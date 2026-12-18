@@ -74,7 +74,7 @@ The moved `abbotkinney/hark-lweb` workspace was inspected and its RP13-relevant 
 - The FAX baseline/capability parity patch was applied to the JavaScript StateEngine and the shared Python/JavaScript conformance vectors and tests were added.
 - The moved BlueBox Scout/Exchange/Routes/BLE fax/Switchboard/Crunch/Bell capabilities are represented as adapters over the existing RP13 engine and LWebMapRuntime. Bell responses carry a full SHA-256 digest while the legacy six-character sigil remains only a collision-prone lookup hint.
 
-The moved workspace's MCP v2 framing tool is a separate 25/32-byte outer-envelope codec with a different 12/19-byte payload and an unverified MAC field. It is not the canonical 13-byte RP13 frame codec or the Codex profile table, so it has not been silently substituted for RP13. Canoe web/android patches target the separate Canoe repository and are not applied to RP13's engine branch.
+The moved workspace's MCP v2 framing tool is ported under mcp/ with its security tests. It is a separate 25/32-byte outer-envelope codec with a different 12/19-byte payload and an unverified MAC field; it is not the canonical 13-byte RP13 frame codec or the Codex profile table, and remains an isolated inspection/composition tool. Canoe web/android patches target the separate Canoe repository and are not applied to RP13's engine branch.
 
 ## Additional integration boundaries
 
