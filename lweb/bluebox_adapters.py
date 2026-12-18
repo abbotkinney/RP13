@@ -136,7 +136,8 @@ class ExchangeEvidence:
           "nodes":[{"node_id":n.node_id,"first_seen_ms":n.first_seen_ms,"last_seen_ms":n.last_seen_ms,
                     "capabilities":n.capabilities,"uptime_s":n.uptime_s,"transports":sorted(n.transports),
                     "authorization":"not-authorized"} for n in sorted(self.nodes.values(),key=lambda x:x.node_id)],
-          "reported_paths":list(self.reported_paths),\n          "directed_links":[{"from":l.source,"to":l.target,"transport":l.transport,"heard":l.heard,
+          "reported_paths":list(self.reported_paths),
+          "directed_links":[{"from":l.source,"to":l.target,"transport":l.transport,"heard":l.heard,
              "last_heard_ms":l.last_heard_ms,"delivery_receipts":l.delivery_receipts,
              "last_receipt_ms":l.last_receipt_ms,"state":"observed-one-way" if not l.delivery_receipts else "receipt-confirmed"}
              for l in sorted(self.links.values(),key=lambda x:(x.source,x.target,x.transport))]}
