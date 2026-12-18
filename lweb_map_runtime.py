@@ -303,5 +303,52 @@ class LWebMapRuntime:
         self.revision += 1
         return self.snapshot()
 
+    def import_bluebox_exchange(self, exchange, *, host_id: int = 0):
+        """Project Exchange evidence into shared topology; never authorize or route."""
+        data = exchange.snapshot() if callable(getattr(exchange, "snapshot", None)) else exchange
+        if not isinstance(data, dict) or not isinstance(data.get("nodes"), list) or not isinstance(data.get("directed_links"), list):
+            raise TypeError("BlueBox Exchange snapshot is malformed")
+        if len(data["nodes"]) > 10000 or len(data["directed_links"]) > 20000:
+            raise ValueError("BlueBox Exchange snapshot exceeds bounds")
+        for record in data["nodes"]:
+            if not isinstance(record, dict): continue
+            try: node_id = int(record["node_id"])
+            except (KeyError, TypeError, ValueError): continue
+            if not 1 <= node_id <= 0xFFFE: continue
+            key = f"rp13:{node_id}"
+            if key not in self.nodes:
+                self.nodes[key] = {"id":key,"label":f"RP13 node {node_id}","kind":"rp13-node",
+                    "source":"bluebox-exchange","source_record_id":str(node_id),"lat":None,"lon":None,
+                    "evidence":"engine-admitted","memory":"operational","trust":"engine-admitted",
+                    "availability":"locally-observed","authorization":"not-authorized"}
+            self.nodes[key].setdefault("metadata", {}).update({
+                "blueboxCapabilities":int(record.get("capabilities",0)),
+                "blueboxTransports":list(record.get("transports") or []),
+                "blueboxLastSeenMs":record.get("last_seen_ms")})
+        for record in data["directed_links"]:
+            if not isinstance(record, dict): continue
+            try: source_id,target_id=int(record["from"]),int(record["to"])
+            except (KeyError,TypeError,ValueError): continue
+            if not (1 <= target_id <= 0xFFFE and (source_id == host_id or 1 <= source_id <= 0xFFFE)): continue
+            source = "lweb:host" if source_id == host_id else f"rp13:{source_id}"
+            target = f"rp13:{target_id}"
+            if source_id == host_id and source not in self.nodes:
+                self.nodes[source]={"id":source,"label":"LWeb host","kind":"lweb-host",
+                    "source":"bluebox-exchange","evidence":"local-transport","memory":"operational",
+                    "trust":"local","authorization":"not-authorized"}
+            if source not in self.nodes or target not in self.nodes: continue
+            transport=str(record.get("transport") or "unknown")[:32]
+            link_id=f"bluebox-heard:{source_id}:{target_id}:{transport}"
+            self.links[link_id]={"id":link_id,"from":source,"to":target,
+                "kind":"bluebox-one-way-heard","source":"bluebox-exchange","directed":True,
+                "evidence":"observed","state":"discovered","transport":transport,
+                "authorization":"not-authorized","metadata":{
+                    "heard":max(0,int(record.get("heard",0))),
+                    "deliveryReceipts":max(0,int(record.get("delivery_receipts",0))),
+                    "lastHeardMs":record.get("last_heard_ms"),
+                    "lastReceiptMs":record.get("last_receipt_ms")}}
+        self.revision += 1
+        return self.snapshot()
+
     def snapshot(self):
         return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":self.mnp_status}
