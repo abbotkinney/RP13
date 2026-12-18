@@ -123,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
             for line_number, line in enumerate(feed.iter_lines(), start=1):
                 if args.duration and time.monotonic() - start >= args.duration:
                     break
+                if line is None:
+                    continue
                 now_s = int(time.time())
                 try:
                     receipt = adapter.ingest_line(line, now_s=now_s)
