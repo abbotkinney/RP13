@@ -470,7 +470,7 @@ class RouteNode:
     """
     def __init__(self,node_id,send,*,relay_enabled=False,exchange=None,deliver=None,
                  hop_limit=6,timeout_ms=4000,direct_tries=2,flood_tries=1,seen_limit=8192):
-        if not 1<=node_id<=0xFFFE or hop_limit<1 or timeout_ms<1 or seen_limit<1:
+        if not 1<=node_id<=0xFFFE or not 1<=hop_limit<=255 or timeout_ms<1 or seen_limit<1 or direct_tries<0 or flood_tries<0:
             raise ValueError("invalid route node configuration")
         self.node_id=node_id; self.send=send; self.relay_enabled=bool(relay_enabled)
         self.exchange=exchange; self.deliver=deliver or (lambda src,frame,env:None)
@@ -482,8 +482,11 @@ class RouteNode:
     def reset_path(self,destination):
         self.paths.pop(destination,None); self.events.append(("reset",destination))
     def _new_id(self):
-        value=self.next_id; self.next_id=self.next_id%0xFFFF+1
-        return value
+        for _ in range(0xFFFF):
+            value=self.next_id
+            self.next_id=self.next_id%0xFFFF+1
+            if value not in self.pending_by_id: return value
+        raise RuntimeError("all route transaction IDs are in use")
     def _lease_gone(self,relay_id,now_ms):
         if self.exchange is None: return False
         node=getattr(self.exchange,"nodes",{}).get(relay_id)
