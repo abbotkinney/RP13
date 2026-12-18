@@ -71,32 +71,45 @@ class APRSISReadOnlyClient:
         sock = self._connector((self.host, self.port), self.timeout)
         try:
             sock.sendall(self.login_line)
+            sock.settimeout(1.0)
             self._socket = sock
-            self._reader = sock.makefile("rb")
         except Exception:
             sock.close()
             raise
         return self
 
-    def iter_lines(self) -> Iterator[bytes]:
-        if self._reader is None:
+    def iter_lines(self) -> Iterator[bytes | None]:
+        """Yield CR/LF lines; yield None every second when the feed is idle."""
+        if self._socket is None:
             raise RuntimeError("connect() must be called before reading")
+        buffer = bytearray()
         while True:
-            line = self._reader.readline(513)
-            if not line:
+            try:
+                chunk = self._socket.recv(1024)
+            except socket.timeout:
+                yield None
+                continue
+            if not chunk:
+                if buffer:
+                    raise ValueError("APRS-IS connection ended mid-line")
                 return
-            if len(line) > 512:
-                raise ValueError("APRS-IS line exceeds 512 bytes including CR/LF")
-            if not line.endswith(b"\r\n"):
-                raise ValueError("APRS-IS server line is not CR/LF terminated")
-            yield line
+            buffer.extend(chunk)
+            while True:
+                boundary = buffer.find(b"\r\n")
+                if boundary < 0:
+                    if len(buffer) > 512:
+                        raise ValueError("APRS-IS line exceeds 512 bytes including CR/LF")
+                    break
+                line_end = boundary + 2
+                if line_end > 512:
+                    raise ValueError("APRS-IS line exceeds 512 bytes including CR/LF")
+                line = bytes(buffer[:line_end])
+                del buffer[:line_end]
+                yield line
 
     def close(self) -> None:
-        reader, sock = self._reader, self._socket
-        self._reader = None
+        sock = self._socket
         self._socket = None
-        if reader is not None:
-            reader.close()
         if sock is not None:
             sock.close()
 
