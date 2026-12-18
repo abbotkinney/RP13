@@ -328,3 +328,123 @@ def audio_seize_tone(ms=120,amplitude=9000):
 def content_digest(content):
     """Full SHA-256 content identity; do not use the legacy 30-bit sigil as authority."""
     return hashlib.sha256(bytes(content)).hexdigest()
+
+@dataclass
+class PendingRoute:
+    destination:int
+    frame:bytes
+    deadline_ms:int=0
+    direct_left:int=2
+    flood_left:int=1
+    mode:str=""
+    attempts:list=field(default_factory=list)
+    active_ids:set=field(default_factory=set)
+
+class RouteNode:
+    """End-to-end route discovery and retry state machine.
+
+    Each transmission attempt receives a fresh message ID so relay duplicate
+    suppression cannot suppress a later retry. A missing report is unconfirmed,
+    never proof that a link failed. RP13 v1 path IDs are still unauthenticated
+    claims and must not grant relay authorization.
+    """
+    def __init__(self,node_id,send,*,relay_enabled=False,exchange=None,deliver=None,
+                 hop_limit=6,timeout_ms=4000,direct_tries=2,flood_tries=1,seen_limit=8192):
+        if not 1<=node_id<=0xFFFE or hop_limit<1 or timeout_ms<1 or seen_limit<1:
+            raise ValueError("invalid route node configuration")
+        self.node_id=node_id; self.send=send; self.relay_enabled=bool(relay_enabled)
+        self.exchange=exchange; self.deliver=deliver or (lambda src,frame,env:None)
+        self.hop_limit=hop_limit; self.timeout_ms=timeout_ms
+        self.direct_tries=direct_tries; self.flood_tries=flood_tries
+        self.paths={}; self.pending={}; self.pending_by_id={}
+        self.seen=OrderedDict(); self.delivered=OrderedDict()
+        self.seen_limit=seen_limit; self.next_id=1; self.events=[]
+    def reset_path(self,destination):
+        self.paths.pop(destination,None); self.events.append(("reset",destination))
+    def _new_id(self):
+        value=self.next_id; self.next_id=self.next_id%0xFFFF+1
+        return value
+    def _lease_gone(self,relay_id,now_ms):
+        if self.exchange is None: return False
+        node=getattr(self.exchange,"nodes",{}).get(relay_id)
+        return node is None or int(now_ms)-getattr(node,"last_seen_ms",0)>=getattr(self.exchange,"lease_ms",45000)
+    def message(self,destination,frame,now_ms):
+        raw=bytes(frame)
+        if not 1<=destination<=0xFFFE or destination==self.node_id or len(raw)!=13 or codec.decode(raw,strict=False) is None:
+            raise ValueError("valid destination and canonical RP13 frame required")
+        pending=PendingRoute(destination,raw,direct_left=self.direct_tries,flood_left=self.flood_tries)
+        self.pending[id(pending)]=pending
+        return self._attempt(pending,int(now_ms))
+    def _attempt(self,p,now_ms):
+        path=self.paths.get(p.destination)
+        note={}
+        if path and p.direct_left>0 and self._lease_gone(path[0],now_ms):
+            note["skipped_direct"]=True; p.direct_left=0
+        if path and p.direct_left>0:
+            p.direct_left-=1; p.mode="direct"
+            env=RouteEnvelope(ROUTE_DIRECT,self.node_id,p.destination,self._new_id(),len(path)+1,list(path),frame=p.frame)
+        elif p.flood_left>0:
+            p.flood_left-=1; p.mode="flood"
+            env=RouteEnvelope(ROUTE_FLOOD,self.node_id,p.destination,self._new_id(),self.hop_limit,[],frame=p.frame)
+        else:
+            self.pending.pop(id(p),None); self.events.append(("unconfirmed",p.destination))
+            return {"mode":"unconfirmed","why":"no destination report; no link is blamed",**note}
+        mid=env.message_id; p.active_ids.add(mid); self.pending_by_id[mid]=p
+        p.deadline_ms=now_ms+self.timeout_ms; p.attempts.append(p.mode)
+        self.events.append((p.mode,p.destination,mid)); self.send(env.pack())
+        return {"msg_id":mid,"mode":p.mode,**note}
+    def tick(self,now_ms):
+        due=[]
+        unique={id(p):p for p in self.pending.values()}
+        for p in unique.values():
+            if now_ms>=p.deadline_ms: due.append(self._attempt(p,int(now_ms)))
+        return due
+    def receive(self,raw,now_ms):
+        try: env=RouteEnvelope.unpack(raw)
+        except (ValueError,IndexError,struct.error): return None
+        if env.destination==self.node_id:
+            if env.kind==ROUTE_REPORT:
+                p=self.pending_by_id.pop(env.message_id,None)
+                if p is None or p.destination!=env.source: return None
+                for mid in list(p.active_ids): self.pending_by_id.pop(mid,None)
+                self.pending.pop(id(p),None)
+                old=self.paths.get(p.destination)
+                if env.forward_path is None:
+                    if p.mode!="direct" or old is None: return None
+                    learned=list(old)
+                else: learned=list(env.forward_path)
+                self.paths[p.destination]=learned
+                if self.exchange is not None and hasattr(self.exchange,"observe_path"):
+                    self.exchange.observe_path([self.node_id]+learned+[p.destination],now_ms=int(now_ms))
+                self.events.append(("confirmed",p.destination,env.message_id,learned))
+                return {"confirmed":env.message_id,"path":learned,"attempts":list(p.attempts)}
+            if env.kind not in (ROUTE_FLOOD,ROUTE_DIRECT): return None
+            key=(env.source,env.message_id)
+            prior=self.delivered.get(key)
+            if prior is not None:
+                report=prior
+            else:
+                try: self.deliver(env.source,env.frame,env)
+                except Exception: return None
+                forward=list(env.path) if env.kind==ROUTE_FLOOD else None
+                report=RouteEnvelope(ROUTE_REPORT,self.node_id,env.source,env.message_id,
+                                     self.hop_limit,[],forward,b"").pack()
+                self.delivered[key]=report
+                while len(self.delivered)>self.seen_limit: self.delivered.popitem(last=False)
+            self.send(report)
+            return {"delivered":env.message_id,"duplicate":prior is not None}
+        if not self.relay_enabled or env.source==self.node_id or env.hops_left<=1: return None
+        if env.kind==ROUTE_DIRECT:
+            if not env.path or env.path[0]!=self.node_id: return None
+            path=env.path[1:]
+        elif env.kind in (ROUTE_FLOOD,ROUTE_REPORT):
+            key=(env.kind,env.source,env.message_id)
+            if key in self.seen or self.node_id in env.path or len(env.path)>=ROUTE_MAX_PATH: return None
+            self.seen[key]=None
+            while len(self.seen)>self.seen_limit: self.seen.popitem(last=False)
+            path=env.path+[self.node_id]
+        else: return None
+        forwarded=RouteEnvelope(env.kind,env.source,env.destination,env.message_id,
+                                env.hops_left-1,path,env.forward_path,env.frame)
+        self.send(forwarded.pack()); return "relayed"
+
