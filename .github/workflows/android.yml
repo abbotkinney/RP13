@@ -7,12 +7,24 @@ on:
       - "android/**"
       - "lweb_resource_engine.py"
       - "lweb_resource_library.py"
+      - "rp13_codec.py"
+      - "rp13_engine.py"
+      - "rp13_state_engine.py"
+      - "lweb_map_runtime.py"
+      - "gen_anchors.py"
+      - "tests/test_android_map_host.py"
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "android/**"
       - "lweb_resource_engine.py"
       - "lweb_resource_library.py"
+      - "rp13_codec.py"
+      - "rp13_engine.py"
+      - "rp13_state_engine.py"
+      - "lweb_map_runtime.py"
+      - "gen_anchors.py"
+      - "tests/test_android_map_host.py"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -24,6 +36,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify RP13 map projection used by Android host
+        run: python -m unittest discover -s tests -p "test_android_map_host.py" -v
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

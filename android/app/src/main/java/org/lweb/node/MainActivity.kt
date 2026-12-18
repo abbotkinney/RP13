@@ -1,10 +1,12 @@
 package org.lweb.node
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -18,6 +20,10 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    companion object {
+        private const val BLE_PERMISSION_REQUEST = 1302
+    }
+
     private lateinit var status: TextView
     private lateinit var hostInput: EditText
     private var ownTailnetAddress: String? = null
@@ -31,7 +37,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(content) }
         content.addView(TextView(this).apply { text = "LWeb Node"; textSize = 28f })
         content.addView(TextView(this).apply {
-            text = "Private two-phone resource network"; textSize = 16f
+            text = "Private two-phone resource and RP13 network"; textSize = 16f
         })
 
         ownTailnetAddress = TailnetAddress.find()
@@ -56,19 +62,27 @@ class MainActivity : Activity() {
         })
 
         content.addView(Button(this).apply {
-            text = "Start LWeb Host on This Phone"
+            text = "Copy Canoe map address"
             setOnClickListener {
                 val address = TailnetAddress.find()
-                if (address == null) {
-                    status.text = "Cannot start: Tailscale IPv4 address not found."
-                    return@setOnClickListener
-                }
-                ownTailnetAddress = address
-                val serviceIntent = Intent(this@MainActivity, LWebHostService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
-                else startService(serviceIntent)
-                status.text = "Starting read-only LWeb host at " + address + ":" + LWebHostService.PORT
+                if (address != null) {
+                    val mapUrl = "http://" + address + ":" + LWebHostService.PORT + "/map"
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("LWeb node map", mapUrl))
+                    status.text = "Copied " + mapUrl + ". Open it in Canoe on the other phone."
+                } else status.text = "No Tailscale IPv4 address detected."
             }
+        })
+
+        content.addView(Button(this).apply {
+            text = "Start LWeb Node + BLE"
+            setOnClickListener { requestBlePermissionsAndStart() }
+        })
+
+        content.addView(TextView(this).apply {
+            text = "Nearby phones exchange canonical 13-byte RP13 HELLO frames over an LWeb-owned BLE GATT service. The map is served privately over Tailscale. BLE uses documented Android APIs and does not impersonate Apple or Google beacon services."
+            textSize = 13f
+            setPadding(0, 18, 0, 0)
         })
 
         content.addView(TextView(this).apply {
@@ -86,11 +100,60 @@ class MainActivity : Activity() {
             setOnClickListener { checkHost() }
         })
         content.addView(TextView(this).apply {
-            text = "First milestone is read-only: health, catalog and resource retrieval. Remote writes are disabled. The server binds only to the Tailscale IPv4 interface. RP13 frames are unchanged."
+            text = "Tailnet APIs are read-only. RP13 frame ingress is loopback-only for the native BLE adapter. A peer label is attribution, not authentication."
             textSize = 13f
             setPadding(0, 24, 0, 0)
         })
         setContentView(scroll)
+    }
+
+    private fun requestBlePermissionsAndStart() {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            mutableListOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_ADVERTISE,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ).also {
+                if (Build.VERSION.SDK_INT >= 33) it.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        val missing = required.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), BLE_PERMISSION_REQUEST)
+        } else {
+            startLWebHost()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == BLE_PERMISSION_REQUEST) {
+            val denied = grantResults.any { it != PackageManager.PERMISSION_GRANTED }
+            if (denied) {
+                status.text = "Bluetooth permissions are required for the LWeb BLE node. Grant them and start again."
+                return
+            }
+            startLWebHost()
+        }
+    }
+
+    private fun startLWebHost() {
+        val address = TailnetAddress.find()
+        if (address == null) {
+            status.text = "Cannot start: Tailscale IPv4 address not found."
+            return
+        }
+        ownTailnetAddress = address
+        val serviceIntent = Intent(this, LWebHostService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+        status.text = "Starting LWeb node at " + address + ":" + LWebHostService.PORT + " with BLE discovery."
     }
 
     private fun isTailnetIpv4(value: String): Boolean {
