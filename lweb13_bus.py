@@ -13,6 +13,7 @@ from pathlib import Path
 
 import websockets
 from rp13_codec import decode
+from lora_link_gateway import LoRaLinkGateway
 
 CLIENTS = set()
 TOPOLOGY_CLIENTS = set()
@@ -25,6 +26,10 @@ INGRESS_TRANSPORT = "udp"
 SERIAL_SOURCE_ADDR = ("127.0.0.1", 9151)
 SERIAL_PEER_ID = None
 SERIAL_INGRESS_TRANSPORT = "rf"
+LORA_GATEWAY = None
+LORA_RETRY_TASK = None
+FAX_BRIDGE = None
+FAX_COLLECTOR = None
 
 
 def valid(frame):
@@ -42,9 +47,76 @@ async def fanout(frame):
         CLIENTS.discard(ws)
 
 
+def publish_topology_resource():
+    """Persist the current topology graph as a normal LWeb resource."""
+    if RUNTIME is None or RUNTIME.resource_engine is None:
+        return None
+    resources = RUNTIME.resource_engine
+    name = "lweb://system/topology/current.json"
+    rid = resources.rid_for(name)
+    versions = resources.manifests.get(rid, [])
+    revision = max((item.revision for item in versions), default=0) + 1
+    body = json.dumps(RUNTIME.snapshot(), separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return resources.publish_local(
+        name=name, body=body, revision=revision, media_type="application/json",
+        issued_at=int(time.time()), publisher="rp13-host",
+    )
+
+
+def record_resource_manifest(manifest, source_node_id=None):
+    """Project a committed LWeb resource into the shared topology graph."""
+    if RUNTIME is None:
+        return
+    resource_id = f"resource:{manifest.rid}"
+    RUNTIME.nodes[resource_id] = {
+        "id": resource_id, "label": manifest.canonical_name,
+        "kind": "lweb-resource", "source": "lweb-resource-engine",
+        "source_record_id": manifest.rid, "evidence": "resolved",
+        "memory": "operational", "trust": "local-publisher",
+        "availability": "found-local-current", "authorization": "not-authorized",
+        "metadata": {"rid": manifest.rid, "cid": manifest.cid,
+                     "revision": manifest.revision, "mediaType": manifest.media_type,
+                     "publisher": manifest.publisher, "size": manifest.size},
+    }
+    if source_node_id is not None and f"rp13:{source_node_id}" in RUNTIME.nodes:
+        link_id = f"rp13-resource:{source_node_id}:{manifest.rid}"
+        RUNTIME.links[link_id] = {
+            "id": link_id, "from": f"rp13:{source_node_id}", "to": resource_id,
+            "kind": "rp13-resource-publication", "source": "lweb-resource-engine",
+            "evidence": "resolved", "authorization": "not-authorized",
+        }
+    RUNTIME.revision += 1
+
+
+def ingest_fax_frame(frame, source_node_id, now_ms):
+    """Publish a WEFAX image only after a complete source-attributed RP13 transfer."""
+    if FAX_BRIDGE is None or FAX_COLLECTOR is None:
+        return None
+    from stateless_fax_bridge import FaxTransferError
+    try:
+        transfer = FAX_COLLECTOR.ingest_frame(frame, source_node_id=source_node_id, now_ms=now_ms)
+        if transfer is None:
+            return None
+        manifest = FAX_BRIDGE.receive_and_publish(
+            transfer=transfer,
+            resource_path=f"fax/node-{transfer.sender_node_id}/latest.bin",
+            now_ms=now_ms,
+        )
+        record_resource_manifest(manifest, transfer.sender_node_id)
+        print("LWEB FAX PUBLISHED", manifest.canonical_name, manifest.cid)
+        return manifest
+    except (FaxTransferError, ValueError) as exc:
+        print("LWEB FAX DROP", exc)
+        return None
+
+
 async def publish_topology():
     if RUNTIME is None:
         return
+    try:
+        publish_topology_resource()
+    except Exception as exc:
+        print("LWEB TOPOLOGY RESOURCE ERROR", exc)
     payload = json.dumps(RUNTIME.snapshot(), separators=(",", ":"), sort_keys=True)
     for queue in tuple(TOPOLOGY_CLIENTS):
         if queue.full():
@@ -99,12 +171,42 @@ class UDPProtocol(asyncio.DatagramProtocol):
                         node["transports"] = sorted(transports)
                         node["transport_provenance"] = "explicit-host-ingress-configuration"
                 if outcome is not None and outcome.opcode in (0x21, 0x23):
-                    RUNTIME.resolve_resource(
-                        result.engine_result, now_s=int(time.time())
-                    )
+                    RUNTIME.resolve_resource(result.engine_result, now_s=int(time.time()))
+                if outcome is not None and outcome.opcode in (0x01, 0x12):
+                    ingest_fax_frame(data, outcome.node_id, now_ms=int(time.time() * 1000))
                 asyncio.create_task(publish_topology())
         print("UDP RX", addr, "opcode=0x%02x" % data[0])
         asyncio.create_task(fanout(data))
+
+
+def lora_frame_received(frame, source_node_id, address):
+    """Feed a validated link DATA payload into the canonical RP13 runtime."""
+    if RUNTIME is not None:
+        now_ms = int(asyncio.get_running_loop().time() * 1000)
+        result = RUNTIME.process_frame(frame, now_ms=now_ms,
+                                       peer_context={"node_id": source_node_id})
+        if result.engine_result.accepted:
+            outcome = result.engine_result.outcome
+            if outcome is not None and outcome.node_id is not None:
+                node = RUNTIME.nodes.get(f"rp13:{outcome.node_id}")
+                if node is not None:
+                    transports = set(node.get("transports") or [])
+                    transports.add("rf")
+                    node["transports"] = sorted(transports)
+                    node["transport_provenance"] = "lora-link-envelope-source-id"
+            if outcome is not None and outcome.opcode in (0x21, 0x23):
+                RUNTIME.resolve_resource(result.engine_result, now_s=int(time.time()))
+            if outcome is not None and outcome.opcode in (0x01, 0x12):
+                ingest_fax_frame(frame, outcome.node_id, now_ms=int(time.time() * 1000))
+            asyncio.create_task(publish_topology())
+    asyncio.create_task(fanout(frame))
+
+
+async def lora_retry_loop():
+    while True:
+        await asyncio.sleep(0.25)
+        if LORA_GATEWAY is not None:
+            LORA_GATEWAY.retry_due()
 
 
 async def ws_handler(ws):
@@ -116,6 +218,12 @@ async def ws_handler(ws):
                 print("WS DROP: expected valid 13-byte binary RP13 frame")
                 continue
             UDP_TRANSPORT.sendto(msg, ("127.0.0.1", 9150))
+            if LORA_GATEWAY is not None:
+                for peer_id in tuple(LORA_GATEWAY.known_peers):
+                    try:
+                        LORA_GATEWAY.send_frame(peer_id, msg)
+                    except (KeyError, RuntimeError, ValueError) as exc:
+                        print("LORA TX SKIP", peer_id, exc)
     finally:
         CLIENTS.discard(ws)
         print("RP13 binary WebSocket client left")
@@ -151,7 +259,7 @@ def create_runtime(args):
     from lweb_resource_library import LWebResourceLibrary
     from lweb_map_runtime import LWebMapRuntime
 
-    global RESOURCE_LIBRARY
+    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR
     anchors = Path(args.anchors).read_bytes()
     rp13 = UnifiedRP13Engine(anchors)
     RESOURCE_LIBRARY = LWebResourceLibrary(args.resource_store)
@@ -174,11 +282,17 @@ def create_runtime(args):
                 int(item["node_id"]), int(item["page_id"]),
                 int(item["slot_id"]), str(item["name"]),
             )
-    return LWebMapRuntime(rp13, resources)
+    if "system" not in resources.namespaces:
+        resources.register_namespace("system", allow_unsigned=True)
+    runtime = LWebMapRuntime(rp13, resources)
+    from stateless_fax_bridge import StatelessFaxResourceBridge, FaxTransferCollector
+    FAX_BRIDGE = StatelessFaxResourceBridge(runtime, namespace_authority="system", publisher_id="rp13-host")
+    FAX_COLLECTOR = FaxTransferCollector()
+    return runtime
 
 
 async def main(args):
-    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT
+    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
     loop = asyncio.get_running_loop()
     INGRESS_TRANSPORT = args.ingress_transport
     SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
@@ -189,11 +303,22 @@ async def main(args):
         UDPProtocol, local_addr=(args.udp_host, 9150)
     )
     UDP_TRANSPORT = transport
+    if args.lora_link_port > 0:
+        LORA_GATEWAY = LoRaLinkGateway(args.lora_node_id, lora_frame_received)
+        lora_transport, _ = await loop.create_datagram_endpoint(
+            lambda: LORA_GATEWAY, local_addr=(args.lora_link_host, args.lora_link_port)
+        )
+        LORA_RETRY_TASK = asyncio.create_task(lora_retry_loop())
+        print("RP13 LoRa link envelope: UDP %s:%d | local node %d" %
+              (args.lora_link_host, args.lora_link_port, args.lora_node_id))
+    else:
+        lora_transport = None
     print(
         "RP13 binary bus: UDP %s:9150 | WS %s:%d"
         % (args.udp_host, args.ws_host, args.ws_port)
     )
     if RUNTIME is not None:
+        publish_topology_resource()
         print(
             "LWeb topology feed: WS %s:%d (read-only JSON snapshots)"
             % (args.topology_host, args.topology_port)
@@ -214,6 +339,14 @@ async def main(args):
                 ):
                     await asyncio.Future()
     finally:
+        if LORA_RETRY_TASK is not None:
+            LORA_RETRY_TASK.cancel()
+            try:
+                await LORA_RETRY_TASK
+            except asyncio.CancelledError:
+                pass
+        if lora_transport is not None:
+            lora_transport.close()
         transport.close()
         if RESOURCE_LIBRARY is not None:
             RESOURCE_LIBRARY.close()
@@ -230,6 +363,11 @@ if __name__ == "__main__":
                         help="persistent local SQLite/content-addressed resource directory")
     parser.add_argument("--topology-host", default="127.0.0.1")
     parser.add_argument("--topology-port", type=int, default=8766)
+    parser.add_argument("--lora-link-host", default="127.0.0.1")
+    parser.add_argument("--lora-link-port", type=int, default=9152,
+                        help="software LoRa-envelope datagram ingress; set 0 to disable")
+    parser.add_argument("--lora-node-id", type=int, default=1,
+                        help="this host's RP13 LoRa link-layer node ID")
     parser.add_argument("--serial-source-host", default="127.0.0.1")
     parser.add_argument("--serial-source-port", type=int, default=9151)
     parser.add_argument("--serial-peer-id", type=int, help="fixed peer identity for a single-node serial RF link")
