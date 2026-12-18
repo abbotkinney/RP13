@@ -714,7 +714,6 @@ class BellService:
     def beacon(self,now_ms,*,uptime_s=0):
         hello=codec.pack_hello(self.node_id,codec.CAP_WEB,self.engine.anchor_hash,int(uptime_s)&0xFFFFFFFF)
         page=codec.pack_web_open(BELL_PAGE,BELL_TEMPLATE,self.node_id,0,0,"BELL")
-        self.runtime.process_frame(hello,now_ms=int(now_ms),peer_context={"node_id":self.node_id})
         self.runtime.process_frame(page,now_ms=int(now_ms),peer_context={"node_id":self.node_id})
         return [hello,page]
     def ring(self,short_sigil,now_ms,*,wait_ms=3000):
