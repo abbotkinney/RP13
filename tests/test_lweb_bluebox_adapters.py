@@ -8,7 +8,7 @@ from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
     RouteForwarder, RouteNode, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
     audio_demodulate_pcm, audio_modulate_pcm, audio_receive_pcm, audio_seize_tone, build_ble_advert,
-    content_digest, framebuffer_hash,
+    BellContentStore, content_digest, framebuffer_hash,
 )
 
 class BlueBoxUnifiedAdapterTests(unittest.TestCase):
@@ -166,6 +166,32 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         score = ex.score(8, 1000)
         self.assertIsNone(score["delivery_reliability"])
         self.assertEqual(ex.role(8, 1000), "leaf")
+
+    def test_ble_same_page_can_repeat_without_stale_completion(self):
+        company = 0x1234
+        frames = [codec.pack_hello(7, codec.CAP_FAX, 0, 1)]
+        rows = [bytes([r]) * 10 for r in range(60)]
+        frames += [codec.pack_fax_delta(r, rows[r]) for r in range(60)]
+        hydrator = BLEFaxHydrator()
+        result = None
+        for seq, frame in enumerate(frames):
+            result = hydrator.hear(build_ble_advert(frame, 22, seq, company_id=company),
+                                   company_id=company, sender_hint=7)
+        self.assertEqual(result, b"".join(rows))
+        result = None
+        for seq, frame in enumerate(frames):
+            result = hydrator.hear(build_ble_advert(frame, 22, seq, company_id=company),
+                                   company_id=company, sender_hint=7)
+        self.assertEqual(result, b"".join(rows))
+
+    def test_bell_store_uses_full_digest_and_checks_reassembly(self):
+        store = BellContentStore(max_items=4, max_bytes=4096)
+        content = b"hello " * 300
+        digest = store.offer(content)
+        self.assertEqual(len(digest), 64)
+        self.assertEqual(BellContentStore.assemble(digest, store.chunks(digest, chunk_bytes=100)), content)
+        with self.assertRaises(ValueError):
+            BellContentStore.assemble(digest, [b"tampered"])
 
     def test_content_digest_is_full_sha256(self):
         self.assertEqual(len(content_digest(b"payload")), 64)
