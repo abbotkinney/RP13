@@ -224,7 +224,7 @@ def main(argv):
     template = (root / "offline-map-template.html").read_text()
     core = (root / "topology-core.js").read_text()
     core = core.replace("export const ", "const ").replace("export function ", "function ")
-    core += "\\nwindow.LWebTopology={buildTopology,findPath,edgeState,evidenceGrade,renderOpacity};\\n"
+    core += "\nwindow.LWebTopology={buildTopology,findPath,edgeState,evidenceGrade,renderOpacity};\n"
     page = template.replace("/*TOPOLOGY_DATA*/{}", json.dumps(doc, separators=(",", ":")).replace("</", "<\\/"))
     page = page.replace("/*TOPOLOGY_CORE*/", core)
     (root / "offline-map.html").write_text(page)
