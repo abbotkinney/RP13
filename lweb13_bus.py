@@ -291,6 +291,74 @@ def create_runtime(args):
     return runtime
 
 
+def start_reticulum(args, loop):
+    """Optionally attach the existing Reticulum resource adapter to this host."""
+    global RETICULUM_INSTANCE, RETICULUM_ADAPTER
+    if not args.reticulum_config_dir:
+        return None
+    if RUNTIME is None:
+        raise RuntimeError("Reticulum resource transport requires --anchors and the LWeb runtime")
+    if not args.reticulum_identity:
+        raise ValueError("--reticulum-identity is required with --reticulum-config-dir")
+
+    import RNS
+    from lweb_reticulum_adapter import LWebReticulumAdapter
+
+    RETICULUM_INSTANCE = RNS.Reticulum(configdir=args.reticulum_config_dir)
+    identity = RNS.Identity.from_file(args.reticulum_identity)
+    if identity is None:
+        raise RuntimeError("could not load the persistent Reticulum identity")
+
+    trusted_peers = {}
+    if args.reticulum_trusted_peers:
+        peer_data = json.loads(Path(args.reticulum_trusted_peers).read_text(encoding="utf-8"))
+        if not isinstance(peer_data, dict):
+            raise ValueError("Reticulum trusted-peers file must be a JSON object")
+        for identity_hex, publisher_id in peer_data.items():
+            try:
+                peer_hash = bytes.fromhex(identity_hex)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("trusted Reticulum identity keys must be hex strings") from exc
+            trusted_peers[peer_hash] = str(publisher_id)
+
+    def received(receipt):
+        def apply_receipt():
+            record_resource_manifest(receipt.manifest)
+            asyncio.create_task(publish_topology())
+        loop.call_soon_threadsafe(apply_receipt)
+
+    def established(link):
+        def export_topology():
+            try:
+                RETICULUM_ADAPTER.send_resource(
+                    link, "lweb://system/topology/current.json"
+                )
+                print("RETICULUM LWEB TOPOLOGY EXPORT STARTED")
+            except Exception as exc:
+                print("RETICULUM RESOURCE EXPORT SKIPPED", exc)
+        loop.call_soon_threadsafe(export_topology)
+
+    RETICULUM_ADAPTER = LWebReticulumAdapter(
+        RUNTIME.resource_engine,
+        namespace_authority=args.reticulum_namespace,
+        publisher_id=args.reticulum_publisher_id,
+        identity=identity,
+        trusted_peers=trusted_peers,
+        rns=RNS,
+        on_receive=received,
+        on_link=established,
+    )
+    RETICULUM_ADAPTER.start(announce=not args.reticulum_no_announce)
+    if args.reticulum_destination:
+        destination_hash = bytes.fromhex(args.reticulum_destination)
+        RETICULUM_ADAPTER.connect(destination_hash)
+    print(
+        "LWeb Reticulum resource transport active | namespace=%s | trusted peers=%d"
+        % (args.reticulum_namespace, len(trusted_peers))
+    )
+    return RETICULUM_ADAPTER
+
+
 async def main(args):
     global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
     loop = asyncio.get_running_loop()
@@ -319,6 +387,7 @@ async def main(args):
     )
     if RUNTIME is not None:
         publish_topology_resource()
+        start_reticulum(args, loop)
         print(
             "LWeb topology feed: WS %s:%d (read-only JSON snapshots)"
             % (args.topology_host, args.topology_port)
@@ -368,6 +437,13 @@ if __name__ == "__main__":
                         help="software LoRa-envelope datagram ingress; set 0 to disable")
     parser.add_argument("--lora-node-id", type=int, default=1,
                         help="this host's RP13 LoRa link-layer node ID")
+    parser.add_argument("--reticulum-config-dir", help="optional existing Reticulum config directory")
+    parser.add_argument("--reticulum-identity", help="persistent Reticulum identity file")
+    parser.add_argument("--reticulum-trusted-peers", help="JSON map of 16-byte identity-hash hex to allowed LWeb publisher ID")
+    parser.add_argument("--reticulum-namespace", default="system")
+    parser.add_argument("--reticulum-publisher-id", default="rp13-host")
+    parser.add_argument("--reticulum-destination", help="optional 16-byte Reticulum destination hash to connect on startup")
+    parser.add_argument("--reticulum-no-announce", action="store_true")
     parser.add_argument("--serial-source-host", default="127.0.0.1")
     parser.add_argument("--serial-source-port", type=int, default=9151)
     parser.add_argument("--serial-peer-id", type=int, help="fixed peer identity for a single-node serial RF link")
