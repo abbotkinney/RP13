@@ -51,6 +51,7 @@ class BleRp13Transport(private val context: Context) {
     private var adapter: BluetoothAdapter? = null
     private var server: BluetoothGattServer? = null
     private val clients = ConcurrentHashMap<String, BluetoothGatt>()
+    private val peerNodeIds = ConcurrentHashMap<String, Int>()
     private val connecting = ConcurrentHashMap.newKeySet<String>()
     private val writing = ConcurrentHashMap.newKeySet<String>()
     private val outbound = ConcurrentHashMap<String, ConcurrentLinkedQueue<ByteArray>>()
@@ -68,6 +69,7 @@ class BleRp13Transport(private val context: Context) {
     private val serverCallback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                peerNodeIds.remove(device.address)
                 android.util.Log.i("LWebBLE", "GATT peer disconnected: " + device.address)
             }
         }
@@ -93,7 +95,13 @@ class BleRp13Transport(private val context: Context) {
                 server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
             }
             val frame = value.copyOf()
-            thread(name = "lweb-ble-frame-ingress") { postReceivedFrame(frame) }
+            val opcode = frame[0].toInt() and 0x3f
+            if (opcode == 0x01) {
+                val nodeId = ((frame[1].toInt() and 0xff) shl 8) or (frame[2].toInt() and 0xff)
+                if (nodeId in 1..0xfffe) peerNodeIds[device.address] = nodeId
+            }
+            val sourceNodeId = peerNodeIds[device.address]
+            thread(name = "lweb-ble-frame-ingress") { postReceivedFrame(frame, sourceNodeId) }
         }
     }
 
@@ -288,7 +296,7 @@ class BleRp13Transport(private val context: Context) {
         }
     }
 
-    private fun postReceivedFrame(frame: ByteArray) {
+    private fun postReceivedFrame(frame: ByteArray, sourceNodeId: Int?) {
         var connection: HttpURLConnection? = null
         try {
             connection = URL(LOCAL_INGRESS).openConnection() as HttpURLConnection
@@ -297,6 +305,7 @@ class BleRp13Transport(private val context: Context) {
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/octet-stream")
+            if (sourceNodeId != null) connection.setRequestProperty("X-LWeb-Transport-Peer", sourceNodeId.toString())
             connection.setFixedLengthStreamingMode(frame.size)
             connection.outputStream.use { it.write(frame) }
             connection.inputStream.close()
@@ -319,6 +328,7 @@ class BleRp13Transport(private val context: Context) {
         presenceTask = null
         scheduler.shutdownNow()
         clients.clear()
+        peerNodeIds.clear()
         connecting.clear()
         writing.clear()
         outbound.clear()
