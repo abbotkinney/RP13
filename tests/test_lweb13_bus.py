@@ -130,7 +130,7 @@ class LWebLoRaFaxIngressTests(__import__("unittest").IsolatedAsyncioTestCase):
                 self.assertEqual(resolved.body, b"".join(bytes([row]) * 10 for row in range(60)))
                 resource_node = runtime.nodes[f"resource:{resolved.rid}"]
                 self.assertEqual(resource_node["kind"], "lweb-resource")
-                self.assertIn("rp13-resource-publication:9", "rp13-resource-publication:9")
+                self.assertIn(f"rp13-resource:9:{resolved.rid}", runtime.links)
             finally:
                 lweb13_bus.RUNTIME = previous_runtime
                 lweb13_bus.RESOURCE_LIBRARY.close()
