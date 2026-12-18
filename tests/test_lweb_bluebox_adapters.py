@@ -1,4 +1,5 @@
 import unittest
+import struct
 from types import SimpleNamespace
 
 import rp13_codec as codec
@@ -44,10 +45,9 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         forwarded = relay.forward(decoded)
         self.assertEqual(forwarded.path, [2])
         self.assertIsNone(relay.forward(decoded))
-        malformed = bytearray(env.pack())
-        malformed[10] = 0
+        malformed = b"BR" + struct.pack(">BBHHHBB", 1, ROUTE_FLOOD, 1, 9, 12, 0, 1) + b"\\x00\\x02" + frame
         with self.assertRaises(ValueError):
-            RouteEnvelope.unpack(bytes(malformed))
+            RouteEnvelope.unpack(malformed)
 
     def test_report_same_marker_and_report_path(self):
         same = RouteEnvelope(ROUTE_REPORT, 9, 1, 4, 2, [], None, b"")
@@ -68,6 +68,14 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
             advert = build_ble_advert(frame, 21, seq, company_id=company)
             result = hydrator.hear(advert, company_id=company, sender_hint=7)
         self.assertEqual(result, b"".join(rows))
+        # Reusing a page number with a new HELLO generation must not return stale content.
+        newer = [codec.pack_hello(7, codec.CAP_FAX, 0, 1)]
+        newer_rows = [bytes([255-r]) * 10 for r in range(60)]
+        newer += [codec.pack_fax_delta(r, newer_rows[r]) for r in range(60)]
+        for seq, frame in enumerate(newer):
+            advert = build_ble_advert(frame, 21, seq, company_id=company)
+            result = hydrator.hear(advert, company_id=company, sender_hint=7)
+        self.assertEqual(result, b"".join(newer_rows))
 
     def test_switchboard_requires_exact_receiver_baseline_confirmation(self):
         sb = FaxSwitchboard(7, self.anchors, codec.CAP_FAX)
