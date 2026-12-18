@@ -169,7 +169,7 @@ function panel(s) {
   m.textContent = s.simulated ? "simulated" : "live"; m.className = "badge " + (s.simulated ? "sim" : "live");
   document.getElementById("meta").textContent =
     `rev ${s.revision} · ${s.nodes.length} nodes · ${s.links.length} links · ` +
-    `${s.stats.admitted}/${s.stats.frames} frames admitted`;
+    `${s.stats.admitted} admitted · ${s.stats.frames - s.stats.admitted - s.stats.dropped} fax rows staged · ${s.stats.dropped} dropped`;
   const box = document.getElementById("nodes"); box.replaceChildren();
   for (const n of [...s.nodes].sort((a,b) => b.score.total - a.score.total)) {
     const d = el("div", "node" + (n.id === sel ? " sel" : ""));
