@@ -18,6 +18,7 @@ CLIENTS = set()
 TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
 RUNTIME = None
+RESOURCE_LIBRARY = None
 PEER_IDS = {}
 AMBIGUOUS_PEERS = set()
 INGRESS_TRANSPORT = "udp"
@@ -147,11 +148,14 @@ def create_runtime(args):
         return None
     from rp13_engine import UnifiedRP13Engine
     from lweb_resource_engine import LWebResourceEngine
+    from lweb_resource_library import LWebResourceLibrary
     from lweb_map_runtime import LWebMapRuntime
 
+    global RESOURCE_LIBRARY
     anchors = Path(args.anchors).read_bytes()
     rp13 = UnifiedRP13Engine(anchors)
-    resources = LWebResourceEngine()
+    RESOURCE_LIBRARY = LWebResourceLibrary(args.resource_store)
+    resources = LWebResourceEngine(library=RESOURCE_LIBRARY)
     if args.topology_config:
         config = json.loads(Path(args.topology_config).read_text(encoding="utf-8"))
         for item in config.get("templates", []):
@@ -211,6 +215,8 @@ async def main(args):
                     await asyncio.Future()
     finally:
         transport.close()
+        if RESOURCE_LIBRARY is not None:
+            RESOURCE_LIBRARY.close()
 
 
 if __name__ == "__main__":
@@ -220,6 +226,8 @@ if __name__ == "__main__":
     parser.add_argument("--udp-host", default="127.0.0.1")
     parser.add_argument("--anchors", help="canonical anchors.bin; enables live topology")
     parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
+    parser.add_argument("--resource-store", default=".lweb-resource-store",
+                        help="persistent local SQLite/content-addressed resource directory")
     parser.add_argument("--topology-host", default="127.0.0.1")
     parser.add_argument("--topology-port", type=int, default=8766)
     parser.add_argument("--serial-source-host", default="127.0.0.1")
