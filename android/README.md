@@ -24,7 +24,7 @@ phones. Keep Tailscale connected.
    on the other phone.
 5. The map refreshes every three seconds. It shows the local node and remote
    nodes admitted by the canonical RP13 engine. GPS keyframes are not sent by
-   this first BLE slice, so nodes appear in the details list without a plotted
+   this first BLE slice, so nodes appear in a relative topology graph without a plotted
    geographic coordinate until a permitted GPS/keyframe source is added.
 
 ## BLE frame contract
