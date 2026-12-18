@@ -11,7 +11,8 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function render(data){
  const nodes=data.nodes||[],gps=nodes.filter(n=>Number.isFinite(n.lat)&&Number.isFinite(n.lon));
  $("status").textContent=nodes.length+" nodes · revision "+data.revision;
- $("meta").textContent=(data.links||[]).length+" links · "+(data.observations||[]).length+" observations · MNP "+(data.mnp?.enabled?"enabled":"separate / not attached");
+ const viewMode=gps.length?"GPS coordinate view":"Relative topology view";
+ $("meta").textContent=viewMode+" · "+(data.links||[]).length+" links · "+(data.observations||[]).length+" observations · MNP "+(data.mnp?.enabled?"enabled":"separate / not attached");
  $("nodes").innerHTML=nodes.length?nodes.map(n=>"<li><b>"+esc(n.label)+"</b><div class='small'>"+esc(n.id)+" · "+esc(n.evidence)+" · "+esc(n.availability||"local")+"</div><div class='small'>"+(n.lat==null?"No GPS keyframe":Number(n.lat).toFixed(5)+", "+Number(n.lon).toFixed(5))+" · authorization: "+esc(n.authorization||"not-authorized")+"</div></li>").join(""):"<li class='muted'>No admitted RP13 nodes yet. The native transport adapter must submit received 13-byte frames to the local frame-ingress endpoint.</li>";
  const svg=$("plot"),w=900,h=520,p=48;let out="<rect x='0' y='0' width='900' height='520' fill='#14212a'/>";
  for(let i=0;i<=8;i++){let x=p+i*(w-2*p)/8;out+="<line x1='"+x+"' y1='"+p+"' x2='"+x+"' y2='"+(h-p)+"' stroke='#2d424e'/>";let y=p+i*(h-2*p)/8;out+="<line x1='"+p+"' y1='"+y+"' x2='"+(w-p)+"' y2='"+y+"' stroke='#2d424e'/>";}
