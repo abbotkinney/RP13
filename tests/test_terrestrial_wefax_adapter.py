@@ -19,9 +19,9 @@ def _make_wav(rows, sample_rate=8000, lpm=120, phasing_lines=60, include_stop=Tr
         gray.extend([255.0] * marker)
         gray.extend([0.0] * (period - marker))
     for row in rows:
-        gray.append(255.0)
-        for i in range(period - 1):
-            x = i * (len(row) - 1) / max(1, period - 2)
+        gray.extend([255.0] * marker)
+        for i in range(period - marker):
+            x = i * (len(row) - 1) / max(1, period - marker - 1)
             left = int(x)
             right = min(len(row) - 1, left + 1)
             fraction = x - left
