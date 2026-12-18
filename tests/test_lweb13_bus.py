@@ -195,3 +195,63 @@ class LWebReticulumTopologyTests(unittest.TestCase):
                 lweb13_bus.RETICULUM_ADAPTER = old_adapter
                 lweb13_bus.RESOURCE_LIBRARY.close()
                 lweb13_bus.RESOURCE_LIBRARY = None
+
+
+class LWebCDFIngressTests(__import__("unittest").IsolatedAsyncioTestCase):
+    async def test_fragmented_cdf_object_reassembles_into_persistent_resource(self):
+        import asyncio
+        import time
+        import chirp_data_codec as cdf
+        from chirp_data_runtime import send_object
+        from argparse import Namespace
+
+        class PacketSink:
+            max_packet_size = 40
+
+            def __init__(self):
+                self.packets = []
+
+            def send_packet(self, packet):
+                self.packets.append(bytes(packet))
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anchors = root / "anchors.bin"
+            anchors.write_bytes(codec.pack_anchor(339872400, -1184491600))
+            runtime = lweb13_bus.create_runtime(Namespace(
+                anchors=str(anchors), topology_config=None,
+                resource_store=str(root / "resource-store"), cdf_node_id=1,
+            ))
+            old_runtime = lweb13_bus.RUNTIME
+            lweb13_bus.RUNTIME = runtime
+            try:
+                payload = bytes(range(100))
+                sink = PacketSink()
+                count = send_object(
+                    sink, payload, kind=cdf.KIND_OBJECT, source=17,
+                    destination=1, sequence=3,
+                )
+                self.assertEqual(count, len(sink.packets))
+                protocol = lweb13_bus.CDFProtocol()
+                for packet in reversed(sink.packets):
+                    protocol.datagram_received(packet, ("127.0.0.1", 9300))
+                await asyncio.sleep(0)
+                name = "lweb://system/objects/0011/0003"
+                resolved = runtime.resource_engine.resolve(
+                    name, now_s=int(time.time()) + 1,
+                    policy=__import__("lweb_resource_engine").ResolvePolicy(
+                        allow_unverified=True
+                    ),
+                )
+                self.assertEqual(resolved.body, payload)
+                source = runtime.nodes["cdf-source:17"]
+                self.assertEqual(source["trust"], "transport-unverified")
+                self.assertTrue(any(
+                    edge["kind"] == "cdf-resource-publication"
+                    for edge in runtime.links.values()
+                ))
+            finally:
+                lweb13_bus.RUNTIME = old_runtime
+                lweb13_bus.RESOURCE_LIBRARY.close()
+                lweb13_bus.RESOURCE_LIBRARY = None
+                lweb13_bus.CDF_BRIDGE = None
