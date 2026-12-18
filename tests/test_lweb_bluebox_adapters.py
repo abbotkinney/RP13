@@ -178,6 +178,18 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "talk-off"):
             audio_receive_pcm(payload + audio_seize_tone(ms=100))
 
+    def test_exchange_keeps_reported_paths_distinct_and_predicts_cut_vertices(self):
+        from lweb.bluebox_adapters import DirectedEvidence
+        ex = ExchangeEvidence()
+        ex.links[(1, 2, "lora")] = DirectedEvidence(1, 2, "lora", heard=1, last_heard_ms=10)
+        ex.links[(2, 3, "lora")] = DirectedEvidence(2, 3, "lora", heard=1, last_heard_ms=10)
+        ex.links[(2, 4, "ble")] = DirectedEvidence(2, 4, "ble", heard=1, last_heard_ms=10)
+        self.assertEqual(ex.articulation_points(), [2])
+        before = len(ex.links)
+        self.assertTrue(ex.observe_path([1, 2, 3], now_ms=20))
+        self.assertEqual(len(ex.links), before)
+        self.assertEqual(ex.snapshot()["reported_paths"][0]["evidence"], "unverified-route-report")
+
     def test_exchange_score_never_invents_delivery_reliability(self):
         ex = ExchangeEvidence()
         result = SimpleNamespace(accepted=True, outcome=SimpleNamespace(applied=True, node_id=8))
