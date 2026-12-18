@@ -6,7 +6,7 @@ import rp13_codec as codec
 from lweb_map_runtime import LWebMapRuntime
 from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
-    RouteForwarder, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
+    RouteForwarder, RouteNode, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
     audio_demodulate_pcm, audio_modulate_pcm, build_ble_advert,
     content_digest, framebuffer_hash,
 )
@@ -63,6 +63,27 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         self.assertEqual(link["state"], "discovered")
         self.assertTrue(link["directed"])
         self.assertEqual(link["metadata"]["deliveryReceipts"], 0)
+
+    def test_route_nodes_discover_path_then_use_direct_and_confirm(self):
+        nodes = {}
+        delivered = []
+        def sender(node_id):
+            def send(raw):
+                for other_id, other in list(nodes.items()):
+                    if other_id != node_id:
+                        other.receive(raw, now_ms=1000)
+            return send
+        nodes[1] = RouteNode(1, sender(1))
+        nodes[2] = RouteNode(2, sender(2), relay_enabled=True)
+        nodes[3] = RouteNode(3, sender(3), deliver=lambda src, frame, env: delivered.append((src, frame)))
+        frame = codec.pack_hello(1, codec.CAP_GPS, 0, 1)
+        first = nodes[1].message(3, frame, 1000)
+        self.assertEqual(first["mode"], "flood")
+        self.assertEqual(nodes[1].paths[3], [2])
+        second = nodes[1].message(3, frame, 2000)
+        self.assertEqual(second["mode"], "direct")
+        self.assertEqual(nodes[1].paths[3], [2])
+        self.assertEqual(len(delivered), 2)
 
     def test_report_same_marker_and_report_path(self):
         same = RouteEnvelope(ROUTE_REPORT, 9, 1, 4, 2, [], None, b"")
