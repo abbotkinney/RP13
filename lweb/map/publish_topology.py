@@ -10,9 +10,14 @@ import json
 import os
 import random
 import sys
-import time
 
 import websockets
+
+
+async def heartbeat(relay):
+    while True:
+        await asyncio.sleep(60)
+        await relay.send(json.dumps({"type": "heartbeat"}))
 
 
 async def publish(local_url, relay_url, token):
@@ -33,19 +38,27 @@ async def publish(local_url, relay_url, token):
                         raise RuntimeError("relay did not authorize host publisher")
                     print("LWeb topology publisher connected; read-only snapshot forwarding active", flush=True)
                     delay = 1
-                    async for raw in local:
-                        snapshot = json.loads(raw)
-                        if (
-                            not isinstance(snapshot, dict)
-                            or snapshot.get("schema_version") != 1
-                            or not isinstance(snapshot.get("revision"), int)
-                            or not isinstance(snapshot.get("nodes"), list)
-                            or not isinstance(snapshot.get("links"), list)
-                            or not isinstance(snapshot.get("observations"), list)
-                        ):
-                            print("Skipped invalid local topology snapshot", file=sys.stderr, flush=True)
-                            continue
-                        await relay.send(json.dumps(snapshot, separators=(",", ":"), sort_keys=True))
+                    heartbeat_task = asyncio.create_task(heartbeat(relay))
+                    try:
+                        async for raw in local:
+                            snapshot = json.loads(raw)
+                            if (
+                                not isinstance(snapshot, dict)
+                                or snapshot.get("schema_version") != 1
+                                or not isinstance(snapshot.get("revision"), int)
+                                or not isinstance(snapshot.get("nodes"), list)
+                                or not isinstance(snapshot.get("links"), list)
+                                or not isinstance(snapshot.get("observations"), list)
+                            ):
+                                print("Skipped invalid local topology snapshot", file=sys.stderr, flush=True)
+                                continue
+                            await relay.send(json.dumps(snapshot, separators=(",", ":"), sort_keys=True))
+                    finally:
+                        heartbeat_task.cancel()
+                        try:
+                            await heartbeat_task
+                        except asyncio.CancelledError:
+                            pass
         except asyncio.CancelledError:
             raise
         except Exception as exc:
