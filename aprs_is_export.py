@@ -47,8 +47,27 @@ def export_aprs_lines(
         else:
             accepted += 1
 
+    return build_resource_export(
+        resources,
+        now_s=now_s,
+        accepted=accepted,
+        ignored=ignored,
+        rejected=rejected,
+        errors=errors,
+    )
+
+
+def build_resource_export(
+    resources: LWebResourceEngine,
+    *,
+    now_s: int,
+    accepted: int = 0,
+    ignored: int = 0,
+    rejected: int = 0,
+    errors: list[str] | None = None,
+) -> dict:
     latest = []
-    for rid, versions in resources.manifests.items():
+    for versions in resources.manifests.values():
         manifest = max(versions, key=lambda item: item.revision)
         body = resources.objects[manifest.cid]
         latest.append({
@@ -69,7 +88,7 @@ def export_aprs_lines(
     return {
         "schema": "lweb.aprs.resource-export.v1",
         "exported_at": now_s,
-        "source": "APRS-IS saved-line import",
+        "source": "APRS-IS feed import",
         "trust": "unverified-aprs-is",
         "statistics": {
             "accepted_position_reports": accepted,
@@ -77,7 +96,7 @@ def export_aprs_lines(
             "rejected_lines": rejected,
             "latest_station_resources": len(latest),
         },
-        "errors": errors,
+        "errors": list(errors or [])[:20],
         "resources": latest,
     }
 
