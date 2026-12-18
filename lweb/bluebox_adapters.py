@@ -234,6 +234,9 @@ class BLEFaxHydrator:
             sender=d["node_id"]
             generation=d["uptime_s"]
             key=(sender,page,generation)
+            # A repeated carousel HELLO starts a fresh collection cycle even if
+            # the sender reuses its page number and uptime field.
+            self.completed.pop(key,None)
         else:
             if isinstance(sender_hint,int) and 1<=sender_hint<=0xFFFE:
                 candidates=[k for k in self.pages if k[0]==sender_hint and k[1]==page]
