@@ -102,6 +102,20 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         self.assertEqual(nodes[1].paths[3], [2])
         self.assertEqual(len(delivered), 2)
 
+    def test_route_skips_expired_saved_relay_and_warns_on_predicted_cut_vertex(self):
+        from lweb.bluebox_adapters import DirectedEvidence
+        ex = ExchangeEvidence()
+        ex.links[(1, 2, "lora")] = DirectedEvidence(1, 2, "lora", heard=1, last_heard_ms=10)
+        ex.links[(2, 3, "lora")] = DirectedEvidence(2, 3, "lora", heard=1, last_heard_ms=10)
+        ex.links[(2, 4, "ble")] = DirectedEvidence(2, 4, "ble", heard=1, last_heard_ms=10)
+        sent = []
+        router = RouteNode(1, sent.append, exchange=ex)
+        router.paths[9] = [2]
+        result = router.message(9, codec.pack_hello(1, codec.CAP_GPS, 0, 1), 100)
+        self.assertEqual(result["mode"], "flood")
+        self.assertTrue(result["skipped_direct"])
+        self.assertIn("single point of failure", result["warning"])
+
     def test_route_retry_reuses_transaction_id_and_destination_deduplicates(self):
         sent = []
         node = RouteNode(1, sent.append, timeout_ms=1000, flood_tries=2)
