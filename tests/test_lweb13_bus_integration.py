@@ -10,6 +10,7 @@ import websockets
 
 import rp13_codec as codec
 from rp13_engine import UnifiedRP13Engine
+from lora_link import ACK, PeerLink, decode as decode_link
 
 
 def free_port():
@@ -28,7 +29,11 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.anchor_hash = UnifiedRP13Engine(anchors).anchor_hash
         self.ws_port = free_port()
         self.topology_port = free_port()
+        self.resource_store = Path(self.temp.name) / "resource-store"
         self.serial_udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.lora_udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.lora_udp.bind(("127.0.0.1", 0))
+        self.lora_udp.settimeout(3)
         self.serial_udp.bind(("127.0.0.1", 9151))
         self.process = subprocess.Popen(
             [
@@ -37,6 +42,8 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "--serial-peer-id", "8",
                 "--ws-port", str(self.ws_port),
                 "--topology-port", str(self.topology_port),
+                "--resource-store", str(self.resource_store),
+                "--lora-link-port", "9152",
             ],
             cwd=root,
             stdout=subprocess.DEVNULL,
@@ -71,6 +78,8 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 await socket_client.close()
         if hasattr(self, "serial_udp"):
             self.serial_udp.close()
+        if hasattr(self, "lora_udp"):
+            self.lora_udp.close()
         if self.process.poll() is None:
             self.process.terminate()
             try:
@@ -133,6 +142,43 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         snapshot = await self._next_snapshot()
         self.assertGreater(snapshot["revision"], previous_revision)
         self.assertTrue(any(item["subject"] == "rp13:8" for item in snapshot["observations"]))
+
+
+    async def test_lora_envelope_ack_routes_rp13_and_complete_fax_to_lweb_resource(self):
+        sender = PeerLink(9)
+
+        async def send_frame(frame):
+            packet = sender.send(1, frame)
+            await asyncio.to_thread(
+                self.lora_udp.sendto, packet, ("127.0.0.1", 9152)
+            )
+            ack, _ = await asyncio.to_thread(self.lora_udp.recvfrom, 255)
+            self.assertEqual(decode_link(ack).kind, ACK)
+            self.assertTrue(sender.acknowledge(ack))
+
+        hello = codec.pack_hello(9, codec.CAP_FAX, self.anchor_hash, 1)
+        await send_frame(hello)
+        for row in range(60):
+            await send_frame(codec.pack_fax_delta(row, bytes([row]) * 10))
+
+        snapshot = None
+        for _ in range(10):
+            snapshot = __import__("json").loads(
+                await asyncio.wait_for(self.topology.recv(), timeout=3)
+            )
+            if any(node.get("kind") == "lweb-resource" for node in snapshot["nodes"]):
+                break
+        resource = next(
+            node for node in snapshot["nodes"] if node.get("kind") == "lweb-resource"
+        )
+        self.assertTrue(resource["label"].startswith("lweb://system/fax/node-9/"))
+        self.assertEqual(resource["metadata"]["size"], 600)
+        self.assertTrue(any(
+            link["kind"] == "rp13-resource-publication"
+            and link["from"] == "rp13:9"
+            and link["to"] == resource["id"]
+            for link in snapshot["links"]
+        ))
 
 
 if __name__ == "__main__":
