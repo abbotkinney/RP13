@@ -150,3 +150,50 @@ class StatelessFaxBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class FaxTransferCollectorTests(unittest.TestCase):
+    def setUp(self):
+        from stateless_fax_bridge import FaxTransferCollector
+        self.collector = FaxTransferCollector()
+        self.hello = codec.pack_hello(42, codec.CAP_FAX, 0x12345678, 10)
+
+    def test_collects_complete_source_attributed_snapshot_in_row_order(self):
+        from stateless_fax_bridge import FaxTransferCollector
+        collector = FaxTransferCollector()
+        collector.ingest_frame(self.hello, source_node_id=42, now_ms=1000)
+        transfer = None
+        for row in reversed(range(60)):
+            transfer = collector.ingest_frame(
+                codec.pack_fax_delta(row, bytes([row & 0xFF]) * 10),
+                source_node_id=42,
+                now_ms=1000 + row,
+            ) or transfer
+        self.assertIsNotNone(transfer)
+        self.assertEqual(transfer.sender_node_id, 42)
+        self.assertEqual(len(transfer.frames), 61)
+        self.assertEqual(
+            [codec.decode(frame)["row_y"] for frame in transfer.frames[1:]],
+            list(range(60)),
+        )
+        self.assertEqual(collector.inflight_count, 0)
+
+    def test_rejects_link_source_mismatch_and_duplicate_rows(self):
+        from stateless_fax_bridge import FaxTransferCollector, FaxTransferError
+        collector = FaxTransferCollector()
+        with self.assertRaises(FaxTransferError):
+            collector.ingest_frame(self.hello, source_node_id=43, now_ms=1)
+        collector.ingest_frame(self.hello, source_node_id=42, now_ms=1)
+        row = codec.pack_fax_delta(0, bytes(10))
+        collector.ingest_frame(row, source_node_id=42, now_ms=2)
+        with self.assertRaises(FaxTransferError):
+            collector.ingest_frame(row, source_node_id=42, now_ms=3)
+        self.assertEqual(collector.inflight_count, 0)
+
+    def test_incomplete_transfers_expire_without_becoming_resources(self):
+        from stateless_fax_bridge import FaxTransferCollector
+        collector = FaxTransferCollector(ttl_ms=10)
+        collector.ingest_frame(self.hello, source_node_id=42, now_ms=100)
+        self.assertEqual(collector.expire(109), 0)
+        self.assertEqual(collector.expire(110), 1)
+        self.assertEqual(collector.inflight_count, 0)
