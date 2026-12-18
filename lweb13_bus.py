@@ -16,6 +16,7 @@ from rp13_codec import decode
 from lora_link_gateway import LoRaLinkGateway
 
 CLIENTS = set()
+STATUS_CLIENTS = set()
 TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
 RUNTIME = None
@@ -50,7 +51,7 @@ async def fanout(frame):
 async def fanout_status(payload):
     message = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     stale = []
-    for ws in tuple(CLIENTS):
+    for ws in tuple(STATUS_CLIENTS):
         try:
             await ws.send(message)
         except Exception:
@@ -349,33 +350,44 @@ async def ws_handler(ws):
                 continue
             UDP_TRANSPORT.sendto(msg, ("127.0.0.1", 9150))
             if LORA_GATEWAY is None:
-                await ws.send(json.dumps({
+                await fanout_status({
                     "type": "lora_unavailable",
                     "reason": "LoRa gateway is disabled on this host",
-                }))
+                })
                 continue
             peers = tuple(LORA_GATEWAY.known_peers)
             if not peers:
-                await ws.send(json.dumps({
+                await fanout_status({
                     "type": "lora_no_peers",
                     "reason": "No radio peer has been discovered by this gateway",
-                }))
+                })
                 continue
             for peer_id in peers:
                 try:
                     depth = LORA_GATEWAY.queue_frame(peer_id, msg)
-                    await ws.send(json.dumps({
+                    await fanout_status({
                         "type": "lora_queued", "destination": peer_id,
                         "queue_depth": depth,
-                    }))
+                    })
                 except (KeyError, RuntimeError, ValueError, BufferError) as exc:
-                    await ws.send(json.dumps({
+                    await fanout_status({
                         "type": "lora_queue_rejected", "destination": peer_id,
                         "reason": str(exc),
-                    }))
+                    })
     finally:
         CLIENTS.discard(ws)
         print("RP13 binary WebSocket client left")
+
+
+async def status_ws_handler(ws):
+    """Separate JSON status channel; the RP13 binary WebSocket stays binary-only."""
+    STATUS_CLIENTS.add(ws)
+    try:
+        await ws.send(json.dumps({"type": "status_ready"}))
+        async for _message in ws:
+            pass
+    finally:
+        STATUS_CLIENTS.discard(ws)
 
 
 async def topology_ws_handler(ws):
@@ -568,14 +580,17 @@ async def main(args):
         async with websockets.serve(
             ws_handler, args.ws_host, args.ws_port, max_size=1024
         ):
-            if RUNTIME is None:
-                await asyncio.Future()
-            else:
-                async with websockets.serve(
-                    topology_ws_handler, args.topology_host,
-                    args.topology_port, max_size=1_048_576
-                ):
+            async with websockets.serve(
+                status_ws_handler, args.ws_host, args.status_port, max_size=1024
+            ):
+                if RUNTIME is None:
                     await asyncio.Future()
+                else:
+                    async with websockets.serve(
+                        topology_ws_handler, args.topology_host,
+                        args.topology_port, max_size=1_048_576
+                    ):
+                        await asyncio.Future()
     finally:
         if LORA_RETRY_TASK is not None:
             LORA_RETRY_TASK.cancel()
@@ -595,6 +610,8 @@ async def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--ws-port", type=int, default=8765)
+    parser.add_argument("--status-port", type=int, default=8767,
+                        help="separate JSON link-status WebSocket; binary RP13 socket stays unchanged")
     parser.add_argument("--ws-host", default="127.0.0.1")
     parser.add_argument("--udp-host", default="127.0.0.1")
     parser.add_argument("--anchors", help="canonical anchors.bin; enables live topology")
