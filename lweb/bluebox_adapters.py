@@ -697,8 +697,8 @@ class BellService:
         raw=bytes(content)
         if len(raw)>BELL_MAX_BYTES: raise ValueError("split large content with bell_constellation")
         digest=self.store.offer(raw); short=bell_sigil(raw)
-        old=self.short_index.get(short)
-        self.short_index[short]=digest if old in (None,digest) else None
+        if short not in self.short_index: self.short_index[short]=digest
+        elif self.short_index[short]!=digest: self.short_index[short]=None
         return short
     def beacon(self,now_ms,*,uptime_s=0):
         hello=codec.pack_hello(self.node_id,codec.CAP_WEB,self.engine.anchor_hash,int(uptime_s)&0xFFFFFFFF)
@@ -709,7 +709,13 @@ class BellService:
     def ring(self,short_sigil,now_ms,*,wait_ms=3000):
         if not bell_is_sigil(short_sigil): raise ValueError("invalid Bell sigil")
         if not 1<=int(wait_ms)<=60000: raise ValueError("wait_ms out of range")
-        nonce=self.rng.randrange(0,65536)
+        occupied={2+n%253 for n in self.rings}
+        nonce=None
+        for _ in range(65536):
+            candidate=self.rng.randrange(0,65536)
+            if candidate not in self.rings and 2+candidate%253 not in occupied:
+                nonce=candidate; break
+        if nonce is None: raise RuntimeError("all Bell reply page IDs are busy")
         self.rings[nonce]=BellRing(short_sigil,nonce,int(now_ms),int(now_ms)+int(wait_ms),
                                    heard={n for n in self.known if n!=self.node_id})
         return codec.pack_web_action(BELL_PAGE,BELL_ASK_ACTION,self.node_id,
@@ -772,8 +778,8 @@ class BellService:
                     try: length=int(status[4:])
                     except ValueError:
                         ring.outcomes[node]="BAD"; continue
-                    if not 0<=length<=BELL_MAX_BYTES or not (entry.flags if hasattr(entry,"flags") else True):
-                        pass
+                    if not 0<=length<=BELL_MAX_BYTES:
+                        ring.outcomes[node]="BAD"; continue
                     digest="".join(str(entry.slots.get(2+i,"")) for i in range(8))
                     count=(length+BELL_CHUNK_BYTES-1)//BELL_CHUNK_BYTES
                     if len(digest)!=64 or not all(10+i in entry.slots for i in range(count)):
@@ -784,7 +790,10 @@ class BellService:
                     except Exception:
                         ring.outcomes[node]="BAD"; continue
                     if hashlib.sha256(raw).hexdigest()==digest and bell_sigil(raw)==ring.sigil:
-                        ring.outcomes[node]="HAVE"; ring.content=ring.content or raw
+                        if ring.content is not None and ring.content!=raw:
+                            ring.outcomes[node]="AMBIGUOUS"
+                        else:
+                            ring.outcomes[node]="HAVE"; ring.content=raw
                     else: ring.outcomes[node]="BAD"
             if force or int(now_ms)>=ring.deadline_ms:
                 for node in partial: ring.outcomes[node]="BAD"
@@ -800,11 +809,13 @@ def bell_constellation(content,*,part_bytes=BELL_MAX_BYTES-64):
     if not 1<=part_bytes<=BELL_MAX_BYTES-64: raise ValueError("part_bytes out of range")
     parts=[raw[i:i+part_bytes] for i in range(0,len(raw),part_bytes)] or [b""]
     short_parts=[bell_sigil(p) for p in parts]
-    if len(set(short_parts))!=len(short_parts): raise ValueError("30-bit Bell sigil collision between parts")
+    mapping={}
+    for short,part in zip(short_parts,parts):
+        if short in mapping and mapping[short]!=part: raise ValueError("30-bit Bell sigil collision between parts")
+        mapping[short]=part
     manifest=("BXC2 "+str(len(raw))+" "+hashlib.sha256(raw).hexdigest()+" "+" ".join(short_parts)).encode("ascii")
     if len(manifest)>BELL_MAX_BYTES: raise ValueError("manifest exceeds Bell page capacity")
     root=bell_sigil(manifest)
-    mapping={bell_sigil(p):p for p in parts}
     if root in mapping and mapping[root]!=manifest: raise ValueError("Bell manifest sigil collision")
     mapping[root]=manifest
     return root,mapping
