@@ -81,6 +81,28 @@ class ExchangeEvidence:
             if k[0] in gone or k[1] in gone or int(now_ms)-self.links[k].last_heard_ms>=self.lease_ms: del self.links[k]
         if gone: self.revision+=1
         return sorted(gone)
+    def score(self,node_id,now_ms):
+        node=self.nodes[node_id]
+        weights={codec.CAP_RELAY:10,codec.CAP_FAX:6,codec.CAP_TABLE:6,codec.CAP_WEB:4,codec.CAP_GPS:4}
+        caps=sum(weight for bit,weight in weights.items() if node.capabilities&bit)
+        age=max(0,int(now_ms)-node.last_seen_ms)
+        freshness=25*max(0.0,1-age/self.lease_ms)
+        adjacent={other for (a,b,_t) in self.links for other in ((b,) if a==node_id else ((a,) if b==node_id else ()))}
+        transports={t for (a,b,t) in self.links if node_id in (a,b)}|node.transports
+        link_score=min(15,5*len(adjacent))+min(10,5*max(0,len(transports)-1)+(5 if transports else 0))
+        uptime=min(8,2*math.log2(1+node.uptime_s/60)) if node.uptime_s else 0
+        return {"total":round(caps+freshness+link_score+uptime,1),"capabilities":caps,
+                "freshness":round(freshness,1),"links":link_score,"uptime":round(uptime,1),
+                "delivery_reliability":None}
+    def role(self,node_id,now_ms):
+        node=self.nodes[node_id]
+        transports={t for (a,b,t) in self.links if node_id in (a,b)}|node.transports
+        score=self.score(node_id,now_ms)["total"]
+        neighbours={other for (a,b,_t) in self.links for other in ((b,) if a==node_id else ((a,) if b==node_id else ()))}
+        if transports & {"udp","tcp","websocket","internet"} and transports & {"lora","ble","audio","serial"}: return "gateway"
+        if node.capabilities&codec.CAP_RELAY and score>=55 and len(neighbours)>=2: return "relay-candidate"
+        if node.capabilities&codec.CAP_FAX and node.capabilities&codec.CAP_TABLE: return "fax-capable"
+        return "leaf"
     def snapshot(self):
         return {"revision":self.revision,
           "nodes":[{"node_id":n.node_id,"first_seen_ms":n.first_seen_ms,"last_seen_ms":n.last_seen_ms,
@@ -253,12 +275,37 @@ class FaxSwitchboard:
     def __init__(self,node_id,anchors,capabilities):
         if not 1<=node_id<=0xFFFE: raise ValueError("invalid node ID")
         self.node_id=node_id; self.anchors=bytes(anchors); self.capabilities=capabilities
-        self.anchor_hash=codec.anchors_crc32(self.anchors); self.confirmed={}; self.sent={}
+        self.anchor_hash=codec.anchors_crc32(self.anchors); self.confirmed={}; self.sent={}; self.peer_sessions={}
     def confirm(self,peer_id,reported_hash):
         old=self.sent.get(peer_id); ok=old is not None and hashlib.sha256(old).hexdigest()==reported_hash
         if ok: self.confirmed[peer_id]=reported_hash
         else: self.confirmed.pop(peer_id,None); self.sent.pop(peer_id,None)
         return ok
+    def bind_peer_transport(self,peer_id,*,table_hash,session_bound):
+        """Record transport/session context; caller must not infer authentication."""
+        self.peer_sessions[int(peer_id)]={"table_hash":int(table_hash)&0xFFFFFFFF,"session_bound":bool(session_bound)}
+    def plan_position(self,peer_id,lat_e7,lon_e7,tick=0):
+        if not -900000000<=lat_e7<=900000000 or not -1800000000<=lon_e7<=1800000000:
+            raise ValueError("coordinates outside WGS84")
+        key=codec.pack_keyframe(self.node_id,lat_e7,lon_e7,tick&0xFFFF)
+        anchors=[]
+        if len(self.anchors)%8: raise ValueError("anchor table must contain 8-byte records")
+        for i in range(0,len(self.anchors),8):
+            anchors.append((int.from_bytes(self.anchors[i:i+4],"big",signed=True),
+                            int.from_bytes(self.anchors[i+4:i+8],"big",signed=True)))
+        nearest=None
+        for idx,(alat,alon) in enumerate(anchors):
+            dx,dy=lon_e7-alon,lat_e7-alat
+            if -32768<=dx<=32767 and -32768<=dy<=32767:
+                dist=dx*dx+dy*dy
+                if nearest is None or dist<nearest[0]: nearest=(dist,idx,dx,dy)
+        peer=self.peer_sessions.get(int(peer_id),{})
+        if nearest is not None and peer.get("session_bound") and peer.get("table_hash")==self.anchor_hash:
+            _,idx,dx,dy=nearest
+            ptr=codec.pack_table_ptr(idx,dx,dy,tick&0xFFFF)
+            return FaxPlan("table-pointer",(ptr,),f"shared anchor table; anchor {idx}")
+        why="no nearby shared anchor" if nearest is None else "peer session/table not bound identically"
+        return FaxPlan("keyframe",(key,),why)
     def plan_image(self,peer_id,image):
         image=bytes(image)
         if len(image)!=600: raise ValueError("framebuffer must be 600 bytes")
@@ -320,6 +367,34 @@ def audio_demodulate_pcm(pcm):
         if len(frame)==13 and len(c)==2 and int.from_bytes(c,"big")==crc16(frame) and codec.decode(frame,strict=False): return frame
     raise ValueError("audio preamble/sync/CRC not found")
 
+def audio_band_share(pcm,freq):
+    if len(pcm)%2: raise ValueError("odd PCM byte count")
+    samples=struct.unpack("<"+"h"*(len(pcm)//2),pcm)
+    total=sum(x*x for x in samples) or 1
+    n=len(samples)
+    if not n: return 0.0
+    k=round(n*freq/AUDIO_RATE); omega=2*math.pi*k/n; coeff=2*math.cos(omega); q1=q2=0.0
+    for x in samples:
+        q0=x+coeff*q1-q2; q2,q1=q1,q0
+    power=q1*q1+q2*q2-coeff*q1*q2
+    return max(0.0,power*2/total)
+def audio_receive_pcm(pcm,*,talkoff_ratio=0.05):
+    """Decode FSK; optional 2600 Hz preamble wakes receiver but grants no authority."""
+    raw=bytes(pcm)
+    head_samples=AUDIO_RATE*160//1000
+    head=raw[:head_samples*2]
+    has_wake=len(head)>=head_samples*2 and audio_band_share(head,2600)>0.5
+    payload=raw[head_samples*2:] if has_wake else raw
+    window=AUDIO_RATE*20//1000
+    samples=struct.unpack("<"+"h"*(len(payload)//2),payload[:len(payload)//2*2])
+    for start in range(0,max(1,len(samples)-window+1),window):
+        chunk=samples[start:start+window]
+        if len(chunk)==window:
+            block=struct.pack("<"+"h"*len(chunk),*chunk)
+            energy=sum(x*x for x in chunk)
+            if energy>1000*len(chunk) and audio_band_share(block,2600)>talkoff_ratio:
+                raise ValueError("talk-off: 2600 Hz energy inside data burst")
+    return audio_demodulate_pcm(payload)
 def audio_seize_tone(ms=120,amplitude=9000):
     """2600 Hz attention only; never a command or authentication token."""
     n=AUDIO_RATE*int(ms)//1000
