@@ -162,11 +162,18 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
             await send_frame(codec.pack_fax_delta(row, bytes([row]) * 10))
 
         snapshot = None
-        for _ in range(10):
+        # The host streams each topology revision; the WebSocket may have
+        # several pre-publication snapshots buffered while 61 frames are sent.
+        # Drain until the resource appears instead of assuming a fixed backlog.
+        for _ in range(100):
             snapshot = __import__("json").loads(
                 await asyncio.wait_for(self.topology.recv(), timeout=3)
             )
-            if any(node.get("kind") == "lweb-resource" for node in snapshot["nodes"]):
+            if any(
+                node.get("kind") == "lweb-resource"
+                and node.get("label") == "lweb://system/fax/node-9/latest.bin"
+                for node in snapshot["nodes"]
+            ):
                 break
         resource = next(
             node for node in snapshot["nodes"] if node.get("kind") == "lweb-resource"
