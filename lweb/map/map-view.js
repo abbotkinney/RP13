@@ -15,6 +15,47 @@ async function discover(){if(loading)return;loading=true;status.textContent="Fet
 document.querySelector("#refresh").onclick=discover;
 document.querySelector("#radio-directory").onclick=loadRadioDirectory;
 const bootstrap=window.__LWEB_MAP_BOOTSTRAP__;if(bootstrap){try{engine.importHostSnapshot(bootstrap);status.textContent="Loaded local RP13/LWeb host topology snapshot.";}catch(e){status.textContent="Rejected host snapshot: "+e.message;}}
-const hostUrl=window.LWEB_TOPOLOGY_WS_URL||new URLSearchParams(location.search).get("host")||"ws://127.0.0.1:8766";
-try{const socket=new WebSocket(hostUrl);status.textContent="Connecting to local LWeb host…";socket.addEventListener("open",()=>{status.textContent="Connected to LWeb host · waiting for observations.";});socket.addEventListener("message",event=>{try{const snapshot=JSON.parse(event.data);engine.importHostSnapshot(snapshot);status.textContent="Live LWeb host · revision "+snapshot.revision+" · "+snapshot.nodes.length+" node records."; }catch(e){status.textContent="Rejected host update: "+e.message;}});socket.addEventListener("close",()=>{if(!engine.snapshot().nodes.length)status.textContent="No LWeb host connected. Start the host bridge and reload.";});socket.addEventListener("error",()=>{status.textContent="LWeb host connection unavailable.";});}catch(e){status.textContent="LWeb host connection unavailable: "+e.message;}
+const params=new URLSearchParams(location.search);
+const relayUrl=window.LWEB_TOPOLOGY_RELAY_URL||params.get("relay");
+const localHostUrl=params.get("host");
+const topologyUrl=localHostUrl||relayUrl||"wss://lweb-topology-relay.onrender.com/viewer";
+let topologySocket=null,retryDelay=1000,retryTimer=null,closedByUser=false;
+function connectTopology(){
+  if(closedByUser)return;
+  status.textContent="Connecting to "+(localHostUrl?"local RP13 host":"LWeb topology relay")+"…";
+  try{
+    topologySocket=new WebSocket(topologyUrl);
+    topologySocket.addEventListener("open",()=>{
+      retryDelay=1000;
+      status.textContent="Connected to "+(localHostUrl?"local RP13 host":"LWeb relay")+" · waiting for host snapshot.";
+    });
+    topologySocket.addEventListener("message",event=>{
+      try{
+        const snapshot=JSON.parse(event.data);
+        engine.importHostSnapshot(snapshot);
+        status.textContent=(localHostUrl?"Live local RP13 host":"Live RP13 host via LWeb relay")+" · revision "+snapshot.revision+" · "+snapshot.nodes.length+" node records.";
+      }catch(e){status.textContent="Rejected host update: "+e.message;}
+    });
+    topologySocket.addEventListener("close",()=>{
+      if(closedByUser)return;
+      status.textContent="Topology feed disconnected; reconnecting…";
+      scheduleTopologyReconnect();
+    });
+    topologySocket.addEventListener("error",()=>{
+      status.textContent="Topology feed unavailable; retrying…";
+    });
+  }catch(e){
+    status.textContent="Topology connection unavailable: "+e.message;
+    scheduleTopologyReconnect();
+  }
+}
+function scheduleTopologyReconnect(){
+  if(retryTimer||closedByUser)return;
+  retryTimer=setTimeout(()=>{
+    retryTimer=null;
+    connectTopology();
+  },retryDelay);
+  retryDelay=Math.min(retryDelay*2,30000);
+}
+connectTopology();
 engine.store.subscribe(render);render();initGeoMap(()=>engine.snapshot());
