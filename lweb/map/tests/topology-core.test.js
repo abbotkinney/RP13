@@ -23,3 +23,13 @@ test("unknown endpoints and disconnected graphs have no path",()=>{
  const t=buildTopology({nodes:[{id:"a"},{id:"b"}],links:[]},1000);
  assert.equal(findPath(t,"a","z"),null);assert.equal(findPath(t,"a","b"),null);
 });
+
+import {mergeTopologySnapshots} from "../topology-core.js";
+test("local RP13 and external observations merge into one graph",()=>{
+ const merged=mergeTopologySnapshots(
+  {source:"rp13",nodes:[{id:"rp13:1",kind:"phone"}],links:[]},
+  {source:"meshmap",nodes:[{id:"mt:2",kind:"radio"}],links:[{a:"rp13:1",b:"mt:2",evidence_grade:"C"}]}
+ );
+ assert.equal(merged.nodes.length,2);assert.equal(merged.links.length,1);
+ assert.equal(findPath(buildTopology(merged,1000),"rp13:1","mt:2").grades[0],"C");
+});
