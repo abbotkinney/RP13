@@ -17,7 +17,7 @@ export function evidenceGrade(link){
 }
 export function edgeState(link, nowMs){
   const grade=evidenceGrade(link), rule=EVIDENCE[grade];
-  const seen=Number(link.last_seen_ms ?? (Number(link.seen||0)*1000) ?? nowMs);
+  const seen=Number(link.last_seen_ms ?? (link.seen != null ? Number(link.seen)*1000 : nowMs));
   const age=Math.max(0,nowMs-seen);
   const decay=Math.pow(0.5,age/rule.halfLifeMs);
   const confidence=clamp(rule.confidence*decay,0,1);
@@ -64,3 +64,19 @@ export function findPath(topology, startId, endId){
   return {nodes:routeNodes,edges:path,cost:dist.get(end),grades:path.map(e=>e.state?.grade)};
 }
 export function renderOpacity(link){return link.state?.opacity ?? edgeState(link,Date.now()).opacity;}
+
+export function mergeTopologySnapshots(...snapshots){
+  const nodes=new Map(), links=new Map(), sources=[];
+  for(const snap of snapshots){
+    if(!snap) continue;
+    for(const n of snap.nodes||[]) nodes.set(String(n.id),{...nodes.get(String(n.id)),...n,id:String(n.id)});
+    for(const l of snap.links||[]){
+      const a=String(l.a??l.from),b=String(l.b??l.to);
+      const id=String(l.id??[a,b,l.transport||l.source||"link"].sort().join("~"));
+      links.set(id,{...links.get(id),...l,id,a,b});
+    }
+    if(snap.source) sources.push(snap.source);
+  }
+  return {schema:"lweb.topology/1",revision:Math.max(0,...snapshots.filter(Boolean).map(s=>Number(s.revision)||0)),
+    sources,nodes:[...nodes.values()],links:[...links.values()]};
+}
