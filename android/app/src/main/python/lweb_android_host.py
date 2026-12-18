@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import hashlib
 import secrets
 import struct
 import threading
@@ -22,6 +23,7 @@ from lweb_resource_library import LWebResourceLibrary
 from lweb_map_ui import HTML as MAP_HTML
 from lweb_map_runtime import LWebMapRuntime
 from rp13_engine import UnifiedRP13Engine
+from stateless_fax_bridge import FaxTransferCollector, FaxTransferError, StatelessFaxResourceBridge
 import rp13_codec
 
 _lock = threading.RLock()
@@ -31,6 +33,8 @@ _resource_engine = None
 _rp13_engine = None
 _map_runtime = None
 _local_node_id = None
+_fax_collector = None
+_fax_bridge = None
 _host_started_at = time.monotonic()
 
 
@@ -65,14 +69,16 @@ def _load_node_id(root: str) -> int:
 
 
 def _open_engine(root: str):
-    global _library, _resource_engine, _rp13_engine, _map_runtime, _local_node_id, _host_started_at
+    global _library, _resource_engine, _rp13_engine, _map_runtime, _local_node_id, _fax_collector, _fax_bridge, _host_started_at
     _library = LWebResourceLibrary(Path(root) / "resource-library")
     _resource_engine = LWebResourceEngine(library=_library)
     # Development namespace only. Production must install the real verifier.
     _resource_engine.register_namespace("venice", allow_unsigned=True)
     _rp13_engine = UnifiedRP13Engine(_build_anchor_bytes())
     _map_runtime = LWebMapRuntime(_rp13_engine, _resource_engine)
+    _fax_collector = FaxTransferCollector(max_inflight=8, ttl_ms=120_000)
     _local_node_id = _load_node_id(root)
+    _fax_bridge = StatelessFaxResourceBridge(_map_runtime, namespace_authority="venice", publisher_id=f"android-node-{_local_node_id}")
     _host_started_at = time.monotonic()
     _map_runtime.nodes[f"local:{_local_node_id}"] = {
         "id": f"local:{_local_node_id}", "label": f"This phone ({_local_node_id})",
@@ -251,23 +257,70 @@ class _Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self._send(400, _json_bytes({"error": "invalid_transport_peer"}))
                 return
+        now_ms = int(time.monotonic() * 1000)
+        decoded = rp13_codec.decode(frame, strict=False)
+        if decoded is None:
+            self._send(422, _json_bytes({"accepted": False, "reason": "invalid_rp13_frame"}))
+            return
+        if decoded["opcode"] == rp13_codec.OP_HELLO and (decoded.get("caps_mask", 0) & rp13_codec.CAP_FAX):
+            if peer_context is None or peer_context != decoded["node_id"]:
+                self._send(403, _json_bytes({"accepted": False, "reason": "fax_hello_requires_matching_ble_peer_identity"}))
+                return
+        if decoded["opcode"] == rp13_codec.OP_FAX_DELTA and peer_context is None:
+            self._send(403, _json_bytes({"accepted": False, "reason": "fax_delta_requires_ble_peer_identity"}))
+            return
         with _lock:
             if _map_runtime is None:
                 self._send(503, _json_bytes({"error": "map_runtime_unavailable"}))
                 return
             result = _map_runtime.process_frame(
-                frame, now_ms=int(time.monotonic() * 1000),
+                frame, now_ms=now_ms,
                 peer_context=peer_context, profile="rp13-v1",
             )
-        engine_result = result.engine_result
+            engine_result = result.engine_result
+            fax_result = None
+            if engine_result.accepted and _fax_collector is not None:
+                try:
+                    transfer = _fax_collector.ingest_frame(
+                        frame, source_node_id=peer_context, now_ms=now_ms,
+                    )
+                    if transfer is not None:
+                        manifest = _fax_bridge.receive_and_publish(
+                            transfer=transfer,
+                            resource_path=f"fax/{transfer.sender_node_id}/latest.bin",
+                            now_ms=now_ms,
+                        )
+                        _map_runtime.record_fax_transfer({
+                            "transfer_id": f"ble-{transfer.sender_node_id}-{now_ms}",
+                            "origin_id": transfer.sender_node_id,
+                            "destination_id": _local_node_id,
+                            "baseline_cid": hashlib.sha256(bytes(600)).hexdigest(),
+                            "result_cid": manifest.cid,
+                            "rows": 60,
+                            "state": "RECONSTRUCTED",
+                            "transport": "ble-gatt",
+                        }, observed_at_ms=now_ms)
+                        fax_result = {
+                            "published": True, "resource": manifest.canonical_name,
+                            "cid": manifest.cid, "revision": manifest.revision,
+                        }
+                except FaxTransferError as error:
+                    self._send(422, _json_bytes({
+                        "accepted": False, "reason": str(error),
+                        "map_revision": _map_runtime.revision,
+                    }))
+                    return
         status = 200 if engine_result.accepted else 422
-        self._send(status, _json_bytes({
+        payload = {
             "accepted": engine_result.accepted,
             "reason": engine_result.reason,
             "map_revision": result.map_revision,
             "observation_id": result.observation_id,
             "peer_context_is_authentication": False,
-        }))
+        }
+        if fax_result is not None:
+            payload["fax"] = fax_result
+        self._send(status, _json_bytes(payload))
 
     do_PUT = do_POST
     do_DELETE = do_POST
@@ -298,11 +351,11 @@ def start_server(root: str, bind_host: str, port: int = 8765) -> str:
 
 
 def stop_server() -> None:
-    global _servers, _library, _resource_engine, _rp13_engine, _map_runtime, _local_node_id
+    global _servers, _library, _resource_engine, _rp13_engine, _map_runtime, _local_node_id, _fax_collector, _fax_bridge
     with _lock:
         servers, library = _servers, _library
         _servers = []
-        _library = _resource_engine = _rp13_engine = _map_runtime = _local_node_id = None
+        _library = _resource_engine = _rp13_engine = _map_runtime = _local_node_id = _fax_collector = _fax_bridge = None
     for server in servers:
         server.shutdown()
         server.server_close()
