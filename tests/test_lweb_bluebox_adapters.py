@@ -3,6 +3,7 @@ import struct
 from types import SimpleNamespace
 
 import rp13_codec as codec
+from lweb_map_runtime import LWebMapRuntime
 from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
     RouteForwarder, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
@@ -48,6 +49,20 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         malformed = b"BR" + struct.pack(">BBHHHBB", 1, ROUTE_FLOOD, 1, 9, 12, 0, 1) + b"\\x00\\x02" + frame
         with self.assertRaises(ValueError):
             RouteEnvelope.unpack(malformed)
+
+    def test_exchange_projects_into_same_lweb_runtime_as_discovered_only(self):
+        ex = ExchangeEvidence()
+        result = SimpleNamespace(accepted=True, outcome=SimpleNamespace(applied=True, node_id=8))
+        frame = codec.pack_hello(8, codec.CAP_GPS, 0, 1)
+        ex.observe(result, frame=frame, transport="ble", via=0, now_ms=1000)
+        runtime = LWebMapRuntime(self.engine)
+        snapshot = runtime.import_bluebox_exchange(ex)
+        node = next(n for n in snapshot["nodes"] if n["id"] == "rp13:8")
+        link = next(l for l in snapshot["links"] if l["id"] == "bluebox-heard:0:8:ble")
+        self.assertEqual(node["authorization"], "not-authorized")
+        self.assertEqual(link["state"], "discovered")
+        self.assertTrue(link["directed"])
+        self.assertEqual(link["metadata"]["deliveryReceipts"], 0)
 
     def test_report_same_marker_and_report_path(self):
         same = RouteEnvelope(ROUTE_REPORT, 9, 1, 4, 2, [], None, b"")
