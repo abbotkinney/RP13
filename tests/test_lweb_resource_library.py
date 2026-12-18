@@ -154,6 +154,11 @@ class LWebResourceLibraryTests(unittest.TestCase):
         result = library.integrity_check()
         self.assertFalse(result["ok"])
         self.assertEqual(result["corrupt_objects"], [manifest.cid])
+        resolved = engine.resolve(
+            manifest.canonical_name, now_s=2,
+            policy=ResolvePolicy(allow_unverified=True),
+        )
+        self.assertEqual(resolved.status, ResolveStatus.HASH_MISMATCH)
         library.close()
 
     def test_missing_object_resolves_as_offline_not_as_valid_content(self):

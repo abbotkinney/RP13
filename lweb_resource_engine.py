@@ -339,7 +339,16 @@ class LWebResourceEngine:
                                  verification, "local-cache")
         body = self.objects.get(manifest.cid)
         if body is None and self.library is not None:
-            body = self.library.get_object(manifest.cid)
+            try:
+                body = self.library.get_object(manifest.cid)
+            except Exception as exc:
+                return ResolveResult(
+                    ResolveStatus.HASH_MISMATCH, canonical, rid, manifest.cid,
+                    manifest.revision, manifest.media_type, manifest.schema_id,
+                    manifest.schema_version, "stale" if stale else "current",
+                    manifest.publisher, verification, "local-library",
+                    detail=f"persistent object failed integrity verification: {exc}",
+                )
         if body is None:
             return ResolveResult(ResolveStatus.OFFLINE, canonical, rid, manifest.cid,
                                  manifest.revision, manifest.media_type,
