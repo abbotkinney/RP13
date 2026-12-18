@@ -27,6 +27,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -51,6 +53,8 @@ class BleRp13Transport(private val context: Context) {
     private val clients = ConcurrentHashMap<String, BluetoothGatt>()
     private val connecting = ConcurrentHashMap.newKeySet<String>()
     private val writing = ConcurrentHashMap.newKeySet<String>()
+    private val outbound = ConcurrentHashMap<String, ConcurrentLinkedQueue<ByteArray>>()
+    private val gattWriteFailures = AtomicInteger(0)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private var presenceTask: ScheduledFuture<*>? = null
     @Volatile private var running = false
@@ -100,6 +104,7 @@ class BleRp13Transport(private val context: Context) {
                 clients.remove(address)
                 connecting.remove(address)
                 writing.remove(address)
+                outbound.remove(address)
                 gatt.close()
                 return
             }
@@ -117,7 +122,10 @@ class BleRp13Transport(private val context: Context) {
         override fun onCharacteristicWrite(
             gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int
         ) {
-            writing.remove(gatt.device.address)
+            val address = gatt.device.address
+            writing.remove(address)
+            if (status != BluetoothGatt.GATT_SUCCESS) gattWriteFailures.incrementAndGet()
+            pumpNext(address)
         }
     }
 
@@ -191,6 +199,44 @@ class BleRp13Transport(private val context: Context) {
         }
     }
 
+    /** Queue an unchanged 13-byte RP13 frame for every connected BLE peer. */
+    fun sendFrame(frame: ByteArray): Int {
+        if (!running) throw IllegalStateException("BLE transport is not running")
+        if (frame.size != 13) throw IllegalArgumentException("RP13 frame must be exactly 13 bytes")
+        val targets = clients.entries.toList()
+        if (targets.isEmpty()) throw IllegalStateException("no BLE peers connected")
+        for ((address, _gatt) in targets) {
+            val queue = outbound.computeIfAbsent(address) { ConcurrentLinkedQueue() }
+            if (queue.size >= 256) throw IllegalStateException("BLE transmit queue full for peer " + address)
+            queue.add(frame.copyOf())
+            pumpNext(address)
+        }
+        return targets.size
+    }
+
+    fun statusJson(): JSONObject {
+        val queued = outbound.values.sumOf { it.size }
+        return JSONObject()
+            .put("service", "lweb-ble-bridge")
+            .put("running", running)
+            .put("connected_peers", clients.size)
+            .put("queued_frames", queued)
+            .put("gatt_write_failures", gattWriteFailures.get())
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun pumpNext(address: String) {
+        if (!running || writing.contains(address)) return
+        val gatt = clients[address] ?: return
+        val queue = outbound[address] ?: return
+        val frame = queue.poll() ?: return
+        val characteristic = gatt.getService(SERVICE_UUID)?.getCharacteristic(FRAME_UUID)
+        if (characteristic == null || !writeFrame(gatt, characteristic, frame)) {
+            queue.add(frame)
+            scheduler.schedule({ pumpNext(address) }, 250, TimeUnit.MILLISECONDS)
+        }
+    }
+
     private fun sendHello(gatt: BluetoothGatt) {
         thread(name = "lweb-ble-send-hello") {
             val characteristic = gatt.getService(SERVICE_UUID)?.getCharacteristic(FRAME_UUID) ?: return@thread
@@ -200,26 +246,28 @@ class BleRp13Transport(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun writeFrame(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, frame: ByteArray) {
+    private fun writeFrame(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, frame: ByteArray): Boolean {
         val address = gatt.device.address
-        if (!running || frame.size != 13 || !writing.add(address)) return
+        if (!running || frame.size != 13 || !writing.add(address)) return false
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 val result = gatt.writeCharacteristic(
                     characteristic, frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 )
-                if (result != BluetoothStatusCodes.SUCCESS) writing.remove(address)
+                if (result != BluetoothStatusCodes.SUCCESS) { writing.remove(address); return false }
             } else {
                 @Suppress("DEPRECATION")
                 characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 @Suppress("DEPRECATION")
                 characteristic.value = frame
                 @Suppress("DEPRECATION")
-                if (!gatt.writeCharacteristic(characteristic)) writing.remove(address)
+                if (!gatt.writeCharacteristic(characteristic)) { writing.remove(address); return false }
             }
         } catch (_: SecurityException) {
             writing.remove(address)
+            return false
         }
+        return true
     }
 
     private fun fetchLocalHelloFrame(): ByteArray? {
@@ -273,6 +321,7 @@ class BleRp13Transport(private val context: Context) {
         clients.clear()
         connecting.clear()
         writing.clear()
+        outbound.clear()
         try { server?.close() } catch (_: Exception) { }
         server = null
         adapter = null
