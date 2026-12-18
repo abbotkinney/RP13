@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [heltec_v3, xiao_esp32s3_b2b]
+        env: [heltec_v3, xiao_esp32s3_b2b, heltec_lora_link]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
