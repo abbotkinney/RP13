@@ -54,7 +54,7 @@ class ExchangeEvidence:
     """Evidence from accepted/applied frames; directed links; no inferred loss."""
     def __init__(self, *, lease_ms=45000):
         if lease_ms <= 0: raise ValueError("lease_ms must be positive")
-        self.lease_ms=int(lease_ms); self.nodes={}; self.links={}; self.revision=0
+        self.lease_ms=int(lease_ms); self.nodes={}; self.links={}; self.reported_paths=[]; self.revision=0
     def observe(self, result, *, frame, transport, via, now_ms):
         outcome=getattr(result,"outcome",None)
         if not getattr(result,"accepted",False) or outcome is None or not getattr(outcome,"applied",False): return False
@@ -81,6 +81,34 @@ class ExchangeEvidence:
             if k[0] in gone or k[1] in gone or int(now_ms)-self.links[k].last_heard_ms>=self.lease_ms: del self.links[k]
         if gone: self.revision+=1
         return sorted(gone)
+    def observe_path(self,path,*,now_ms):
+        ids=list(path)
+        if len(ids)<2 or len(ids)>10 or any(not isinstance(x,int) or not 1<=x<=0xFFFE for x in ids):
+            return False
+        self.reported_paths.append({"path":ids,"reported_at_ms":int(now_ms),"evidence":"unverified-route-report"})
+        self.reported_paths=self.reported_paths[-1024:]
+        self.revision+=1
+        return True
+    def articulation_points(self):
+        """Predicted cut vertices on the undirected projection of observed links."""
+        adjacency={}
+        for a,b,_transport in self.links:
+            adjacency.setdefault(a,set()).add(b)
+            adjacency.setdefault(b,set()).add(a)
+        discovered={}; low={}; cuts=set(); clock=[0]
+        def visit(node,parent):
+            discovered[node]=low[node]=clock[0]; clock[0]+=1
+            children=0
+            for other in adjacency.get(node,()):
+                if other not in discovered:
+                    children+=1; visit(other,node); low[node]=min(low[node],low[other])
+                    if parent is not None and low[other]>=discovered[node]: cuts.add(node)
+                elif other!=parent:
+                    low[node]=min(low[node],discovered[other])
+            if parent is None and children>1: cuts.add(node)
+        for node in adjacency:
+            if node not in discovered: visit(node,None)
+        return sorted(cuts)
     def score(self,node_id,now_ms):
         node=self.nodes[node_id]
         weights={codec.CAP_RELAY:10,codec.CAP_FAX:6,codec.CAP_TABLE:6,codec.CAP_WEB:4,codec.CAP_GPS:4}
@@ -468,6 +496,8 @@ class RouteNode:
         note={}
         if path and p.direct_left>0 and self._lease_gone(path[0],now_ms):
             note["skipped_direct"]=True; p.direct_left=0
+            if self.exchange is not None and hasattr(self.exchange,"articulation_points") and path[0] in self.exchange.articulation_points():
+                note["warning"]="saved relay is a predicted single point of failure; flooding may not find an alternate"
         if path and p.direct_left>0:
             p.direct_left-=1; p.mode="direct"
             env=RouteEnvelope(ROUTE_DIRECT,self.node_id,p.destination,p.message_id,len(path)+1,list(path),frame=p.frame)
