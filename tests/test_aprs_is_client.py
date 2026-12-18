@@ -1,4 +1,4 @@
-import io
+import socket
 import unittest
 
 from aprs_is_client import APRSISReadOnlyClient
@@ -10,6 +10,7 @@ class FakeSocket:
         self.sent = []
         self.closed = False
         self.timeout = None
+        self.idle_once = False
 
     def sendall(self, data):
         self.sent.append(bytes(data))
@@ -18,6 +19,9 @@ class FakeSocket:
         self.timeout = value
 
     def recv(self, size):
+        if self.idle_once:
+            self.idle_once = False
+            raise socket.timeout()
         if not self.data:
             return b""
         chunk = bytes(self.data[:size])
@@ -79,6 +83,15 @@ class APRSISReadOnlyClientTests(unittest.TestCase):
         client = APRSISReadOnlyClient("W6ABC", connector=lambda *_: sock).connect()
         with self.assertRaisesRegex(ValueError, "mid-line"):
             list(client.iter_lines())
+        client.close()
+
+    def test_idle_feed_yields_poll_sentinel_then_resumes(self):
+        sock = FakeSocket(b"# ready\r\n")
+        sock.idle_once = True
+        client = APRSISReadOnlyClient("W6ABC", connector=lambda *_: sock).connect()
+        lines = client.iter_lines()
+        self.assertIsNone(next(lines))
+        self.assertEqual(next(lines), b"# ready\r\n")
         client.close()
 
 
