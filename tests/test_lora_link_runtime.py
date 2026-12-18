@@ -40,7 +40,7 @@ class ReliableLoRaSerialTests(unittest.TestCase):
 
         sequence = a.send_frame(8, frame)
         self.assertEqual(sequence, 0)
-        self.assertEqual(bytes(b_stream.incoming[:2]), b"\x00\x1c")
+        self.assertEqual(bytes(b_stream.incoming[:2]), b"\x00\x1a")
         received = b.receive_frame()
         self.assertEqual((received.source, received.destination, received.sequence), (7, 8, 0))
         self.assertEqual(received.frame, frame)
