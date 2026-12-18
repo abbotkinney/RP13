@@ -414,7 +414,7 @@ def audio_band_share(pcm,freq):
     for x in samples:
         q0=x+coeff*q1-q2; q2,q1=q1,q0
     power=q1*q1+q2*q2-coeff*q1*q2
-    return max(0.0,power*2/total)
+    return max(0.0,power*2/(total*n))
 def audio_receive_pcm(pcm,*,talkoff_ratio=0.5):
     """Decode FSK; optional 2600 Hz preamble wakes receiver but grants no authority."""
     raw=bytes(pcm)
