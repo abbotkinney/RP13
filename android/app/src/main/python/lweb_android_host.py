@@ -315,7 +315,7 @@ class _Handler(BaseHTTPRequestHandler):
         payload = {
             "accepted": engine_result.accepted,
             "reason": engine_result.reason,
-            "map_revision": result.map_revision,
+            "map_revision": _map_runtime.revision,
             "observation_id": result.observation_id,
             "peer_context_is_authentication": False,
         }
