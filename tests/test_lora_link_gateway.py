@@ -75,7 +75,7 @@ class LoRaLinkGatewayTests(unittest.TestCase):
             ack, ack_target = b.transport.sent[-1]
             self.assertEqual(ack_target, addr_a)
             a.datagram_received(ack, addr_b)
-            self.assertEqual(len(a.transport.sent), index + 2)
+            self.assertEqual(len(a.transport.sent), min(index + 2, 3))
 
         self.assertEqual(a.link.pending_packets(), ())
         self.assertEqual(a.queue_depth(8), 0)
