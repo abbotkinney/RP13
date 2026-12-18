@@ -121,11 +121,13 @@ complement.
 
 ## 3. The Universal Frame
 
-    0                   1
-    0 1 2 3 4 5 6 7 8 9 0 1 ...                               ... octet 12
-   +-+-+-+-+-+-+-+-+-----------------------------------------------+
-   |Ver|  Opcode   |              Body (12 octets)                 |
-   +-+-+-+-+-+-+-+-+-----------------------------------------------+
+```
+ 0                   1
+ 0 1 2 3 4 5 6 7 8 9 0 1 ...                            ... octet 12
++-+-+-+-+-+-+-+-+---------------------------------------------+
+|Ver|  Opcode   |             Body (12 octets)                |
++-+-+-+-+-+-+-+-+---------------------------------------------+
+```
 
 - Ver (bits 7..6 of octet 0): 00 = v1 plaintext. 01 is reserved for RP-13E. 10 and 11 are
   reserved.
@@ -461,7 +463,7 @@ A sigil is the first 30 bits of SHA-256 over content, written as 6 Crockford bas
 characters. It fits the 6-octet WEB_OPEN slug. Beacon: HELLO plus WEB_OPEN(page 1,
 template 0xB1, slug "BELL"). Ring: WEB_ACTION(page 1, button 1, arg = sigil(6) ||
 nonce(2)). Answer: WEB_OPEN(page P = 2 + nonce mod 253, template 0xB2, slug = sigil),
-then WEB_PATCH_EX slot 1 = "HAVE<len>" or "NONE", then slots 2.. carrying 6 content octets
+then WEB_PATCH_EX slot 1 = "HAVE" followed by the content length in decimal (for example "HAVE51"), or "NONE", then slots 2.. carrying 6 content octets
 each (base64url, 8 characters). The asker verifies the returned octets against the sigil.
 Outcomes: HAVE, NONE, or SILENT (a beaconing node did not answer). One page holds up to
 1,518 octets; larger content uses a manifest ("constellation") of part sigils. A 30-bit
