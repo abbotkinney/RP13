@@ -50,6 +50,12 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RouteEnvelope.unpack(malformed)
 
+    def test_runtime_rejects_transport_ingress_without_endpoint_binding(self):
+        runtime = LWebMapRuntime(self.engine)
+        with self.assertRaisesRegex(ValueError, "endpoint is required"):
+            runtime.process_frame(codec.pack_hello(7, codec.CAP_GPS, 0, 1),
+                                  now_ms=1000, transport="udp", via=0)
+
     def test_runtime_transport_ingress_uses_shared_engine_and_exchange(self):
         runtime = LWebMapRuntime(self.engine)
         hello = codec.pack_hello(7, codec.CAP_GPS, codec.anchors_crc32(self.anchors), 1)
