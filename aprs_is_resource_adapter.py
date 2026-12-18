@@ -19,7 +19,7 @@ _STATION = re.compile(r"[A-Z0-9]{1,6}(?:-[0-9]{1,2})?\Z")
 _POSITION = re.compile(
     r"^[!=]"
     r"(?P<lat>\d{4}\.\d{2})(?P<ns>[NS])"
-    r"(?P<table>[/\\A-Z])"
+    r"(?P<table>[/\\A-Z0-9])"
     r"(?P<lon>\d{5}\.\d{2})(?P<ew>[EW])"
     r"(?P<symbol>[ -~])(?P<comment>.*)$"
 )
