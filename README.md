@@ -188,3 +188,6 @@ The map's `lweb/map/adapters/aprs.js` converts that resource document into a dec
 
 
 A saved APRS-IS TNC2 capture can be exported as a portable, canonical JSON bundle with `python aprs_is_export.py --input capture.txt --output aprs-resources.json`. This is a file-ingest workflow; it does not establish a live APRS-IS connection or transmit RF. See `APRS-IS-EXPORT.md`.
+
+
+The optional live feed client `aprs_is_client.py` connects to APRS-IS over TCP using the documented `pass -1` read-only login and a West LA 50 km range filter. It sends only the login line and exposes no packet-transmit method. Feed lines can be passed to `APRSISResourceAdapter`, then imported into the map with `LWebMapEngine.importAPRSResource(document)`. See `APRS-IS-LIVE.md`.
