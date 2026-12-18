@@ -18,6 +18,7 @@ class LWebHostService : Service() {
     }
 
     private var bleTransport: BleRp13Transport? = null
+    private var localBridge: LocalRp13BridgeServer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -64,6 +65,8 @@ class LWebHostService : Service() {
     }
 
     override fun onDestroy() {
+        try { localBridge?.stop() } catch (_: Exception) { }
+        localBridge = null
         try { bleTransport?.stop() } catch (_: Exception) { }
         bleTransport = null
         try {
