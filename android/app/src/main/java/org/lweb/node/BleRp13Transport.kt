@@ -57,6 +57,7 @@ class BleRp13Transport(private val context: Context) {
     private val outbound = ConcurrentHashMap<String, ConcurrentLinkedQueue<ByteArray>>()
     private val gattWriteFailures = AtomicInteger(0)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
+    private val ingressExecutor = Executors.newSingleThreadExecutor()
     private var presenceTask: ScheduledFuture<*>? = null
     @Volatile private var running = false
 
@@ -101,7 +102,7 @@ class BleRp13Transport(private val context: Context) {
                 if (nodeId in 1..0xfffe) peerNodeIds[device.address] = nodeId
             }
             val sourceNodeId = peerNodeIds[device.address]
-            thread(name = "lweb-ble-frame-ingress") { postReceivedFrame(frame, sourceNodeId) }
+            ingressExecutor.execute { postReceivedFrame(frame, sourceNodeId) }
         }
     }
 
@@ -327,6 +328,7 @@ class BleRp13Transport(private val context: Context) {
         presenceTask?.cancel(true)
         presenceTask = null
         scheduler.shutdownNow()
+        ingressExecutor.shutdownNow()
         clients.clear()
         peerNodeIds.clear()
         connecting.clear()
