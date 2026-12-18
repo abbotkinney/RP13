@@ -60,7 +60,7 @@ class CodexIntoRP13Engine(unittest.TestCase):
 
     def test_rejected_mnp_bundle_is_not_reported_as_accepted(self):
         bad = json.dumps({"schema": "wrong.schema", "version": 9}).encode()
-        batch = codex.encode([("mnp", bad)])
+        batch = codex.encode([("mnp/1", bad)])
         out = codex.dispatch(self.rt, batch, now_ms=1000)
         self.assertFalse(out["results"][0]["accepted"])
         self.assertNotEqual(out["results"][0]["reason"], "imported")
