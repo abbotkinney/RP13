@@ -91,4 +91,4 @@ The publisher opens an outbound authenticated WSS connection to the relay and re
 
 For a private/local viewer, `?host=ws://127.0.0.1:8766` selects the local feed. To override the public relay endpoint, use `?relay=wss://your-relay.example/viewer`.
 
-The free Render service can spin down after 15 minutes without inbound traffic. The browser retries after a cold start; the relay keeps only the latest in-memory snapshot, so the reconnecting publisher supplies a fresh snapshot. No durable history is claimed.
+The host publisher sends an authenticated heartbeat every 60 seconds while connected, so an active host connection keeps the free Render Web Service awake. This uses the workspace free instance-hour allowance while active (750 hours/month shared across free web services). If the host publisher is stopped, Render may spin down the relay after 15 minutes; the browser retries after a cold start and the publisher republishes a fresh snapshot. The relay keeps only the latest in-memory snapshot. No durable history is claimed.
