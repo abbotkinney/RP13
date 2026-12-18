@@ -33,3 +33,11 @@ test("local RP13 and external observations merge into one graph",()=>{
  assert.equal(merged.nodes.length,2);assert.equal(merged.links.length,1);
  assert.equal(findPath(buildTopology(merged,1000),"rp13:1","mt:2").grades[0],"C");
 });
+
+test("directed observations cannot be traversed backwards",()=>{
+ const t=buildTopology({nodes:[{id:"tx"},{id:"rx"}],links:[
+  {a:"tx",b:"rx",directed:true,evidence_grade:"B",last_seen_ms:1000}
+ ]},1000);
+ assert.ok(findPath(t,"tx","rx"));
+ assert.equal(findPath(t,"rx","tx"),null);
+});
