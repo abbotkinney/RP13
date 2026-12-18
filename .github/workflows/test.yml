@@ -42,6 +42,21 @@ jobs:
         run: node --test tests-js/*.test.mjs
       - name: LWeb Map contract tests
         run: node --test lweb/map/tests/*.test.js
+      - name: Validate bundled offline topology map
+        run: |
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          data=json.loads(Path("lweb/map/data/socal.json").read_text())
+          assert data["nodes"] and data["links"]
+          assert all(edge.get("evidence_grade") in "ABCDE" for edge in data["links"])
+          html=Path("lweb/map/offline-map.html").read_text()
+          assert "TOPOLOGY_DATA" not in html and "TOPOLOGY_CORE" not in html
+          scripts=re.findall(r"<script>(.*?)</script>",html,re.S)
+          assert len(scripts)==1
+          Path("/tmp/lweb-offline-map.js").write_text(scripts[0])
+          PY
+          node --check /tmp/lweb-offline-map.js
       - name: Check geographic map module syntax
         run: node --check lweb/map/geo-map-core.js && node --check lweb/map/geo-map.js && node --check lweb/map/map-view.js
       - name: LWeb C-GPU v1 reference and scheduling tests
