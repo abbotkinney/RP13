@@ -7,8 +7,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import com.chaquo.python.AndroidPlatform
 import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 
 class LWebHostService : Service() {
     companion object {
