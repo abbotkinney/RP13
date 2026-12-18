@@ -6,15 +6,23 @@ from aprs_is_client import APRSISReadOnlyClient
 
 class FakeSocket:
     def __init__(self, lines):
-        self.reader = io.BytesIO(lines)
+        self.data = bytearray(lines)
         self.sent = []
         self.closed = False
+        self.timeout = None
 
     def sendall(self, data):
         self.sent.append(bytes(data))
 
-    def makefile(self, mode):
-        return self.reader
+    def settimeout(self, value):
+        self.timeout = value
+
+    def recv(self, size):
+        if not self.data:
+            return b""
+        chunk = bytes(self.data[:size])
+        del self.data[:size]
+        return chunk
 
     def close(self):
         self.closed = True
@@ -69,7 +77,7 @@ class APRSISReadOnlyClientTests(unittest.TestCase):
 
         sock = FakeSocket(b"unterminated")
         client = APRSISReadOnlyClient("W6ABC", connector=lambda *_: sock).connect()
-        with self.assertRaisesRegex(ValueError, "CR/LF"):
+        with self.assertRaisesRegex(ValueError, "mid-line"):
             list(client.iter_lines())
         client.close()
 
