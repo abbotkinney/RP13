@@ -279,6 +279,7 @@ class BLEFaxHydrator:
                 candidates=[k for k in self.pages if k[1]==page]
             if len(candidates)!=1: return None
             key=candidates[0]
+        sender=key[0]
         if key in self.completed: return self.completed[key]
         slot=self.pages.setdefault(key,{"hello":None,"rows":{},"row_frames":{}})
         self.pages.move_to_end(key)
