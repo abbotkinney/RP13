@@ -197,7 +197,9 @@ def lora_frame_received(frame, source_node_id, address):
             if outcome is not None and outcome.opcode in (0x21, 0x23):
                 RUNTIME.resolve_resource(result.engine_result, now_s=int(time.time()))
             if outcome is not None and outcome.opcode in (0x01, 0x12):
-                ingest_fax_frame(frame, outcome.node_id, now_ms=int(time.time() * 1000))
+                # FAX_DELTA has no sender ID in its RP13 payload; preserve the
+                # authenticated link-envelope source attribution for row frames.
+                ingest_fax_frame(frame, source_node_id, now_ms=int(time.time() * 1000))
             asyncio.create_task(publish_topology())
     asyncio.create_task(fanout(frame))
 
