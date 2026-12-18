@@ -8,7 +8,7 @@ from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
     RouteForwarder, RouteNode, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
     audio_demodulate_pcm, audio_modulate_pcm, audio_receive_pcm, audio_receive_into_runtime, audio_seize_tone, build_ble_advert,
-    BellContentStore, content_digest, framebuffer_hash,
+    BellContentStore, BellService, bell_assemble, bell_constellation, content_digest, framebuffer_hash,
 )
 
 class BlueBoxUnifiedAdapterTests(unittest.TestCase):
@@ -259,6 +259,35 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
             result = hydrator.hear(build_ble_advert(frame, 22, seq, company_id=company),
                                    company_id=company, sender_hint=7)
         self.assertEqual(result, b"".join(rows))
+
+    def test_bell_content_lookup_round_trips_through_two_shared_runtimes(self):
+        from random import Random
+        runtime_a = LWebMapRuntime(self.engine)
+        from rp13_engine import UnifiedRP13Engine
+        runtime_b = LWebMapRuntime(UnifiedRP13Engine(self.anchors))
+        a = BellService(runtime_a, 1, rng=Random(1))
+        b = BellService(runtime_b, 2, rng=Random(2))
+        endpoint_a, endpoint_b = ("udp", "node-a"), ("udp", "node-b")
+        for frame in a.beacon(1000):
+            b.hear(frame, now_ms=1000, transport="udp", endpoint=endpoint_a, via=1)
+        for frame in b.beacon(1000):
+            a.hear(frame, now_ms=1000, transport="udp", endpoint=endpoint_b, via=2)
+        content = b"Bell content delivered over canonical WEB frames" * 3
+        sigil = b.offer(content)
+        ask = a.ring(sigil, 1100, wait_ms=1000)
+        replies = b.hear(ask, now_ms=1200, transport="udp", endpoint=endpoint_a, via=1)
+        self.assertTrue(replies)
+        for frame in replies:
+            a.hear(frame, now_ms=1300, transport="udp", endpoint=endpoint_b, via=2)
+        done = a.settle(1400, force=True)
+        self.assertEqual(done[0]["outcomes"][2], "HAVE")
+        self.assertEqual(done[0]["content"], content)
+
+    def test_bell_constellation_manifest_reassembles_full_content(self):
+        original = bytes((i * 31) & 255 for i in range(12000))
+        root, mapping = bell_constellation(original)
+        self.assertIn(root, mapping)
+        self.assertEqual(bell_assemble(mapping[root], mapping), original)
 
     def test_bell_store_uses_full_digest_and_checks_reassembly(self):
         store = BellContentStore(max_items=4, max_bytes=4096)
