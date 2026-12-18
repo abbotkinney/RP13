@@ -42,8 +42,15 @@ class LWebHostService : Service() {
             ).toString()
             try {
                 bleTransport?.stop()
-                bleTransport = BleRp13Transport(this).also { it.start() }
-                updateNotification("LWeb node " + result + " · BLE discovery active")
+                val transport = BleRp13Transport(this)
+                try {
+                    transport.start()
+                    bleTransport = transport
+                    updateNotification("LWeb node " + result + " · BLE discovery active")
+                } catch (bleError: Exception) {
+                    transport.stop()
+                    throw bleError
+                }
             } catch (bleError: Exception) {
                 bleTransport = null
                 updateNotification("LWeb node " + result + " · BLE unavailable: " +
