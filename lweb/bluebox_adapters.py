@@ -425,6 +425,7 @@ class PendingRoute:
     mode:str=""
     attempts:list=field(default_factory=list)
     active_ids:set=field(default_factory=set)
+    message_id:int=0
 
 class RouteNode:
     """End-to-end route discovery and retry state machine.
@@ -458,7 +459,7 @@ class RouteNode:
         raw=bytes(frame)
         if not 1<=destination<=0xFFFE or destination==self.node_id or len(raw)!=13 or codec.decode(raw,strict=False) is None:
             raise ValueError("valid destination and canonical RP13 frame required")
-        pending=PendingRoute(destination,raw,direct_left=self.direct_tries,flood_left=self.flood_tries)
+        pending=PendingRoute(destination,raw,direct_left=self.direct_tries,flood_left=self.flood_tries,message_id=self._new_id())
         self.pending[id(pending)]=pending
         return self._attempt(pending,int(now_ms))
     def _attempt(self,p,now_ms):
@@ -468,10 +469,10 @@ class RouteNode:
             note["skipped_direct"]=True; p.direct_left=0
         if path and p.direct_left>0:
             p.direct_left-=1; p.mode="direct"
-            env=RouteEnvelope(ROUTE_DIRECT,self.node_id,p.destination,self._new_id(),len(path)+1,list(path),frame=p.frame)
+            env=RouteEnvelope(ROUTE_DIRECT,self.node_id,p.destination,p.message_id,len(path)+1,list(path),frame=p.frame)
         elif p.flood_left>0:
             p.flood_left-=1; p.mode="flood"
-            env=RouteEnvelope(ROUTE_FLOOD,self.node_id,p.destination,self._new_id(),self.hop_limit,[],frame=p.frame)
+            env=RouteEnvelope(ROUTE_FLOOD,self.node_id,p.destination,p.message_id,self.hop_limit,[],frame=p.frame)
         else:
             self.pending.pop(id(p),None)
             for active in list(p.active_ids): self.pending_by_id.pop(active,None)
@@ -513,14 +514,15 @@ class RouteNode:
             key=(env.source,env.message_id)
             prior=self.delivered.get(key)
             if prior is not None:
-                report=prior
+                if prior[0] != env.frame: return None
+                report=prior[1]
             else:
                 try: self.deliver(env.source,env.frame,env)
                 except Exception: return None
                 forward=list(env.path) if env.kind==ROUTE_FLOOD else None
                 report=RouteEnvelope(ROUTE_REPORT,self.node_id,env.source,env.message_id,
                                      self.hop_limit,[],forward,b"").pack()
-                self.delivered[key]=report
+                self.delivered[key]=(env.frame,report)
                 while len(self.delivered)>self.seen_limit: self.delivered.popitem(last=False)
             self.send(report)
             return {"delivered":env.message_id,"duplicate":prior is not None}
@@ -530,8 +532,10 @@ class RouteNode:
             path=env.path[1:]
         elif env.kind in (ROUTE_FLOOD,ROUTE_REPORT):
             key=(env.kind,env.source,env.message_id)
+            for stale_key,seen_at in list(self.seen.items()):
+                if int(now_ms)-seen_at>=self.seen_ttl_ms: self.seen.pop(stale_key,None)
             if key in self.seen or self.node_id in env.path or len(env.path)>=ROUTE_MAX_PATH: return None
-            self.seen[key]=None
+            self.seen[key]=int(now_ms)
             while len(self.seen)>self.seen_limit: self.seen.popitem(last=False)
             path=env.path+[self.node_id]
         else: return None
