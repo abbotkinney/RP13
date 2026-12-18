@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from gen_anchors import MIN_LAT, MAX_LAT, MIN_LON, MAX_LON, build_anchor_grid
 from lweb_resource_engine import LWebResourceEngine, ResolvePolicy
 from lweb_resource_library import LWebResourceLibrary
+from lweb_map_ui import HTML as MAP_HTML
 from lweb_map_runtime import LWebMapRuntime
 from rp13_engine import UnifiedRP13Engine
 
@@ -72,12 +73,7 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlsplit(self.path)
         if parsed.path in ("/map", "/v1/map-ui"):
-            try:
-                page = Path(__file__).with_name("lweb_map_ui.html").read_bytes()
-            except OSError:
-                self._send(503, _json_bytes({"error": "map_ui_unavailable"}))
-                return
-            self._send(200, page, "text/html; charset=utf-8")
+            self._send(200, MAP_HTML.encode("utf-8"), "text/html; charset=utf-8")
             return
 
         if parsed.path == "/v1/health":
