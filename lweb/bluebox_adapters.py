@@ -684,6 +684,7 @@ class BellRing:
     heard:set=field(default_factory=set)
     outcomes:dict=field(default_factory=dict)
     content:bytes|None=None
+    digests:set=field(default_factory=set)
 
 class BellService:
     """Bell responder/asker that uses the caller's existing LWebMapRuntime.
@@ -800,8 +801,12 @@ class BellService:
                     except Exception:
                         ring.outcomes[node]="BAD"; continue
                     if hashlib.sha256(raw).hexdigest()==digest and bell_sigil(raw)==ring.sigil:
-                        if ring.content is not None and ring.content!=raw:
+                        ring.digests.add(digest)
+                        if len(ring.digests)>1:
                             ring.outcomes[node]="AMBIGUOUS"
+                            for prior_node,prior_status in list(ring.outcomes.items()):
+                                if prior_status=="HAVE": ring.outcomes[prior_node]="AMBIGUOUS"
+                            ring.content=None
                         else:
                             ring.outcomes[node]="HAVE"; ring.content=raw
                     else: ring.outcomes[node]="BAD"
