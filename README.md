@@ -185,3 +185,6 @@ The SX1262 CDF sketch is receive-only by default. Host-to-radio transmission is 
 `aprs_is_resource_adapter.py` accepts bounded APRS-IS TNC2 lines, validates uncompressed `!` / `=` position reports, and publishes each station's latest position as a canonical `application/json` LWeb resource. It preserves the original packet, path, symbol and feed receive time; resources receive monotonic revisions and a 24-hour default expiry. It does not open a network socket, transmit RF, decode Mic-E/compressed positions, or treat a callsign as authenticated identity. See `APRS-IS-LWEB.md`.
 
 The map's `lweb/map/adapters/aprs.js` converts that resource document into a declared discovery node through `LWebMapEngine.importAPRSResource()`. The map host exposes the same import as `window.__LWEB_TOPOLOGY__.importAPRSResource(document)`. APRS feed nodes remain unverified and unauthorized; this is a data-import path, not an RF relay.
+
+
+A saved APRS-IS TNC2 capture can be exported as a portable, canonical JSON bundle with `python aprs_is_export.py --input capture.txt --output aprs-resources.json`. This is a file-ingest workflow; it does not establish a live APRS-IS connection or transmit RF. See `APRS-IS-EXPORT.md`.
