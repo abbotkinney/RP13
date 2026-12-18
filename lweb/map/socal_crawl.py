@@ -177,7 +177,7 @@ def links(nodes, now):
                     continue
                 d = km((a["lat"], a["lon"]), (b["lat"], b["lon"]))
                 if d <= r:
-                    out.append(dict(a=a["id"], b=b["id"], km=round(d, 1), kind="inferred", evidence_grade=("D" if not (a["radio_assumed"] or b["radio_assumed"]) else "E"), last_seen_ms=int(min(a["seen"], b["seen"])*1000)))
+                    out.append(dict(a=a["id"], b=b["id"], km=round(d, 1), kind="inferred", directed=False, evidence_grade=("D" if not (a["radio_assumed"] or b["radio_assumed"]) else "E"), last_seen_ms=int(min(a["seen"], b["seen"])*1000)))
     ids = {n["id"] for n in nodes}
     for n in nodes:
         hb = n.get("heard_by")
@@ -185,7 +185,7 @@ def links(nodes, now):
             a, b = n["id"], f"ap:{hb}"
             out = [l for l in out if {l["a"], l["b"]} != {a, b}]
             na = next(x for x in nodes if x["id"] == b)
-            out.append(dict(a=a, b=b, km=round(km((n["lat"], n["lon"]), (na["lat"], na["lon"])), 1), kind="observed", evidence_grade="B", last_seen_ms=int(now*1000)))
+            out.append(dict(a=a, b=b, km=round(km((n["lat"], n["lon"]), (na["lat"], na["lon"])), 1), kind="observed", directed=True, evidence_grade="B", last_seen_ms=int(now*1000)))
     return prune(out)
 
 
