@@ -1,5 +1,5 @@
 import http from "node:http";
-import { WebSocketServer, WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { equalSecret, parseSnapshot } from "./relay-core.js";
 
 const port = Number(process.env.PORT || 10000);
@@ -11,7 +11,7 @@ if (!hostToken || hostToken.length < 32) {
 let hostSocket = null;
 let latestSnapshot = null;
 let lastUpdateAt = null;
-let lastHostActivityAt = null;\nlet lastHostActivityAt = null;
+let lastHostActivityAt = null;
 const viewers = new Set();
 
 const server = http.createServer((req, res) => {
@@ -54,6 +54,9 @@ function broadcast(snapshot) {
 }
 
 wss.on("connection", ws => {
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
+
   if (ws.route === "/viewer") {
     viewers.add(ws);
     if (latestSnapshot) ws.send(JSON.stringify(latestSnapshot));
@@ -82,6 +85,7 @@ wss.on("connection", ws => {
       clearTimeout(authTimer);
       if (hostSocket && hostSocket !== ws) hostSocket.close(4004, "replaced by a newer host connection");
       hostSocket = ws;
+      lastHostActivityAt = Date.now();
       ws.send(JSON.stringify({ type: "ready" }));
       return;
     }
@@ -99,7 +103,7 @@ wss.on("connection", ws => {
       lastHostActivityAt = lastUpdateAt;
       broadcast(snapshot);
     } catch (error) {
-      ws.close(4005, error.message.slice(0, 120));
+      ws.close(4005, String(error.message || "invalid snapshot").slice(0, 120));
     }
   });
 
@@ -123,10 +127,6 @@ const heartbeat = setInterval(() => {
     ws.ping();
   }
 }, 30000);
-wss.on("connection", ws => {
-  ws.isAlive = true;
-  ws.on("pong", () => { ws.isAlive = true; });
-});
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`LWeb topology relay listening on ${port}`);
