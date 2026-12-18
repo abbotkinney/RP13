@@ -50,6 +50,17 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RouteEnvelope.unpack(malformed)
 
+    def test_runtime_transport_ingress_uses_shared_engine_and_exchange(self):
+        runtime = LWebMapRuntime(self.engine)
+        hello = codec.pack_hello(7, codec.CAP_GPS, codec.anchors_crc32(self.anchors), 1)
+        result = runtime.process_frame(hello, now_ms=1000, transport="udp",
+                                       endpoint=("127.0.0.1", 9150), via=0)
+        self.assertTrue(result.engine_result.accepted)
+        self.assertEqual(runtime._bluebox_scout.engine, self.engine)
+        link = next(l for l in runtime.snapshot()["links"] if l["id"] == "bluebox-heard:0:7:udp")
+        self.assertEqual(link["state"], "discovered")
+        self.assertFalse(link.get("reachable", False))
+
     def test_exchange_projects_into_same_lweb_runtime_as_discovered_only(self):
         ex = ExchangeEvidence()
         result = SimpleNamespace(accepted=True, outcome=SimpleNamespace(applied=True, node_id=8))
