@@ -1,0 +1,120 @@
+"""Source-attributed LoRa link envelope for RP13 v1.
+
+This is a transport layer, not a change to the 13-byte RP13 wire frame.
+It provides endpoint IDs, sequence numbers, CRC-16, duplicate suppression,
+and explicit ACK generation. The radio driver is responsible for TX/RX.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+MAGIC = b"RL"
+VERSION = 1
+DATA = 1
+ACK = 2
+FRAME_LEN = 13
+DATA_LEN = 26
+ACK_LEN = 13
+BROADCAST = 0xFFFF
+MAX_NODE_ID = 0xFFFE
+
+
+def crc16(data: bytes) -> int:
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+def _header(kind: int, source: int, destination: int, sequence: int, payload: bytes) -> bytes:
+    if kind not in (DATA, ACK):
+        raise ValueError("unknown LoRa link packet type")
+    if not 1 <= source <= MAX_NODE_ID:
+        raise ValueError("source must be a unicast node ID")
+    if not 1 <= destination <= MAX_NODE_ID and destination != BROADCAST:
+        raise ValueError("destination must be unicast or broadcast")
+    if not 0 <= sequence <= 0xFFFF:
+        raise ValueError("sequence must fit uint16")
+    if kind == DATA and len(payload) != FRAME_LEN:
+        raise ValueError("DATA must carry exactly one RP13 frame")
+    if kind == ACK and payload:
+        raise ValueError("ACK must not carry a payload")
+    return (MAGIC + bytes((VERSION, kind)) + source.to_bytes(2, "big")
+            + destination.to_bytes(2, "big") + sequence.to_bytes(2, "big")
+            + bytes((len(payload),)) + payload)
+
+
+@dataclass(frozen=True)
+class Packet:
+    kind: int
+    source: int
+    destination: int
+    sequence: int
+    payload: bytes
+
+
+def encode_data(source: int, destination: int, sequence: int, frame: bytes) -> bytes:
+    body = _header(DATA, source, destination, sequence, frame)
+    return body + crc16(body).to_bytes(2, "big")
+
+
+def encode_ack(source: int, destination: int, sequence: int) -> bytes:
+    body = _header(ACK, source, destination, sequence, b"")
+    return body + crc16(body).to_bytes(2, "big")
+
+
+def decode(packet: bytes) -> Packet:
+    if not isinstance(packet, bytes) or len(packet) not in (DATA_LEN, ACK_LEN):
+        raise ValueError("invalid LoRa link packet length")
+    if packet[:2] != MAGIC or packet[2] != VERSION:
+        raise ValueError("invalid LoRa link magic/version")
+    kind, source = packet[3], int.from_bytes(packet[4:6], "big")
+    destination = int.from_bytes(packet[6:8], "big")
+    sequence = int.from_bytes(packet[8:10], "big")
+    length = packet[10]
+    if len(packet) != 11 + length + 2:
+        raise ValueError("invalid LoRa link payload length")
+    if crc16(packet[:-2]) != int.from_bytes(packet[-2:], "big"):
+        raise ValueError("LoRa link CRC mismatch")
+    if kind == DATA and length != FRAME_LEN:
+        raise ValueError("invalid DATA payload length")
+    if kind == ACK and length != 0:
+        raise ValueError("invalid ACK payload length")
+    if kind not in (DATA, ACK) or not 1 <= source <= MAX_NODE_ID:
+        raise ValueError("invalid LoRa link endpoint")
+    if not (1 <= destination <= MAX_NODE_ID or destination == BROADCAST):
+        raise ValueError("invalid LoRa link destination")
+    return Packet(kind, source, destination, sequence, packet[11:-2])
+
+
+class PeerLink:
+    """Small stop-and-wait endpoint state; caller handles actual radio I/O."""
+
+    def __init__(self, node_id: int):
+        if not 1 <= node_id <= MAX_NODE_ID:
+            raise ValueError("node_id must be 1..65534")
+        self.node_id = node_id
+        self._next_sequence = 0
+        self._last_received: dict[int, int] = {}
+
+    def send(self, destination: int, frame: bytes) -> bytes:
+        sequence = self._next_sequence
+        self._next_sequence = (sequence + 1) & 0xFFFF
+        return encode_data(self.node_id, destination, sequence, frame)
+
+    def receive(self, raw: bytes) -> tuple[Packet, bytes | None, bool]:
+        packet = decode(raw)
+        if packet.destination not in (self.node_id, BROADCAST):
+            raise ValueError("packet addressed to another node")
+        if packet.kind == ACK:
+            return packet, None, False
+        previous = self._last_received.get(packet.source)
+        duplicate = previous == packet.sequence
+        ack = None if packet.destination == BROADCAST else encode_ack(
+            self.node_id, packet.source, packet.sequence
+        )
+        if not duplicate:
+            self._last_received[packet.source] = packet.sequence
+        return packet, ack, not duplicate
