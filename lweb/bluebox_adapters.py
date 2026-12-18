@@ -700,6 +700,10 @@ class BellService:
         if short not in self.short_index: self.short_index[short]=digest
         elif self.short_index[short]!=digest: self.short_index[short]=None
         return short
+    def offer_constellation(self,content):
+        root,mapping=bell_constellation(content)
+        for part in mapping.values(): self.offer(part)
+        return root
     def beacon(self,now_ms,*,uptime_s=0):
         hello=codec.pack_hello(self.node_id,codec.CAP_WEB,self.engine.anchor_hash,int(uptime_s)&0xFFFFFFFF)
         page=codec.pack_web_open(BELL_PAGE,BELL_TEMPLATE,self.node_id,0,0,"BELL")
