@@ -18,6 +18,8 @@ jobs:
           python-version: "3.11"
       - name: Install host WebSocket dependency
         run: python -m pip install websockets
+      - name: Install digital fax test dependencies
+        run: python -m pip install -r requirements-test.txt
       - name: Run RP-13 golden vectors and fuzz conformance
         run: python3 test_conformance.py
       - name: Run receiver state admission tests
