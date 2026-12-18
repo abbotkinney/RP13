@@ -59,9 +59,8 @@ export function findPath(topology, startId, endId){
     }
   }
   if(!dist.has(end)) return null;
-  const path=[];let cur=end;
-  while(cur!==start){const p=prev.get(cur);if(!p)return null;path.unshift(p[1]);cur=p[0];}
-  return {nodes:[start,...path.map(e=>e.a===cur?e.b:(e.a===path[path.indexOf(e)-1]?.b?e.a:e.b))],edges:path,cost:dist.get(end),
-    grades:path.map(e=>e.state?.grade)};
+  const path=[], routeNodes=[end];let cur=end;
+  while(cur!==start){const p=prev.get(cur);if(!p)return null;path.unshift(p[1]);cur=p[0];routeNodes.unshift(cur);}
+  return {nodes:routeNodes,edges:path,cost:dist.get(end),grades:path.map(e=>e.state?.grade)};
 }
 export function renderOpacity(link){return link.state?.opacity ?? edgeState(link,Date.now()).opacity;}
