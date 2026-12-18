@@ -124,7 +124,7 @@ class RouteEnvelope:
     def pack(self):
         if self.kind not in (0,1,2): raise ValueError("invalid route kind")
         if not (1<=self.source<=0xFFFE and 1<=self.destination<=0xFFFE) or self.source==self.destination: raise ValueError("invalid endpoints")
-        if not 1<=self.message_id<=0xFFFF or not 0<=self.hops_left<=255 or len(self.path)>8: raise ValueError("route bounds")
+        if not 1<=self.message_id<=0xFFFF or not 0<=self.hops_left<=255 or len(self.path)>8 or (self.kind!=ROUTE_REPORT and self.hops_left==0): raise ValueError("route bounds")
         if len(set(self.path))!=len(self.path) or any(not 1<=x<=0xFFFE for x in self.path): raise ValueError("invalid path")
         out=b"BR"+struct.pack(">BBHHHBB",1,self.kind,self.source,self.destination,self.message_id,self.hops_left,len(self.path))
         out+=b"".join(struct.pack(">H",x) for x in self.path)
