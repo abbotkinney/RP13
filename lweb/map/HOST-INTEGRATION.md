@@ -79,3 +79,10 @@ Nodes and links distinguish membership, delivery mode, current reachability, evi
 - The bus is still an unauthenticated plaintext prototype. This software connection does not prove RF reachability, a deployed host, production identity, authorization, or live hardware operation.
 - Optional public discovery remains a separate manual action; third-party records are candidates only and never become LWeb members or transit-authorized nodes by discovery alone.
 - Persistence and learned-memory storage are not implemented. The operational/encounter/learned labels are classifications only.
+
+
+## Public read-only relay (optional)
+
+Do not expose port 8766 directly to the Internet. The optional publisher `lweb/map/publish_topology.py` connects outward from the host to the authenticated Render WSS relay and copies only schema-v1 JSON snapshots. It cannot send frames to the RP13 bus. Configure `LWEB_TOPOLOGY_RELAY_TOKEN` in the host environment to match the relay's `LWEB_TOPOLOGY_HOST_TOKEN`; keep that value out of source control. The public map consumes `/viewer`, which is read-only and does not require the host token.
+
+The relay is an optional projection transport. It does not replace `lweb13_bus.py`, `UnifiedRP13Engine`, `LWebResourceEngine`, or the topology runtime, and it does not alter RP13's 13-byte wire format. Its latest snapshot is in memory only; after a relay restart or free-tier sleep, the host publisher reconnects and republishes the current snapshot.
