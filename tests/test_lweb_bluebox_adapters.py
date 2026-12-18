@@ -7,7 +7,7 @@ from lweb_map_runtime import LWebMapRuntime
 from lweb.bluebox_adapters import (
     BLEFaxHydrator, ExchangeEvidence, FaxSwitchboard, RouteEnvelope,
     RouteForwarder, RouteNode, ScoutIngress, ROUTE_FLOOD, ROUTE_REPORT,
-    audio_demodulate_pcm, audio_modulate_pcm, audio_receive_pcm, audio_seize_tone, build_ble_advert,
+    audio_demodulate_pcm, audio_modulate_pcm, audio_receive_pcm, audio_receive_into_runtime, audio_seize_tone, build_ble_advert,
     BellContentStore, content_digest, framebuffer_hash,
 )
 
@@ -189,6 +189,14 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         sb.bind_peer_transport(8, table_hash=0, session_bound=True)
         self.assertEqual(sb.plan_position(8, lat, lon).kind, "keyframe")
 
+    def test_audio_frame_enters_existing_runtime(self):
+        frame = codec.pack_hello(12, codec.CAP_GPS, 0, 1)
+        runtime = LWebMapRuntime(self.engine)
+        result = audio_receive_into_runtime(audio_modulate_pcm(frame), runtime=runtime,
+                                            now_ms=1000, endpoint=("audio", "peer-12"), via=0)
+        self.assertTrue(result.engine_result.accepted)
+        self.assertIs(runtime._bluebox_scout.engine, self.engine)
+
     def test_audio_wake_is_attention_only_and_payload_round_trips(self):
         frame = codec.pack_hello(12, codec.CAP_GPS, 0, 1)
         payload = audio_modulate_pcm(frame)
@@ -218,6 +226,22 @@ class BlueBoxUnifiedAdapterTests(unittest.TestCase):
         score = ex.score(8, 1000)
         self.assertIsNone(score["delivery_reliability"])
         self.assertEqual(ex.role(8, 1000), "leaf")
+
+    def test_ble_complete_snapshot_hydrates_existing_runtime_framebuffer(self):
+        company = 0x1234
+        image = bytes((i * 17) & 255 for i in range(600))
+        frames = [codec.pack_hello(7, codec.CAP_FAX, codec.anchors_crc32(self.anchors), 1)]
+        frames += [codec.pack_fax_delta(r, image[r*10:(r+1)*10]) for r in range(60)]
+        runtime = LWebMapRuntime(self.engine)
+        hydrator = BLEFaxHydrator()
+        result = None
+        for seq, frame in enumerate(frames):
+            advert = build_ble_advert(frame, 31, seq, company_id=company)
+            result = hydrator.hear_into_runtime(advert, company_id=company, runtime=runtime,
+                                                now_ms=1000, endpoint=("ble", "peer-7"), via=0)
+        self.assertEqual(result["image"], image)
+        node = next(n for n in runtime.snapshot()["nodes"] if n["id"] == "rp13:7")
+        self.assertEqual(node["framebuffer"]["hex"], image.hex())
 
     def test_ble_same_page_can_repeat_without_stale_completion(self):
         company = 0x1234
