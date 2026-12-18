@@ -38,7 +38,7 @@ This branch is based on the current canonical `main`. The existing UnifiedRP13En
 - [x] Map BlueBox code to existing RP13/MNP interfaces; retain no duplicate engine.
 - [x] Integrate Scout ingress as a transport adapter with bounded transport-endpoint HELLO binding.
 - [x] Integrate Exchange evidence into shared topology with directed one-way observations and no inferred loss ratio.
-- [x] Integrate Routes as an optional routing service with per-attempt IDs, bounded deduplication, flood/direct retry, and destination reports. RP13 v1 path IDs remain unauthenticated claims.
+- [x] Integrate Routes as an optional routing service with stable transaction IDs across retries, expiring relay deduplication, idempotent destination delivery, flood/direct retry, and destination reports. RP13 v1 path IDs remain unauthenticated claims.
 - [x] Integrate BLE carousel/hydration with bounded page state, sender/page-generation isolation, CRC validation, and rejection of the test company ID 0xFFFF.
 - [x] Integrate Switchboard keyframe/TABLE_PTR selection and snapshot/sparse fax planning; sparse updates require exact receiver-reported framebuffer hash.
 - [x] Integrate burst-aligned audio FSK, CRC, 2600 Hz attention, and talk-off guard; no continuous clock recovery.
@@ -54,7 +54,7 @@ The current `lweb.mnp/1` adapter is a semantic interchange format, not a standar
 - `lweb/bluebox_adapters.py` contains the shared-engine Scout ingress, directed Exchange evidence/scoring, route envelope and RouteNode retry/report state machine, bounded BLE fax carousel/hydrator, anchor-aware Switchboard, audio FSK/talk-off primitives, and full-SHA-256 Bell content store.
 - `LWebMapRuntime.process_frame(..., transport=..., endpoint=..., via=...)` now routes transport ingress through ScoutIngress while still calling the existing UnifiedRP13Engine, and projects Exchange evidence into the same topology snapshot. Existing callers that omit transport retain the prior API behavior.
 - One-way reception creates a directed discovered edge, not a verified route. Exchange scoring intentionally returns no delivery-reliability estimate unless explicit receipt evidence exists.
-- RouteNode retries use a fresh per-attempt message ID so relay duplicate suppression does not eat later retries. No report means unconfirmed, not lost.
+- RouteNode keeps one transaction ID across retries. Relay deduplication expires before the retry interval, and destinations cache the delivered frame and resend receipts without redelivering it. No report means unconfirmed, not lost.
 - BLE carousel generation uses the HELLO uptime field to scope pages, clears completion on a repeated HELLO, bounds active/completed page caches, and rejects 0xFFFF. The configured company ID in tests is a fixture only, not a claim that it is assigned.
 - Bell uses full SHA-256 content digests and integrity-checked reassembly. This is a local content-store primitive, not the original 30-bit BELL wire protocol.
 - Audio decode is burst-aligned and has no continuous clock recovery. Audio wake tone is attention only and never grants trust or authorization.
