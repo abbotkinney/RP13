@@ -18,7 +18,7 @@ from wefax_modem import (
 )
 
 
-_SOURCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\Z")
+_SOURCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 
 
 class TerrestrialWefaxAdapter:
