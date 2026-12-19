@@ -133,8 +133,15 @@ def compare_inventories(local: Mapping[str, Any],
                   "expires_at", "schema_id", "schema_version")
         def same_manifest(x, y):
             return all(x.get(key) == y.get(key) for key in stable)
+        history_conflict = any(
+            not same_manifest(a[rev], b[rev]) for rev in (set(a) & set(b))
+        )
         local_latest, remote_latest = a[local_rev], b[remote_rev]
-        if local_rev == remote_rev and same_manifest(local_latest, remote_latest):
+        if history_conflict:
+            out.append(CacheDifference(rid, CacheState.CONFLICT, local_rev, remote_rev,
+                local_latest["cid"], remote_latest["cid"],
+                "a shared revision has conflicting content or manifest metadata"))
+        elif local_rev == remote_rev and same_manifest(local_latest, remote_latest):
             out.append(CacheDifference(rid, CacheState.MATCHED, local_rev, remote_rev,
                 local_latest["cid"], remote_latest["cid"],
                 "current revision and content match"))
