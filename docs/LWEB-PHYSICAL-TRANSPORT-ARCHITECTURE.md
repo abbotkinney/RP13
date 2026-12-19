@@ -33,25 +33,48 @@ A transport adapter MUST NOT silently change the 13-byte RP13 frame or imply tha
 
 The audio BFSK values above are the repository's existing experimental profile, not a finalized universal LWeb modem standard and not a promise that an arbitrary fax machine will pass it transparently.
 
-## 3. MNP boundary: v1 semantic adapter versus MNP 1.1 networking
+## 3. MNP boundary: semantic map adapter and federation daemon
 
-The RP13 repository snapshot inspected for this document contains the **MNP v1 semantic topology adapter**:
+There are at least two distinct MNP-related artifacts; do not collapse them:
 
-- Schema: `lweb.mnp/1`, version 1.
-- JavaScript adapter: `lweb/map/adapters/mnp.js`.
+### 3.1 MNP semantic topology adapter in RP13
+
+The RP13 repository contains the `lweb.mnp/1` semantic import adapter:
+
+- JavaScript: `lweb/map/adapters/mnp.js`.
 - Contract: `lweb/map/MNP-ADAPTER.md`.
 - Python integration: `LWebMapRuntime.import_mnp()`.
 
-That adapter imports namespaced nodes, links, and observations into the shared topology. Imported claims remain `mnp-reported`, discovery-only, and `authorization: not-authorized`. It does not, by itself, implement a tunnel or NAT traversal.
+It imports namespaced nodes, links, and observations into the shared topology. Imported claims remain `mnp-reported`, discovery-only, and `authorization: not-authorized`. It is not a tunnel implementation.
 
-**MNP 1.1 is a separate, higher-capability networking layer described by the project owner as a smart-WireGuard-style system**, including peer connectivity and NAT traversal / hole punching. That functionality must not be collapsed into, or judged by, the narrower v1 semantic importer.
+### 3.2 MNP + RP-13 federation daemon found in Box
 
-The MNP 1.1 implementation and specification were not present in the RP13 `main` tree inspected for this document. Its exact handshake, cryptographic tunnel, rendezvous/signaling, NAT traversal, relay fallback, peer identity, and transport APIs therefore remain to be verified against the MNP 1.1 source of truth.
+A separate Box folder, `MNP_RP13_Federation_v1.2`, contains `mnp_federation_daemon_v1_3_1.py` (header identifies it as MNP + RP-13 Federation Daemon v1.3.1), plus three local HTTP/WebSocket acoustic bridge variants. This is a materially richer federation implementation than the RP13 semantic importer.
 
-**Architecture implication:** if MNP 1.1 provides authenticated peer tunnels, LWeb should integrate it as a network/secure-overlay transport beneath the RP13 frame and LWeb application layers. Its authenticated peer/session metadata can feed the topology engine under explicit trust rules. The MNP v1 semantic importer remains a separate data-ingestion adapter; it is not a substitute for MNP 1.1.
+Verified from the daemon source:
 
-Before implementation, map the actual MNP 1.1 APIs and invariants: peer identity and key ownership; rendezvous; ICE/STUN-style candidate gathering or custom NAT punching; direct-path verification; relay fallback; tunnel encryption/integrity; keepalives and rekeying; multi-interface behavior; and how a tunnel is bound to an RP13 node ID. Do not duplicate MNP's tunnel, hole-punching, or key-management functions inside a new LWeb WebRTC layer. Prefer MNP 1.1 for the secure network path if its supported API can carry RP13 frames.
+- A federation router accepts RP-13-style frames with a 14-byte header, CRC-16, bounded frame size, message types, interface IDs, and destination checks.
+- Interface IDs are declared for `WIREGUARD_UDP` (0x01), `AFSK_BT_AUDIO` (0x02), `RAW_LORA_915` (0x03), `RETICULUM_RNS` (0x04), `MESHCORE_REPEATER` (0x05), `TESLA_LOCAL_BLE` (0x06), `MESHTASTIC_SERIAL` (0x07), and `APRS_AX25_KISS` (0x08).
+- Message type 0x03 is an authenticated INTENT request. It is checked with HMAC using a shared network secret, validates the requested interface and byte/credit bounds, rejects repeated nonces and duplicate active leases, and grants a bounded lease.
+- Message type 0x05 is EXECUTE. It checks the lease/session tag, target interface, HMAC, monotonic sequence, expiry, and byte quota before dispatching.
+- Leases expire after 120 seconds; active leases and the peer credit ledger are bounded.
+- Reticulum (RNS) integration can announce a bridge destination and receive/send packets. A Reticulum PipeInterface mode is also present.
+- MeshCore serial output can be configured.
+- The local acoustic bridge binds to loopback and validates bounded RP-13 envelopes before passing them to the federation router.
 
+### 3.3 Important implementation boundary: declared WireGuard interface is not yet proof of a WireGuard tunnel
+
+The daemon declares `WIREGUARD_UDP` as an interface ID, but the inspected `_dispatch_to_ecosystem()` implementation has concrete branches for Reticulum and MeshCore. Other interface IDs fall through to a log saying no adapter is configured and the bytes were not transmitted. In the inspected file there is no WireGuard device configuration, UDP socket peer engine, STUN/ICE candidate exchange, NAT hole-punch scheduler, relay fallback, or dynamic group rendezvous implementation.
+
+The daemon's own security note also says v1.3 uses a shared network secret for INTENT authentication; this proves shared-secret group membership, not per-node cryptographic identity. A holder of that shared secret can claim another `src_id`. The default placeholder secret is refused unless an explicit bench-test override is supplied.
+
+**Interpretation:** the Box source verifies an MNP/RP13 federation and interface-dispatch framework, with lease-based activation and multiple transport slots. It does not, by itself, verify the full smart-WireGuard/NAT-punching/group-discovery behavior remembered by the project owner. That may exist in another MNP 1.1 source or branch not present in this Box folder or RP13 main snapshot.
+
+### 3.4 Integration rule
+
+Treat MNP federation as a candidate network-control / federation layer beneath RP13 applications. Keep the RP13 semantic map importer separate: it can project verified federation observations into LWeb topology, but must not convert an INTENT, imported claim, or lease into authenticated peer identity unless the MNP trust model supports that conclusion.
+
+Before wiring MNP into LWeb, obtain and audit the actual MNP 1.1 networking implementation and map its peer-group discovery, activation triggers, NAT traversal, encrypted tunnel, key identity, relay behavior, and route lifecycle to these interfaces. Do not build a competing LWeb NAT traversal stack if MNP already supplies it.
 
 ## 4. WebRTC position
 
