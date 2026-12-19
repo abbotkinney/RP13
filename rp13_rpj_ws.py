@@ -41,9 +41,11 @@ class StreamGateway:
             return {"gateway_id": None, "node_id": None}
         return None
 
-    def process(self, payload: object) -> dict:
-        """Validate and apply one envelope; caller serializes access."""
+    def process(self, payload: object, claims=None) -> dict:
+        """Validate and apply one envelope; session identity is carrier authority."""
         env = rp13_rpj.validate_envelope(payload, keyring=self.keys, require_signature=True)
+        if claims is None or isinstance(claims, dict) or "publish" not in claims.scopes or env.node_id != claims.node_id:
+            raise rp13_rpj.RPJError("session cannot publish for this RP-13 node", 403)
         if self.cache.seen_or_add(env.envelope_id):
             return {
                 "type": "rpj.duplicate", "rpj": 1, "id": env.envelope_id,
@@ -77,7 +79,7 @@ def load_keys() -> dict[int, bytes]:
 async def relay_signal(websocket, payload: dict, gateway: StreamGateway):
     claims = gateway.clients.get(websocket)
     sender = getattr(claims, "gateway_id", None) if claims is not None and not isinstance(claims, dict) else (claims or {}).get("gateway_id")
-    if sender is None:
+    if sender is None or isinstance(claims, dict) or "signal" not in claims.scopes:
         await websocket.send(json.dumps({"type": "rpj.error", "error": "identity_session_required_for_rendezvous"}))
         return
     op = payload.get("op")
@@ -144,7 +146,7 @@ def make_handler(gateway: StreamGateway):
                     if isinstance(payload, dict) and payload.get("op") in ("announce", "offer", "answer", "ice", "close"):
                         await relay_signal(websocket, payload, gateway)
                         continue
-                    event = gateway.process(payload)
+                    event = gateway.process(payload, claims)
                 except (json.JSONDecodeError, UnicodeError):
                     await websocket.send(json.dumps({"type": "rpj.error", "error": "invalid_json"}))
                     continue
