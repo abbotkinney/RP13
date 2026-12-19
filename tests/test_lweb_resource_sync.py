@@ -57,6 +57,17 @@ class LWebResourceSyncTests(unittest.TestCase):
                 "canonical_name":self.name,"publisher":"node-a"}]}]}
         self.assertEqual(compare_inventories(build_inventory(self.engine), remote)[0].state, CacheState.CONFLICT)
 
+    def test_divergent_older_revision_is_conflict_even_when_latest_matches(self):
+        self.publish(1, b"A")
+        current = self.publish(2, b"B")
+        local = build_inventory(self.engine)
+        remote = {"schema":"lweb.resource.inventory/1","version":1,"resources":[{
+            "rid":current.rid,"versions":[
+                {"revision":1,"cid":"d"*64,"size":1,"canonical_name":self.name,"publisher":"node-a","issued_at":1,"expires_at":None,"schema_id":None,"schema_version":None},
+                {"revision":2,"cid":current.cid,"size":1,"canonical_name":self.name,"publisher":"node-a","issued_at":2,"expires_at":None,"schema_id":None,"schema_version":None}
+            ]}]}
+        self.assertEqual(compare_inventories(local, remote)[0].state, CacheState.CONFLICT)
+
     def test_missing_local_resource_becomes_fetch_candidate(self):
         first = self.publish(1, b"A")
         remote = build_inventory(self.engine)
