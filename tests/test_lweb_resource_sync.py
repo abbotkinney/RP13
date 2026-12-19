@@ -40,6 +40,16 @@ class LWebResourceSyncTests(unittest.TestCase):
                 "canonical_name":self.name,"publisher":"node-a"}]}]}
         self.assertEqual(compare_inventories(local, remote)[0].state, CacheState.REMOTE_STALE)
 
+    def test_extra_old_peer_history_does_not_create_false_update(self):
+        current = self.publish(2, b"B")
+        local = build_inventory(self.engine)
+        remote = {"schema":"lweb.resource.inventory/1","version":1,"resources":[{
+            "rid":current.rid,"versions":[
+                {"revision":1,"cid":"a"*64,"size":1,"canonical_name":self.name,"publisher":"node-a"},
+                {"revision":2,"cid":current.cid,"size":1,"canonical_name":self.name,"publisher":"node-a","issued_at":2,"expires_at":None,"schema_id":None,"schema_version":None}
+            ]}]}
+        self.assertEqual(compare_inventories(local, remote)[0].state, CacheState.MATCHED)
+
     def test_same_revision_different_content_is_conflict(self):
         first = self.publish(1, b"A")
         remote = {"schema":"lweb.resource.inventory/1","version":1,"resources":[{
