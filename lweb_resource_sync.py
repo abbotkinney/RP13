@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Mapping
 
-_HEX64 = re.compile(r"[0-9a-f]{64}\\Z")
+_HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 _SCHEMA = "lweb.resource.inventory/1"
 _MAX_RESOURCES = 10000
 _MAX_REVISIONS = 256
