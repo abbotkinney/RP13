@@ -63,7 +63,7 @@ test("sigil negotiation fails closed on wrong table, challenge, or one-way evide
     tableHash:"ed5de7e1",localChallengeEcho:"wrong",peerChallenge:"peer",peerChallengeEcho:"peer",roundTripMs:2,
     observedAt:12,bidirectional:true}),/challenge echo mismatch/);
   assert.throws(()=>engine.completeSigilNegotiation("h",{sessionId:"s",peerId:"b",
-    tableHash:"ed5de7e1",localChallengeEcho:"nonce",peerChallenge:"peer",roundTripMs:2,
+    tableHash:"ed5de7e1",localChallengeEcho:"nonce",peerChallenge:"peer",peerChallengeEcho:"peer",roundTripMs:2,
     observedAt:12,bidirectional:false}),/bidirectional/);
 });
 
