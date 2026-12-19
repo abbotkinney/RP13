@@ -91,13 +91,16 @@ def make_handler(gateway: Gateway):
                     payload, keyring=self.server.gateway.keys,
                     require_signature=not self.server.gateway.allow_unsigned_l0,
                 )
-                if self.server.gateway.cache.seen_or_add(env.envelope_id, now=-1):
+                cache = self.server.gateway.cache
+                now = time.monotonic()
+                if cache._items.get(env.envelope_id, 0) > now:
                     self._json(409, {
                         "rpj": 1, "id": env.envelope_id,
                         "results": [{"r": "DUPLICATE"}],
                     })
                     return
                 results = rp13_rpj.apply_envelope(env, self.server.gateway.engine)
+                cache.seen_or_add(env.envelope_id, now=now)
                 failed = [item for item in results if item["r"] != "APPLIED"]
                 status = 207 if failed and len(failed) < len(results) else (
                     412 if failed else 202
