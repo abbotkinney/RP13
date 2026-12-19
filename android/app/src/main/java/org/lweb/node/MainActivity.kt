@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         })
 
         content.addView(TextView(this).apply {
-            text = "Nearby phones exchange canonical 13-byte RP13 HELLO frames over an LWeb-owned BLE GATT service. The map is served privately over Tailscale. BLE uses documented Android APIs and does not impersonate Apple or Google beacon services."
+            text = "Nearby phones exchange canonical 13-byte RP13 HELLO frames plus a separate bounded LWeb application channel for OSCAR, five-bit parent-child PHY negotiation, and voice messages. The map is served privately over Tailscale. BLE uses documented Android APIs and does not impersonate Apple or Google beacon services."
             textSize = 13f
             setPadding(0, 18, 0, 0)
         })
