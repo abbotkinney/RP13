@@ -102,9 +102,18 @@ def make_handler(gateway: Gateway):
                 results = rp13_rpj.apply_envelope(env, self.server.gateway.engine)
                 cache.seen_or_add(env.envelope_id, now=now)
                 failed = [item for item in results if item["r"] != "APPLIED"]
-                status = 207 if failed and len(failed) < len(results) else (
-                    412 if failed else 202
-                )
+                if failed and len(failed) < len(results):
+                    status = 207
+                elif not failed:
+                    status = 202
+                elif any(item["r"] == "DROP_EXPIRED_LEASE" for item in failed):
+                    status = 410
+                elif any(item["r"] in ("DROP_BAD_ID", "DROP_OUT_OF_BOUNDS") for item in failed):
+                    status = 422
+                elif any(item["r"] == "DROP_AMBIGUOUS_HOST" for item in failed):
+                    status = 409
+                else:
+                    status = 412
                 response = {"rpj": 1, "id": env.envelope_id, "results": results}
                 if env.correlation_id is not None:
                     response["c"] = env.correlation_id
