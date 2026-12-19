@@ -31,20 +31,22 @@ export RPJ_STREAM_READ_TOKEN='<high-entropy-random-token>'
 python3 rp13_rpj_ws.py --anchors anchors.bin --host 127.0.0.1 --port 8766
 ```
 
-A minimal browser subscriber:
+A minimal browser subscriber is included at `lweb/rpj-stream.js`:
 
 ```js
-const ws = new WebSocket("wss://your-host.example/v1/stream");
-ws.addEventListener("open", () => {
-  ws.send(JSON.stringify({op: "subscribe", token: READ_TOKEN}));
+import { subscribeRPJ } from "./rpj-stream.js";
+const stream = subscribeRPJ({
+  url: "wss://your-host.example/v1/stream",
+  token: await fetch("/session/rpj-read-token").then(r => r.text()),
+  onEvent(event) {
+    if (event.type === "rpj.frames") {
+      // Decode event.frames hex and hand unchanged 13-byte frames to the
+      // browser's existing RP-13 presentation/state adapter.
+    }
+  },
+  onError: console.error,
 });
-ws.addEventListener("message", ({data}) => {
-  const event = JSON.parse(data);
-  if (event.type === "rpj.frames") {
-    // Decode event.frames hex and hand unchanged 13-byte frames to the
-    // browser's existing RP-13 presentation/state adapter.
-  }
-});
+// stream.close() when the page no longer needs the feed.
 ```
 
 Do not embed a shared read token in a public static website: users can extract it. For public browser clients, put the stream behind an authenticated session/token exchange or issue scoped, short-lived subscriber credentials. Terminate TLS at a trusted reverse proxy; do not expose the default plain `ws://` listener to the public internet. The L2 gateway requires signed L1 publishers and a configured read token. A successful broadcast means local StateEngine admission, not RF delivery or remote acknowledgement.
