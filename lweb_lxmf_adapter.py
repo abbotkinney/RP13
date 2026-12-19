@@ -101,6 +101,9 @@ class LWebLXMFAdapter:
         return self.send_envelope(destination, envelope, desired_method=desired_method)
 
     def send_envelope(self, destination: Any, envelope: dict, *, desired_method: int | None = None) -> Any:
+        destination_hash = getattr(destination, "hash", None)
+        if destination_hash not in self.trusted_sources:
+            raise LXMFAdapterError("outbound LXMF destination is not in the trusted-source registry")
         checked = rp13_rpj.validate_envelope(
             envelope, now_s=int(self.clock()), keyring=self.keyring,
             require_signature=True,
