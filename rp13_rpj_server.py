@@ -9,7 +9,7 @@ import argparse
 import json
 import os
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -91,7 +91,7 @@ def make_handler(gateway: Gateway):
                     payload, keyring=self.server.gateway.keys,
                     require_signature=not self.server.gateway.allow_unsigned_l0,
                 )
-                if self.server.gateway.cache.seen_or_add(env.envelope_id):
+                if self.server.gateway.cache.seen_or_add(env.envelope_id, now=-1):
                     self._json(409, {
                         "rpj": 1, "id": env.envelope_id,
                         "results": [{"r": "DUPLICATE"}],
@@ -140,7 +140,7 @@ def main():
     if not args.allow_unsigned_l0 and not keys:
         raise SystemExit("production mode requires RPJ_KEYS_JSON with per-node HMAC keys")
     gateway = Gateway(anchors, keys, args.allow_unsigned_l0)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(gateway))
+    server = HTTPServer((args.host, args.port), make_handler(gateway))
     server.gateway = gateway
     print(f"RPJ/1 listening on http://{args.host}:{args.port}")
     try:
