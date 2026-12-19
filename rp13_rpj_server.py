@@ -149,6 +149,10 @@ def make_handler(gateway: Gateway):
                 self._json(403, {"error": str(exc) or "signing_rejected"})
 
         def do_POST(self):
+            origin = self.headers.get("Origin")
+            if origin and origin not in self.server.gateway.allowed_origins:
+                self._json(403, {"error": "origin_not_allowed"})
+                return
             path = urlparse(self.path).path
             if path == "/v1/session":
                 self._issue_session()
