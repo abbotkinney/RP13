@@ -128,33 +128,28 @@ def compare_inventories(local: Mapping[str, Any],
             out.append(CacheDifference(rid, CacheState.MISSING_REMOTE, max(a),
                 None, newest["cid"], None, "peer does not advertise the local resource"))
             continue
-        common = set(a) & set(b)
-        conflict = False
-        for rev in common:
-            x, y = a[rev], b[rev]
-            if any(x.get(k) != y.get(k) for k in
-                   ("cid", "size", "canonical_name", "publisher", "issued_at", "expires_at", "schema_id", "schema_version")):
-                conflict = True
-                break
-        if not conflict and set(a) == set(b):
-            newest = a[max(a)]
-            out.append(CacheDifference(rid, CacheState.MATCHED, max(a), max(b),
-                newest["cid"], newest["cid"], "revision histories match"))
-        elif not conflict and common and (set(a) <= set(b) or set(b) <= set(a)):
-            if set(a) < set(b):
-                newest = b[max(b)]
-                out.append(CacheDifference(rid, CacheState.UPDATE_CANDIDATE,
-                    max(a), max(b), a[max(a)]["cid"], newest["cid"],
-                    "peer has a longer compatible history; verify manifest and publisher before fetching"))
-            else:
-                newest = a[max(a)]
-                out.append(CacheDifference(rid, CacheState.REMOTE_STALE,
-                    max(a), max(b), newest["cid"], b[max(b)]["cid"],
-                    "peer has an older compatible history; do not downgrade local cache"))
+        local_rev, remote_rev = max(a), max(b)
+        stable = ("cid", "size", "canonical_name", "publisher", "issued_at",
+                  "expires_at", "schema_id", "schema_version")
+        def same_manifest(x, y):
+            return all(x.get(key) == y.get(key) for key in stable)
+        local_latest, remote_latest = a[local_rev], b[remote_rev]
+        if local_rev == remote_rev and same_manifest(local_latest, remote_latest):
+            out.append(CacheDifference(rid, CacheState.MATCHED, local_rev, remote_rev,
+                local_latest["cid"], remote_latest["cid"],
+                "current revision and content match"))
+        elif remote_rev > local_rev and local_rev in b and same_manifest(a[local_rev], b[local_rev]):
+            out.append(CacheDifference(rid, CacheState.UPDATE_CANDIDATE, local_rev,
+                remote_rev, local_latest["cid"], remote_latest["cid"],
+                "peer has a higher revision based on a shared revision; verify manifest and publisher before fetching"))
+        elif local_rev > remote_rev and remote_rev in a and same_manifest(a[remote_rev], b[remote_rev]):
+            out.append(CacheDifference(rid, CacheState.REMOTE_STALE, local_rev,
+                remote_rev, local_latest["cid"], remote_latest["cid"],
+                "peer has a lower revision based on a shared revision; do not downgrade local cache"))
         else:
-            out.append(CacheDifference(rid, CacheState.CONFLICT, max(a), max(b),
-                a[max(a)]["cid"], b[max(b)]["cid"],
-                "histories diverge or the same revision identifies different content"))
+            out.append(CacheDifference(rid, CacheState.CONFLICT, local_rev, remote_rev,
+                local_latest["cid"], remote_latest["cid"],
+                "no matching revision establishes a safe common history"))
     return out
 
 
