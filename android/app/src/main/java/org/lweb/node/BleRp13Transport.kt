@@ -412,7 +412,10 @@ class BleRp13Transport(private val context: Context) {
                 if (type !in setOf("oscar.request", "oscar.response", "sigil.parent.offer",
                         "sigil.child.accept", "sigil.parent.confirm", "sigil.child.confirmed",
                         "voice.audio", "voice.text")) return
-                message.put("peer_node_id", peerNodeIds[address] ?: JSONObject.NULL)
+                val transportPeer = peerNodeIds[address] ?: return
+                message.put("claimed_from_node_id", message.opt("from_node_id") ?: JSONObject.NULL)
+                message.put("from_node_id", transportPeer)
+                message.put("peer_node_id", transportPeer)
                 message.put("received_at_ms", System.currentTimeMillis())
                 if (inboundApplicationMessages.size < 128) {
                     inboundApplicationMessages.add(message)
