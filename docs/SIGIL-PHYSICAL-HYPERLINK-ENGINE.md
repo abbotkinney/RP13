@@ -78,7 +78,7 @@ Implemented in `lweb/map/sigil-hyperlink-core.js`:
 Lifecycle:
 - Discovery installs a directional `sigil-physical-hyperlink` edge.
 - Negotiation binds the edge to a session ID, peer ID, table hash, and local challenge.
-- Completion requires matching context, matching table hash, an echoed local challenge, a peer challenge, and explicit bidirectional round-trip evidence.
+- Completion requires matching context, matching table hash, an echoed local challenge, a peer challenge echoed back by the local side, and explicit bidirectional round-trip evidence.
 - Only then is the edge made undirected and marked `verified` / `reachable-now` with RTT and observation time.
 - The edge remains `authorization: not-authorized`. The implementation explicitly records `authenticated: false`; a transport/session security layer must establish identity and permission separately.
 
