@@ -23,6 +23,8 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `docs/LWEB-PHYSICAL-TRANSPORT-ARCHITECTURE.md` — cross-transport architecture and current implementation boundaries for audio modem, fax/PSTN, BLE, LoRa, WebRTC, and MNP.
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
+- `rp13_rpj.py`, `rp13_rpj_server.py` — RPJ JSON envelope validation and HTTP gateway over the existing StateEngine.
+- `docs/RPJ-RP13-INTEGRATION.md` — RPJ security profile, run instructions, and compatibility boundaries.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
 - `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.
 - `vectors.json` — golden byte vectors.
