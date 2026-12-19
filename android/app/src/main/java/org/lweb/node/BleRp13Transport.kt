@@ -330,6 +330,10 @@ class BleRp13Transport(private val context: Context) {
         if (raw.isEmpty() || raw.size > MAX_APP_MESSAGE) throw IllegalArgumentException("application message exceeds 8192 bytes")
         val targets = clients.entries.toList()
         if (targets.isEmpty()) throw IllegalStateException("no BLE peers connected")
+        val unsupported = targets.firstOrNull {
+            it.value.getService(SERVICE_UUID)?.getCharacteristic(APP_UUID) == null
+        }
+        if (unsupported != null) throw IllegalStateException("peer does not expose the LWeb application channel")
         val id = nextMessageId.getAndUpdate { if (it >= 65535) 1 else it + 1 }
         val staged = mutableMapOf<String, List<OutboundPacket>>()
         for (entry in targets) {
@@ -389,6 +393,8 @@ class BleRp13Transport(private val context: Context) {
         val count = ((fragment[7].toInt() and 0xff) shl 8) or (fragment[8].toInt() and 0xff)
         if (count !in 1..8192 || index !in 0 until count) return
         val peerMap = appAssemblies.computeIfAbsent(address) { ConcurrentHashMap() }
+        val now = System.currentTimeMillis()
+        peerMap.entries.removeIf { now - it.value.startedAt > 30_000 }
         if (peerMap.size >= 8 && !peerMap.containsKey(id)) return
         val assembly = peerMap.computeIfAbsent(id) { AppAssembly(count, arrayOfNulls(count)) }
         if (assembly.count != count || System.currentTimeMillis() - assembly.startedAt > 30_000) {
