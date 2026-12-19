@@ -20,6 +20,7 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 
 - `RFC0001-DRAFT.md` — single normative v1 draft.
 - `PROJECT_PHILOSOPHY.md` — non-normative project principles and adoption guide.
+- `docs/LWEB-PHYSICAL-TRANSPORT-ARCHITECTURE.md` — cross-transport architecture and current implementation boundaries for audio modem, fax/PSTN, BLE, LoRa, WebRTC, and MNP.
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
