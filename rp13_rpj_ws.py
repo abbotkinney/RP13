@@ -76,10 +76,10 @@ def load_keys() -> dict[int, bytes]:
 
 async def relay_signal(websocket, payload: dict, gateway: StreamGateway):
     claims = gateway.clients.get(websocket)
-    if not claims or claims.get("gateway_id") is None:
+    sender = getattr(claims, "gateway_id", None) if claims is not None and not isinstance(claims, dict) else (claims or {}).get("gateway_id")
+    if sender is None:
         await websocket.send(json.dumps({"type": "rpj.error", "error": "identity_session_required_for_rendezvous"}))
         return
-    sender = claims["gateway_id"]
     op = payload.get("op")
     if op == "announce":
         announcement = payload.get("announcement")
@@ -87,7 +87,7 @@ async def relay_signal(websocket, payload: dict, gateway: StreamGateway):
             await websocket.send(json.dumps({"type": "rpj.error", "error": "announcement_identity_mismatch"}))
             return
         message = {"type": "rpj.peer", "op": "announce", "from": sender, "announcement": announcement}
-        recipients = [client for client, info in gateway.clients.items() if client is not websocket and info.get("gateway_id") is not None]
+        recipients = [client for client, info in gateway.clients.items() if client is not websocket and (getattr(info, "gateway_id", None) if not isinstance(info, dict) else info.get("gateway_id")) is not None]
     else:
         target = payload.get("to")
         if isinstance(target, bool) or not isinstance(target, int) or target == sender:
@@ -96,7 +96,7 @@ async def relay_signal(websocket, payload: dict, gateway: StreamGateway):
         if op not in ("offer", "answer", "ice", "close"):
             await websocket.send(json.dumps({"type": "rpj.error", "error": "invalid_signal_operation"}))
             return
-        recipients = [client for client, info in gateway.clients.items() if info.get("gateway_id") == target]
+        recipients = [client for client, info in gateway.clients.items() if (getattr(info, "gateway_id", None) if not isinstance(info, dict) else info.get("gateway_id")) == target]
         if not recipients:
             await websocket.send(json.dumps({"type": "rpj.error", "error": "peer_not_online"}))
             return
