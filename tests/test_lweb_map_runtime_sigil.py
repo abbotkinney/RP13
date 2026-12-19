@@ -12,13 +12,14 @@ class FakeRp13Engine:
         raise AssertionError("not used")
 
     def snapshot(self):
-        return {"gps": [], "peer_table": [{"node_id": 101, "last_seen_ms": 1}], "framebuffer": []}
+        return {"gps": [], "peer_table": [], "framebuffer": []}
 
 
 class SigilMapRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.runtime = LWebMapRuntime(FakeRp13Engine())
         self.runtime.nodes["local:100"] = {"id": "local:100", "source": "local-host"}
+        self.runtime.nodes["rp13:101"] = {"id": "rp13:101", "source": "test"}
 
     def test_records_round_trip_link_in_authoritative_topology(self):
         parent = (100 ^ (100 >> 5) ^ (100 >> 10)) & 31
