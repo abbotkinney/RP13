@@ -3,7 +3,7 @@ import unittest
 
 import rp13_codec as codec
 import rp13_rpj
-from lweb_lxmf_adapter import LWebLXMFAdapter, PREFIX, TITLE
+from lweb_lxmf_adapter import LWebLXMFAdapter, LXMFAdapterError, PREFIX, TITLE
 
 
 class Outcome:
@@ -92,7 +92,7 @@ class LXMFAdapterTests(unittest.TestCase):
 
     def test_outbound_rejects_untrusted_destination(self):
         unknown = FakeDestination(b"X" * 16)
-        with self.assertRaises(Exception):
+        with self.assertRaises(LXMFAdapterError):
             self.adapter.send_frames(
                 unknown, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)],
                 key=self.local_key,
