@@ -68,6 +68,9 @@ def load_keys() -> dict[int, bytes]:
 def make_handler(gateway: StreamGateway):
     async def handler(websocket):
         try:
+            if getattr(websocket, "path", "/v1/stream") != "/v1/stream":
+                await websocket.close(code=1008, reason="unknown endpoint")
+                return
             first = await asyncio.wait_for(websocket.recv(), timeout=10)
             hello = json.loads(first)
             if not isinstance(hello, dict) or hello.get("op") != "subscribe":
