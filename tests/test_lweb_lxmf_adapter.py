@@ -109,7 +109,8 @@ class LXMFAdapterTests(unittest.TestCase):
         self.assertEqual(len(self.engine.applied), 1)
 
     def test_source_node_mismatch_is_rejected(self):
-        other = rp13_rpj.sign_envelope(timestamp=1000, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)], key=b"x" * 32)
+        self.adapter.keyring[8] = self.key
+        other = rp13_rpj.sign_envelope(timestamp=1000, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)], key=self.key)
         message = FakeMessage(self.peer_hash, self.source.hash, PREFIX + json.dumps(other))
         self.assertIsNone(self.router.callback(message))
         self.assertTrue(any("binding mismatch" in error for error in self.adapter.errors))
