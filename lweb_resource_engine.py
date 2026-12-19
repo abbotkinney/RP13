@@ -369,3 +369,18 @@ class LWebResourceEngine:
 
     def dependents_of(self, rid_or_cid: str) -> tuple[str, ...]:
         return tuple(sorted(self.reverse_dependencies.get(rid_or_cid, ())))
+
+    def resource_inventory(self, *, node_id: str | None = None) -> dict[str, Any]:
+        """Return a compact background-sync snapshot of this Resource Manager cache."""
+        from lweb_resource_sync import build_inventory
+        return build_inventory(self, node_id=node_id)
+
+    def compare_peer_inventory(self, peer_inventory: Any):
+        """Compare a peer snapshot without fetching or replacing local content."""
+        from lweb_resource_sync import compare_inventories
+        return compare_inventories(self.resource_inventory(), peer_inventory)
+
+    def peer_fetch_candidates(self, peer_inventory: Any, *, max_bytes: int = 1_048_576):
+        """Suggest bounded peer fetches; policy and transport must still approve them."""
+        from lweb_resource_sync import plan_fetch_candidates
+        return plan_fetch_candidates(self.compare_peer_inventory(peer_inventory), max_bytes=max_bytes)
