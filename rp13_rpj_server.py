@@ -91,6 +91,8 @@ def make_handler(gateway: Gateway):
                 return
             try:
                 payload = self._read_json()
+                if not isinstance(payload, dict):
+                    raise ValueError("request must be a JSON object")
                 token, claims = issuer.issue(payload.get("join_code"), gateway_id=payload.get("gateway_id"))
                 self._json(201, {"token": token, "token_type": "Bearer", "expires_at": claims.expires_at,
                     "node_id": claims.node_id, "gateway_id": claims.gateway_id, "scopes": list(claims.scopes)})
@@ -109,6 +111,8 @@ def make_handler(gateway: Gateway):
             try:
                 claims = issuer.verify(auth[7:], scope="publish")
                 payload = self._read_json()
+                if not isinstance(payload, dict):
+                    raise ValueError("request must be a JSON object")
                 encoded = payload.get("frame")
                 if not isinstance(encoded, str):
                     raise ValueError("frame must be Base64")
