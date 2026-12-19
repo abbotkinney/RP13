@@ -19,3 +19,13 @@
 - Peer transport, provider discovery and remote installation are not implemented here.
 
 This gives LWeb cheap cache comparison first, with content transfer deferred until a policy-controlled peer fetch is available.
+
+## Resource Manager API
+
+The existing LWebResourceEngine now exposes:
+
+- resource_inventory(node_id=None): snapshot the local cache.
+- compare_peer_inventory(peer_inventory): return per-RID differences.
+- peer_fetch_candidates(peer_inventory, max_bytes=...): return bounded fetch suggestions.
+
+The inventory is a small metadata summary; it does not include resource bodies. Identical current revisions are MATCHED even if a peer has extra old history, while any shared revision with conflicting content or manifest metadata is CONFLICT.
