@@ -226,7 +226,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, _json_bytes({"error": "not_found"}))
 
     def do_POST(self):
-        if urlsplit(self.path).path != "/v1/rp13/frame":
+        route = urlsplit(self.path).path
+        if route not in ("/v1/rp13/frame", "/v1/hyperlink"):
             self._send(404, _json_bytes({"error": "not_found"}))
             return
         try:
@@ -236,6 +237,42 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if not remote.is_loopback:
             self._send(403, _json_bytes({"error": "frame_ingress_loopback_only"}))
+            return
+        if route == "/v1/hyperlink":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            if length < 1 or length > 2048:
+                self._send(400, _json_bytes({"error": "hyperlink_body_size_invalid"}))
+                return
+            try:
+                record = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(record, dict):
+                    raise ValueError("record must be an object")
+                with _lock:
+                    if _map_runtime is None:
+                        self._send(503, _json_bytes({"error": "map_runtime_unavailable"}))
+                        return
+                    snapshot = _map_runtime.record_sigil_hyperlink(
+                        local_node_id=record.get("local_node_id"),
+                        peer_node_id=record.get("peer_node_id"),
+                        parent_sigil=record.get("parent_sigil"),
+                        child_sigil=record.get("child_sigil"),
+                        edge_token=record.get("edge_token"),
+                        table_hash=record.get("table_hash"),
+                        session_id=record.get("session_id"),
+                        role=record.get("role"),
+                        round_trip_ms=record.get("round_trip_ms"),
+                        observed_at_ms=record.get("observed_at_ms"),
+                    )
+                self._send(202, _json_bytes({
+                    "accepted": True, "revision": snapshot["revision"],
+                    "link_id": f"sigil-phy:{record['local_node_id']}:{record['peer_node_id']}:{record['session_id']}",
+                    "authorization": "not-authorized",
+                }))
+            except (ValueError, TypeError, KeyError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                self._send(422, _json_bytes({"accepted": False, "error": str(error)[:256]}))
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
