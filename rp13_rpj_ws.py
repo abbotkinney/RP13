@@ -102,7 +102,7 @@ async def relay_signal(websocket, payload: dict, gateway: StreamGateway):
         if not recipients:
             await websocket.send(json.dumps({"type": "rpj.error", "error": "peer_not_online"}))
             return
-        message = {k: v for k, v in payload.items() if k in ("op", "to", "candidate", "description", "announcement")}
+        message = {k: v for k, v in payload.items() if k in ("op", "to", "candidate", "description", "announcement", "signature")}
         message["from"] = sender
         message["type"] = "rpj.signal"
     encoded = json.dumps(message, separators=(",", ":"))
