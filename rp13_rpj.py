@@ -10,7 +10,7 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
-from typing import Callable, Mapping
+from typing import Mapping
 
 import rp13_codec as codec
 
@@ -64,7 +64,7 @@ def validate_envelope(payload: object, *, now_s: int | None = None,
                       require_signature: bool = True) -> ValidatedEnvelope:
     if not isinstance(payload, dict):
         raise RPJError("request must be a JSON object")
-    if payload.get("rpj") != 1:
+    if isinstance(payload.get("rpj"), bool) or payload.get("rpj") != 1:
         raise RPJError("unsupported RPJ version")
     timestamp = payload.get("ts")
     if isinstance(timestamp, bool) or not isinstance(timestamp, int):
@@ -107,7 +107,7 @@ def validate_envelope(payload: object, *, now_s: int | None = None,
     if expires_at is not None:
         if isinstance(expires_at, bool) or not isinstance(expires_at, int):
             raise RPJError("exp must be an integer")
-        if expires_at <= now_s:
+        if expires_at <= now_s or expires_at <= timestamp:
             raise RPJError("envelope expired", 410)
         if expires_at > now_s + 86400:
             raise RPJError("exp exceeds the 24-hour maximum", 422)
