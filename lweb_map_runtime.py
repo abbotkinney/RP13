@@ -402,7 +402,7 @@ class LWebMapRuntime:
         local_key, peer_key = f"local:{local_node_id}", f"rp13:{peer_node_id}"
         if local_key not in self.nodes or peer_key not in self.nodes:
             raise ValueError("both local and peer nodes must be present in the shared topology")
-        link_id = f"sigil-phy:{local_node_id}:{peer_node_id}:{session_id}"
+        link_id = f"sigil-phy:{local_node_id}:{peer_node_id}"
         self.links[link_id] = {
             "id": link_id, "from": local_key, "to": peer_key, "directed": False,
             "kind": "sigil-physical-hyperlink", "source": "sigil-phy",
