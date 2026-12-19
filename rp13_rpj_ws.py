@@ -188,9 +188,12 @@ async def serve(args):
             session_issuer = RPJSessionIssuer(bytes.fromhex(secret_hex), {}, store_path=os.environ.get("RPJ_SESSION_DB", "rpj_sessions.sqlite3"))
         except ValueError as exc:
             raise SystemExit(f"invalid RPJ_SESSION_SECRET: {exc}") from exc
+    allowed_origins = [value.strip() for value in os.environ.get("RPJ_BROWSER_ORIGINS", "").split(",") if value.strip()]
+    if session_issuer is not None and not allowed_origins:
+        raise SystemExit("RPJ_BROWSER_ORIGINS must list exact HTTPS Canoe origins when browser sessions are enabled")
     gateway = StreamGateway(anchors, load_keys(), token, session_issuer)
     async with websockets.serve(
-        make_handler(gateway), args.host, args.port,
+        make_handler(gateway), args.host, args.port, origins=allowed_origins or None,
         max_size=rp13_rpj.MAX_BODY_BYTES, ping_interval=20, ping_timeout=20,
     ):
         print(f"RPJ L2 WebSocket listening on ws://{args.host}:{args.port}/v1/stream")
