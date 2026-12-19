@@ -30,12 +30,13 @@ def load_keys() -> dict[int, bytes]:
 
 class Gateway:
     def __init__(self, anchors: bytes, keys: dict[int, bytes],
-                 allow_unsigned_l0: bool = False, session_issuer=None):
+                 allow_unsigned_l0: bool = False, session_issuer=None, allowed_origins=()):
         self.engine = StateEngine(anchors)
         self.anchors = anchors
         self.keys = keys
         self.allow_unsigned_l0 = allow_unsigned_l0
         self.session_issuer = session_issuer
+        self.allowed_origins = frozenset(allowed_origins)
         self.cache = rp13_rpj.IdempotencyCache()
 
 
@@ -48,12 +49,30 @@ def make_handler(gateway: Gateway):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            origin = self.headers.get("Origin")
+            if origin and origin in self.server.gateway.allowed_origins:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
             self.end_headers()
             self.wfile.write(body)
 
         def _json(self, status: int, value):
             self._send(status, json.dumps(value, separators=(",", ":")).encode(),
                        "application/json; charset=utf-8")
+
+        def do_OPTIONS(self):
+            origin = self.headers.get("Origin")
+            if not origin or origin not in self.server.gateway.allowed_origins:
+                self._json(403, {"error": "origin_not_allowed"})
+                return
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self):
             path = urlparse(self.path).path
@@ -225,7 +244,10 @@ def main():
             session_issuer = RPJSessionIssuer(session_secret, join_codes, store_path=os.environ.get("RPJ_SESSION_DB", "rpj_sessions.sqlite3"))
         except (ValueError, TypeError, AttributeError) as exc:
             raise SystemExit(f"invalid RPJ session issuer configuration: {exc}") from exc
-    gateway = Gateway(anchors, keys, args.allow_unsigned_l0, session_issuer)
+    allowed_origins = [value.strip() for value in os.environ.get("RPJ_BROWSER_ORIGINS", "").split(",") if value.strip()]
+    if session_issuer is not None and not allowed_origins:
+        raise SystemExit("RPJ_BROWSER_ORIGINS must list the exact HTTPS Canoe origins when browser sessions are enabled")
+    gateway = Gateway(anchors, keys, args.allow_unsigned_l0, session_issuer, allowed_origins)
     server = HTTPServer((args.host, args.port), make_handler(gateway))
     server.gateway = gateway
     print(f"RPJ/1 listening on http://{args.host}:{args.port}")
