@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {LWebMapEngine} from "../map-engine.js";
 import {
   encodeReversePointer, reversePointerHop,
+  encodeFiveBitParentChildPointer, reverseFiveBitParentChildHop,
   SigilTransitionEncoder, SigilTransitionReceiver
 } from "../sigil-hyperlink-core.js";
 
@@ -11,6 +12,19 @@ test("reverse pointer token is a reversible physical-hyperlink edge", () => {
   const token = encodeReversePointer(parent, child);
   assert.equal(reversePointerHop(parent, token), child);
   assert.equal(reversePointerHop(child, token), parent);
+});
+
+test("five-bit parent-child pointer is reversible across all 32 sigil values", () => {
+  for (let parent = 0; parent < 32; parent++) {
+    for (let child = 0; child < 32; child++) {
+      if (parent === child) continue;
+      const edge = encodeFiveBitParentChildPointer(parent, child);
+      assert.ok(edge >= 1 && edge <= 31);
+      assert.equal(reverseFiveBitParentChildHop(parent, edge), child);
+      assert.equal(reverseFiveBitParentChildHop(child, edge), parent);
+    }
+  }
+  assert.throws(() => encodeFiveBitParentChildPointer(32, 1), /0..31/);
 });
 
 test("sigil hyperlink is discovered directionally, then negotiated into a round-trip edge", () => {
