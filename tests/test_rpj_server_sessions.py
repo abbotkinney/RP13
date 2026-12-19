@@ -24,7 +24,7 @@ class RPJHostSessionBridgeTests(unittest.TestCase):
             {"join-code-one-use-123456": {"node_id": 7, "gateway_id": 4097}},
             store_path=self.db,
         )
-        self.gateway = Gateway(self.anchors, {7: self.key}, session_issuer=self.issuer)
+        self.gateway = Gateway(self.anchors, {7: self.key}, session_issuer=self.issuer, allowed_origins=["https://canoe.example"])
         self.server = HTTPServer(("127.0.0.1", 0), make_handler(self.gateway))
         self.server.gateway = self.gateway
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -48,6 +48,21 @@ class RPJHostSessionBridgeTests(unittest.TestCase):
         response = self.conn.getresponse()
         data = json.loads(response.read())
         return response.status, data
+
+    def test_browser_cors_preflight_is_exact_origin_allowlisted(self):
+        self.conn.request("OPTIONS", "/v1/session", headers={
+            "Origin": "https://canoe.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,authorization",
+        })
+        response = self.conn.getresponse()
+        response.read()
+        self.assertEqual(response.status, 204)
+        self.assertEqual(response.getheader("Access-Control-Allow-Origin"), "https://canoe.example")
+        self.conn.request("OPTIONS", "/v1/session", headers={"Origin": "https://evil.example"})
+        denied = self.conn.getresponse()
+        denied.read()
+        self.assertEqual(denied.status, 403)
 
     def test_join_code_issues_scoped_session_and_host_signer_signs_frame(self):
         status, session = self.post("/v1/session", {"join_code": "join-code-one-use-123456", "gateway_id": 4097})
