@@ -18,7 +18,7 @@ from rp13_state_engine import StateEngine
 
 TITLE = "LWeb RPJ/1"
 PREFIX = "LWEB-RPJ/1\n"
-MAX_CONTENT_CHARS = 24 * 1024
+MAX_CONTENT_CHARS = rp13_rpj.MAX_BODY_BYTES + len(PREFIX)
 
 
 class LXMFAdapterError(ValueError):
@@ -110,7 +110,10 @@ class LWebLXMFAdapter:
         )
         if checked.node_id != self.local_node_id:
             raise LXMFAdapterError("outbound RPJ node ID does not match this LXMF source identity")
-        body = PREFIX + json.dumps(envelope, separators=(",", ":"), sort_keys=True)
+        encoded = json.dumps(envelope, separators=(",", ":"), sort_keys=True)
+        if len(encoded.encode("utf-8")) > rp13_rpj.MAX_BODY_BYTES:
+            raise LXMFAdapterError("RPJ envelope exceeds the RPJ JSON body limit")
+        body = PREFIX + encoded
         if len(body) > MAX_CONTENT_CHARS:
             raise LXMFAdapterError("RPJ envelope exceeds the LXMF carrier content limit")
         kwargs = {}
