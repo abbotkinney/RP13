@@ -27,6 +27,22 @@ export function reversePointerHop(currentSigil, edgeToken) {
   return u16(currentSigil, "currentSigil") ^ u16(edgeToken, "edgeToken");
 }
 
+/** Five-bit parent/child PHY pointer used by constrained node discovery. */
+export function encodeFiveBitParentChildPointer(parentSigil, childSigil) {
+  for (const [value, label] of [[parentSigil, "parentSigil"], [childSigil, "childSigil"]]) {
+    if (!Number.isInteger(value) || value < 0 || value > 31) throw new RangeError(label + " must be 0..31");
+  }
+  if (parentSigil === childSigil) throw new RangeError("five-bit parent and child sigils must differ");
+  return parentSigil ^ childSigil;
+}
+export function reverseFiveBitParentChildHop(currentSigil, edgeToken) {
+  if (!Number.isInteger(currentSigil) || currentSigil < 0 || currentSigil > 31 ||
+      !Number.isInteger(edgeToken) || edgeToken < 0 || edgeToken > 31) {
+    throw new RangeError("five-bit sigil and edge token must be 0..31");
+  }
+  return currentSigil ^ edgeToken;
+}
+
 function xorBytes(a, b) {
   if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array) || a.length !== b.length) {
     throw new TypeError("XOR states must be equal-length Uint8Arrays");
