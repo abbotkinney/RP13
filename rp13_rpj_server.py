@@ -6,6 +6,7 @@ traffic is available only when explicitly enabled for a trusted lab/LAN.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import time
@@ -14,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import rp13_rpj
+from rp13_rpj_sessions import RPJSessionIssuer, SessionError
 from rp13_state_engine import StateEngine
 
 
@@ -28,11 +30,12 @@ def load_keys() -> dict[int, bytes]:
 
 class Gateway:
     def __init__(self, anchors: bytes, keys: dict[int, bytes],
-                 allow_unsigned_l0: bool = False):
+                 allow_unsigned_l0: bool = False, session_issuer=None):
         self.engine = StateEngine(anchors)
         self.anchors = anchors
         self.keys = keys
         self.allow_unsigned_l0 = allow_unsigned_l0
+        self.session_issuer = session_issuer
         self.cache = rp13_rpj.IdempotencyCache()
 
 
@@ -72,8 +75,65 @@ def make_handler(gateway: Gateway):
                 return
             self._json(404, {"error": "not_found"})
 
+        def _read_json(self):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                raise ValueError("invalid_content_length")
+            if length <= 0 or length > 4096:
+                raise ValueError("body_size_limit")
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+
+        def _issue_session(self):
+            issuer = self.server.gateway.session_issuer
+            if issuer is None:
+                self._json(503, {"error": "session_issuer_not_configured"})
+                return
+            try:
+                payload = self._read_json()
+                token, claims = issuer.issue(payload.get("join_code"), gateway_id=payload.get("gateway_id"))
+                self._json(201, {"token": token, "token_type": "Bearer", "expires_at": claims.expires_at,
+                    "node_id": claims.node_id, "gateway_id": claims.gateway_id, "scopes": list(claims.scopes)})
+            except (ValueError, UnicodeError, json.JSONDecodeError, SessionError) as exc:
+                self._json(401, {"error": str(exc) or "session_issue_failed"})
+
+        def _sign_frame(self):
+            issuer = self.server.gateway.session_issuer
+            if issuer is None:
+                self._json(503, {"error": "session_issuer_not_configured"})
+                return
+            auth = self.headers.get("Authorization", "")
+            if not auth.startswith("Bearer "):
+                self._json(401, {"error": "bearer_token_required"})
+                return
+            try:
+                claims = issuer.verify(auth[7:], scope="publish")
+                payload = self._read_json()
+                encoded = payload.get("frame")
+                if not isinstance(encoded, str):
+                    raise ValueError("frame must be Base64")
+                frame = base64.b64decode(encoded, validate=True)
+                if len(frame) != 13:
+                    raise ValueError("only canonical 13-byte RP-13 frames are accepted")
+                key = self.server.gateway.keys.get(claims.node_id)
+                if not key:
+                    raise ValueError("node has no RPJ signing key")
+                envelope = rp13_rpj.sign_envelope(timestamp=int(time.time()), node_id=claims.node_id,
+                    frames=[frame], key=key, expires_at=int(time.time()) + 120,
+                    correlation_id=payload.get("correlation_id"))
+                self._json(200, envelope)
+            except (ValueError, UnicodeError, json.JSONDecodeError, SessionError, rp13_rpj.RPJError) as exc:
+                self._json(403, {"error": str(exc) or "signing_rejected"})
+
         def do_POST(self):
-            if urlparse(self.path).path != "/v1/frames":
+            path = urlparse(self.path).path
+            if path == "/v1/session":
+                self._issue_session()
+                return
+            if path == "/v1/sign":
+                self._sign_frame()
+                return
+            if path != "/v1/frames":
                 self._json(404, {"error": "not_found"})
                 return
             try:
@@ -151,7 +211,17 @@ def main():
     keys = load_keys()
     if not args.allow_unsigned_l0 and not keys:
         raise SystemExit("production mode requires RPJ_KEYS_JSON with per-node HMAC keys")
-    gateway = Gateway(anchors, keys, args.allow_unsigned_l0)
+    session_issuer = None
+    session_secret_hex = os.environ.get("RPJ_SESSION_SECRET", "")
+    join_codes_raw = os.environ.get("RPJ_JOIN_TOKENS_JSON", "{}")
+    if session_secret_hex or join_codes_raw != "{}":
+        try:
+            session_secret = bytes.fromhex(session_secret_hex)
+            join_codes = json.loads(join_codes_raw)
+            session_issuer = RPJSessionIssuer(session_secret, join_codes)
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise SystemExit(f"invalid RPJ session issuer configuration: {exc}") from exc
+    gateway = Gateway(anchors, keys, args.allow_unsigned_l0, session_issuer)
     server = HTTPServer((args.host, args.port), make_handler(gateway))
     server.gateway = gateway
     print(f"RPJ/1 listening on http://{args.host}:{args.port}")
