@@ -209,3 +209,6 @@ For a live, read-only five-minute APRS-IS capture, run `python aprs_is_live_capt
 ## Optional LXMF message carrier
 
 `lweb_lxmf_adapter.py` carries signed RPJ envelopes through the LXMF message router. It keeps RP-13 frames unchanged, checks LXMF message signatures and a pinned LXMF-destination-to-RP13-node binding, then validates the RPJ HMAC before applying frames to the existing StateEngine. This is separate from `lweb_reticulum_adapter.py`, which transfers LWeb resources over Reticulum Links/Resources. See [LWEB-RPJ-LXMF-CARRIER.md](docs/LWEB-RPJ-LXMF-CARRIER.md). Tests use mocked LXMF APIs; live RNS/RNode/propagation testing remains outstanding.
+
+
+The cross-layer status of node identity, discovery, membership, sigils, RP-13/RPJ, transport convergence, Reticulum resources, LXMF delivery, and remaining integration work is tracked in [LWEB-MESH-LAYER-MATRIX.md](docs/LWEB-MESH-LAYER-MATRIX.md).
