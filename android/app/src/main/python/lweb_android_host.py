@@ -268,7 +268,7 @@ class _Handler(BaseHTTPRequestHandler):
                     )
                 self._send(202, _json_bytes({
                     "accepted": True, "revision": snapshot["revision"],
-                    "link_id": f"sigil-phy:{record['local_node_id']}:{record['peer_node_id']}:{record['session_id']}",
+                    "link_id": f"sigil-phy:{record['local_node_id']}:{record['peer_node_id']}",
                     "authorization": "not-authorized",
                 }))
             except (ValueError, TypeError, KeyError, UnicodeDecodeError, json.JSONDecodeError) as error:
