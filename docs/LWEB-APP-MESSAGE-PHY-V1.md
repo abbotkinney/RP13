@@ -32,7 +32,7 @@ The reassembler is bounded to 8 KiB per message, 8 in-flight messages per BLE pe
 - `sigil.parent.offer`, `sigil.child.accept`, `sigil.parent.confirm`, `sigil.child.confirmed`
 - `voice.audio`, `voice.text`
 
-The loopback-only bridge on port 8766 exposes `GET /v1/messages` (drain completed inbound messages), `POST /v1/message/send` (queue a JSON message), `GET /v1/status`, and the unchanged `POST /v1/rp13/send`. The Android node service starts this bridge with the BLE service.
+The loopback-only bridge on port 8766 exposes `GET /v1/messages` (drain completed inbound messages), `POST /v1/message/send` (queue a JSON message), `GET /v1/status`, and the unchanged `POST /v1/rp13/send`. The Android node service starts this bridge with the BLE service. The Python host's loopback-only `POST /v1/hyperlink` endpoint records completed five-bit PHY round trips as undirected `sigil-physical-hyperlink` links in the same `LWebMapRuntime` topology used by RP13 and the Resource Manager.
 
 ## Five-bit parent/child PHY exchange
 
@@ -51,7 +51,7 @@ Applying `currentSigil XOR edge` at either endpoint yields the other endpoint. T
 3. Parent verifies the echo and sends CONFIRM echoing both nonces.
 4. Child verifies both echoes and sends CONFIRMED. Parent marks the link round-trip observed on receipt.
 
-This is a liveness/relationship handshake only. The nonces are not signed or MACed; BLE peer IDs and HELLO frames are not proof of identity. It does not grant Resource Manager authorization. Five-bit collisions are rejected rather than silently linked.
+This is a liveness/relationship handshake only. A completed exchange is persisted into the authoritative LWeb topology with `state=verified`, `availability=reachable-now`, and `authorization=not-authorized`. The nonces are not signed or MACed; BLE peer IDs and HELLO frames are not proof of identity. It does not grant Resource Manager authorization. Five-bit collisions are rejected rather than silently linked.
 
 ## OSCAR and voice
 
