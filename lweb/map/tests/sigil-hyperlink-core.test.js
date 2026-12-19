@@ -36,7 +36,7 @@ test("sigil hyperlink is discovered directionally, then negotiated into a round-
 
   const verified = engine.completeSigilNegotiation(discovered.id,{
     sessionId:"session-1",peerId:"node:b",tableHash:"ed5de7e1",
-    localChallengeEcho:"challenge-a",peerChallenge:"challenge-b",
+    localChallengeEcho:"challenge-a",peerChallenge:"challenge-b",peerChallengeEcho:"challenge-b",
     roundTripMs:42,observedAt:1200,bidirectional:true
   });
   assert.equal(verified.state,"verified");
@@ -57,10 +57,10 @@ test("sigil negotiation fails closed on wrong table, challenge, or one-way evide
   engine.beginSigilNegotiation("h",{sessionId:"s",peerId:"b",tableHash:"ed5de7e1",
     localChallenge:"nonce",startedAt:11});
   assert.throws(()=>engine.completeSigilNegotiation("h",{sessionId:"s",peerId:"b",
-    tableHash:"00000000",localChallengeEcho:"nonce",peerChallenge:"peer",roundTripMs:2,
+    tableHash:"00000000",localChallengeEcho:"nonce",peerChallenge:"peer",peerChallengeEcho:"peer",roundTripMs:2,
     observedAt:12,bidirectional:true}),/table hash mismatch/);
   assert.throws(()=>engine.completeSigilNegotiation("h",{sessionId:"s",peerId:"b",
-    tableHash:"ed5de7e1",localChallengeEcho:"wrong",peerChallenge:"peer",roundTripMs:2,
+    tableHash:"ed5de7e1",localChallengeEcho:"wrong",peerChallenge:"peer",peerChallengeEcho:"peer",roundTripMs:2,
     observedAt:12,bidirectional:true}),/challenge echo mismatch/);
   assert.throws(()=>engine.completeSigilNegotiation("h",{sessionId:"s",peerId:"b",
     tableHash:"ed5de7e1",localChallengeEcho:"nonce",peerChallenge:"peer",roundTripMs:2,
