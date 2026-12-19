@@ -47,7 +47,11 @@ class LWebHostService : Service() {
                 try {
                     transport.start()
                     bleTransport = transport
-                    updateNotification("LWeb node " + result + " · BLE discovery active")
+                    localBridge?.stop()
+                    val bridge = LocalRp13BridgeServer(transport)
+                    bridge.start()
+                    localBridge = bridge
+                    updateNotification("LWeb node " + result + " · BLE + Canoe message bridge active")
                 } catch (bleError: Exception) {
                     transport.stop()
                     throw bleError
