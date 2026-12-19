@@ -217,3 +217,6 @@ The cross-layer status of node identity, discovery, membership, sigils, RP-13/RP
 ## Browser sessions and mesh rendezvous
 
 The host-issued one-use join flow, scoped RPJ sessions, server-side frame signing bridge, and WebSocket peer rendezvous are documented in [LWEB-BROWSER-SESSION-ISSUER.md](docs/LWEB-BROWSER-SESSION-ISSUER.md). The MNP/Sentinel/Crawlway and upgraded sigil integration gate is documented in [LWEB-MNP-SENTINEL-CRAWLWAY-INTEGRATION-GATE.md](docs/LWEB-MNP-SENTINEL-CRAWLWAY-INTEGRATION-GATE.md).
+
+
+Live two-host Reticulum/LXMF interoperability and physical radio acceptance steps are tracked in [LWEB-LIVE-CARRIER-AND-PHYSICAL-TEST-PLAN.md](docs/LWEB-LIVE-CARRIER-AND-PHYSICAL-TEST-PLAN.md). These tests require two real hosts and radio hardware; mock CI is not a substitute.
