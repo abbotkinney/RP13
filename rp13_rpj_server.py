@@ -218,7 +218,7 @@ def main():
         try:
             session_secret = bytes.fromhex(session_secret_hex)
             join_codes = json.loads(join_codes_raw)
-            session_issuer = RPJSessionIssuer(session_secret, join_codes)
+            session_issuer = RPJSessionIssuer(session_secret, join_codes, store_path=os.environ.get("RPJ_SESSION_DB", "rpj_sessions.sqlite3"))
         except (ValueError, TypeError, AttributeError) as exc:
             raise SystemExit(f"invalid RPJ session issuer configuration: {exc}") from exc
     gateway = Gateway(anchors, keys, args.allow_unsigned_l0, session_issuer)
