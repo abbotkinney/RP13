@@ -138,7 +138,7 @@ export class SigilHyperlinkCore {
     return this.store.upsertLink({...link, state:"contacted", metadata:{...link.metadata,
       negotiation:{state:"negotiating",sessionId,peerId,tableHash,localChallenge,startedAt:startedAt ?? null}}});
   }
-  completeNegotiation(linkId, {sessionId, peerId, tableHash, localChallengeEcho, peerChallenge,
+  completeNegotiation(linkId, {sessionId, peerId, tableHash, localChallengeEcho, peerChallenge, peerChallengeEcho,
     roundTripMs, observedAt, bidirectional=false}) {
     const link = this._link(linkId), n = link.metadata?.negotiation;
     if (!n || n.state !== "negotiating") throw new Error("no active hyperlink negotiation");
@@ -146,6 +146,7 @@ export class SigilHyperlinkCore {
     if (hash32(tableHash) !== n.tableHash) throw new Error("sigil table hash mismatch");
     if (localChallengeEcho !== n.localChallenge) throw new Error("challenge echo mismatch");
     nonempty(peerChallenge, "peerChallenge");
+    if (peerChallengeEcho !== peerChallenge) throw new Error("peer challenge echo mismatch");
     if (bidirectional !== true) throw new Error("bidirectional round-trip evidence is required");
     if (!Number.isFinite(roundTripMs) || roundTripMs < 0) throw new RangeError("roundTripMs must be non-negative");
     if (!Number.isFinite(observedAt) || observedAt < 0) throw new RangeError("observedAt must be non-negative");
