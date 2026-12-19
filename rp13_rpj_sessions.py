@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import sqlite3
 import time
 from dataclasses import dataclass
 from typing import Mapping
@@ -39,7 +40,7 @@ class SessionClaims:
 
 class RPJSessionIssuer:
     def __init__(self, secret: bytes, join_codes: Mapping[str, Mapping[str, int]],
-                 *, ttl_seconds: int = 600, now=time.time):
+                 *, ttl_seconds: int = 600, now=time.time, store_path: str = "rpj_sessions.sqlite3"):
         if not isinstance(secret, bytes) or len(secret) < 32:
             raise ValueError("session secret must be at least 32 bytes")
         if not 60 <= ttl_seconds <= 3600:
@@ -48,17 +49,20 @@ class RPJSessionIssuer:
         self.join_codes = {str(k): dict(v) for k, v in join_codes.items()}
         self.ttl_seconds = ttl_seconds
         self.now = now
-        self.used_codes: set[str] = set()
+        self.db = sqlite3.connect(store_path, check_same_thread=False)
+        self.db.execute("CREATE TABLE IF NOT EXISTS consumed_join_codes (code_hash TEXT PRIMARY KEY, consumed_at INTEGER NOT NULL)")
+        self.db.commit()
 
     def issue(self, join_code: str, *, gateway_id: int) -> tuple[str, SessionClaims]:
         if not isinstance(join_code, str) or not join_code or len(join_code) > 256:
             raise SessionError("invalid join code")
         record = self.join_codes.get(join_code)
-        if record is None or join_code in self.used_codes:
+        if record is None:
             raise SessionError("join code is invalid or already used")
         node_id = record.get("node_id")
         expected_gateway = record.get("gateway_id")
         if (isinstance(node_id, bool) or not isinstance(node_id, int) or not 1 <= node_id <= 0xFFFE or
+                isinstance(gateway_id, bool) or not isinstance(gateway_id, int) or
                 isinstance(expected_gateway, bool) or not isinstance(expected_gateway, int) or
                 expected_gateway != gateway_id or not 1 <= gateway_id <= 0xFFFFFFFF):
             raise SessionError("join code identity binding failed")
@@ -71,7 +75,12 @@ class RPJSessionIssuer:
         }
         body = _b64(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
         signature = _b64(hmac.new(self.secret, b"RPJ-SESSION-1|" + body.encode(), hashlib.sha256).digest())
-        self.used_codes.add(join_code)
+        digest = hashlib.sha256(join_code.encode("utf-8")).hexdigest()
+        try:
+            with self.db:
+                self.db.execute("INSERT INTO consumed_join_codes(code_hash, consumed_at) VALUES (?, ?)", (digest, now))
+        except sqlite3.IntegrityError:
+            raise SessionError("join code is invalid or already used") from None
         return body + "." + signature, claims
 
     def verify(self, token: str, *, scope: str | None = None) -> SessionClaims:
@@ -83,12 +92,18 @@ class RPJSessionIssuer:
             raise SessionError("invalid session signature")
         try:
             data = json.loads(_unb64(body))
+            if data.get("v") != 1 or not isinstance(data.get("scp"), list):
+                raise ValueError("claims schema")
+            if any(isinstance(data.get(k), bool) or not isinstance(data.get(k), int) for k in ("n", "g", "iat", "exp")):
+                raise ValueError("claims types")
+            if not isinstance(data.get("jti"), str) or not data["jti"]:
+                raise ValueError("claims nonce")
             claims = SessionClaims(data["n"], data["g"], data["iat"], data["exp"],
                                    data["jti"], tuple(data["scp"]))
         except (ValueError, TypeError, KeyError, UnicodeError):
             raise SessionError("invalid session claims") from None
         now = int(self.now())
-        if (data.get("v") != 1 or claims.expires_at <= now or claims.issued_at > now + 30 or
+        if (claims.expires_at <= now or claims.issued_at > now + 30 or
                 claims.expires_at - claims.issued_at > self.ttl_seconds or
                 claims.node_id < 1 or claims.node_id > 0xFFFE or
                 claims.gateway_id < 1 or claims.gateway_id > 0xFFFFFFFF):
