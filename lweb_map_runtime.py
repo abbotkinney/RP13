@@ -361,5 +361,75 @@ class LWebMapRuntime:
         self.revision += 1
         return self.snapshot()
 
+    def record_sigil_hyperlink(self, *, local_node_id: int, peer_node_id: int,
+                               parent_sigil: int, child_sigil: int, edge_token: int,
+                               table_hash: str, session_id: str, role: str,
+                               round_trip_ms: int, observed_at_ms: int):
+        """Record a completed BLE parent/child round trip in the authoritative map."""
+        import re
+        def uint(value, maximum, label):
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+                raise ValueError(label + " is out of range")
+            return value
+        local_node_id = uint(local_node_id, 65534, "local_node_id")
+        peer_node_id = uint(peer_node_id, 65534, "peer_node_id")
+        if local_node_id == 0 or peer_node_id == 0 or local_node_id == peer_node_id:
+            raise ValueError("distinct nonzero node IDs are required")
+        parent_sigil = uint(parent_sigil, 31, "parent_sigil")
+        child_sigil = uint(child_sigil, 31, "child_sigil")
+        edge_token = uint(edge_token, 31, "edge_token")
+        if parent_sigil == child_sigil or edge_token != (parent_sigil ^ child_sigil):
+            raise ValueError("five-bit reverse pointer mismatch")
+        if role not in ("parent", "child"):
+            raise ValueError("role must be parent or child")
+        parent_id, child_id = sorted((local_node_id, peer_node_id))
+        if (role == "parent" and local_node_id != parent_id) or (role == "child" and local_node_id != child_id):
+            raise ValueError("parent/child role does not match node ordering")
+        def sigil5(node_id):
+            return (node_id ^ (node_id >> 5) ^ (node_id >> 10)) & 31
+        if parent_sigil != sigil5(parent_id) or child_sigil != sigil5(child_id):
+            raise ValueError("five-bit sigils do not match node IDs")
+        if not isinstance(table_hash, str) or not re.fullmatch(r"[0-9a-f]{8}", table_hash):
+            raise ValueError("table_hash must be eight lowercase hex digits")
+        if not isinstance(session_id, str) or not re.fullmatch(r"[0-9a-f]{16}", session_id):
+            raise ValueError("session_id must be 16 lowercase hex digits")
+        round_trip_ms = uint(round_trip_ms, 600000, "round_trip_ms")
+        observed_at_ms = uint(observed_at_ms, 9007199254740991, "observed_at_ms")
+        expected_hash = getattr(self.rp13_engine, "anchor_hash", None)
+        if expected_hash is not None and f"{int(expected_hash) & 0xffffffff:08x}" != table_hash:
+            raise ValueError("sigil table hash does not match this node's RP13 table")
+        self.refresh_from_engine()
+        local_key, peer_key = f"local:{local_node_id}", f"rp13:{peer_node_id}"
+        if local_key not in self.nodes or peer_key not in self.nodes:
+            raise ValueError("both local and peer nodes must be present in the shared topology")
+        link_id = f"sigil-phy:{local_node_id}:{peer_node_id}:{session_id}"
+        self.links[link_id] = {
+            "id": link_id, "from": local_key, "to": peer_key, "directed": False,
+            "kind": "sigil-physical-hyperlink", "source": "sigil-phy",
+            "evidence": "observed", "evidence_grade": "A",
+            "state": "verified", "transport": "ble-gatt",
+            "availability": "reachable-now", "last_seen_ms": observed_at_ms,
+            "last_round_trip_ms": observed_at_ms, "round_trip_ms": round_trip_ms,
+            "authorization": "not-authorized",
+            "metadata": {
+                "sigil": {"tableHash": table_hash, "parentSigil": parent_sigil,
+                          "childSigil": child_sigil, "edgeToken": edge_token,
+                          "bits": 5},
+                "negotiation": {"state": "round-trip-observed", "sessionId": session_id,
+                                "role": role, "bidirectional": True,
+                                "authenticated": False},
+            },
+        }
+        observation_id = f"sigil-phy-observation:{local_node_id}:{peer_node_id}:{session_id}"
+        self.observations[observation_id] = {
+            "id": observation_id, "subject": local_key,
+            "kind": "sigil-physical-hyperlink-round-trip", "source": "ble-gatt",
+            "observed_at_ms": observed_at_ms, "evidence": "observed",
+            "memory": "operational",
+            "detail": f"Five-bit parent/child PHY round trip with node {peer_node_id}; edge {edge_token}.",
+        }
+        self.revision += 1
+        return self.snapshot()
+
     def snapshot(self):
         return {"schema_version":1,"revision":self.revision,"nodes":[self.nodes[k] for k in sorted(self.nodes)],"links":[self.links[k] for k in sorted(self.links)],"observations":[self.observations[k] for k in sorted(self.observations)],"mnp":self.mnp_status}
