@@ -23,6 +23,8 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `docs/LWEB-PHYSICAL-TRANSPORT-ARCHITECTURE.md` — cross-transport architecture and current implementation boundaries for audio modem, fax/PSTN, BLE, LoRa, WebRTC, and MNP.
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
+- `rp13_rpj.py`, `rp13_rpj_server.py` — RPJ JSON envelope validation and HTTP gateway over the existing StateEngine.
+- `docs/RPJ-RP13-INTEGRATION.md` — RPJ security profile, run instructions, and compatibility boundaries.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
 - `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.
 - `vectors.json` — golden byte vectors.
@@ -202,3 +204,11 @@ For a live, read-only five-minute APRS-IS capture, run `python aprs_is_live_capt
 ## Optional Reticulum transport
 
 `lweb_reticulum_adapter.py` connects the existing LWeb Resource Engine to Reticulum's encrypted links and reliable Resource transfer API. It uses compact binary MessagePack metadata, verifies the received content hash, and publishes through the existing LWeb namespace policy. Reticulum is optional; RP13's 13-byte wire format, Unified RP13 Engine, Resource Engine, topology model, CDF, and existing transport adapters remain unchanged. See [LWEB-RETICULUM.md](LWEB-RETICULUM.md) for trust boundaries, setup, license notes, and current limitations. Tests: `tests/test_lweb_reticulum_adapter.py`.
+
+
+## Optional LXMF message carrier
+
+`lweb_lxmf_adapter.py` carries signed RPJ envelopes through the LXMF message router. It keeps RP-13 frames unchanged, checks LXMF message signatures and a pinned LXMF-destination-to-RP13-node binding, then validates the RPJ HMAC before applying frames to the existing StateEngine. This is separate from `lweb_reticulum_adapter.py`, which transfers LWeb resources over Reticulum Links/Resources. See [LWEB-RPJ-LXMF-CARRIER.md](docs/LWEB-RPJ-LXMF-CARRIER.md). Tests use mocked LXMF APIs; live RNS/RNode/propagation testing remains outstanding.
+
+
+The cross-layer status of node identity, discovery, membership, sigils, RP-13/RPJ, transport convergence, Reticulum resources, LXMF delivery, and remaining integration work is tracked in [LWEB-MESH-LAYER-MATRIX.md](docs/LWEB-MESH-LAYER-MATRIX.md).
