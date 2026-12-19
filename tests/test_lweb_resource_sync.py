@@ -23,7 +23,7 @@ class LWebResourceSyncTests(unittest.TestCase):
         local = build_inventory(self.engine)
         remote = {"schema":"lweb.resource.inventory/1","version":1,"resources":[{
             "rid":first.rid,"versions":[
-                {"revision":1,"cid":first.cid,"size":1,"canonical_name":self.name,"publisher":"node-a"},
+                {"revision":1,"cid":first.cid,"size":1,"canonical_name":self.name,"publisher":"node-a","issued_at":1,"expires_at":None,"schema_id":None,"schema_version":None},
                 {"revision":2,"cid":"b"*64,"size":1,"canonical_name":self.name,"publisher":"node-a"}]}]}
         diff = compare_inventories(local, remote)
         self.assertEqual(diff[0].state, CacheState.UPDATE_CANDIDATE)
@@ -37,7 +37,7 @@ class LWebResourceSyncTests(unittest.TestCase):
         local = build_inventory(self.engine)
         remote = {"schema":"lweb.resource.inventory/1","version":1,"resources":[{
             "rid":first.rid,"versions":[{"revision":1,"cid":first.cid,"size":1,
-                "canonical_name":self.name,"publisher":"node-a"}]}]}
+                "canonical_name":self.name,"publisher":"node-a","issued_at":1,"expires_at":None,"schema_id":None,"schema_version":None}]}]}
         self.assertEqual(compare_inventories(local, remote)[0].state, CacheState.REMOTE_STALE)
 
     def test_extra_old_peer_history_does_not_create_false_update(self):
