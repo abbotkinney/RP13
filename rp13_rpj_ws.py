@@ -176,7 +176,7 @@ async def serve(args):
     secret_hex = os.environ.get("RPJ_SESSION_SECRET", "")
     if secret_hex:
         try:
-            session_issuer = RPJSessionIssuer(bytes.fromhex(secret_hex), {})
+            session_issuer = RPJSessionIssuer(bytes.fromhex(secret_hex), {}, store_path=os.environ.get("RPJ_SESSION_DB", "rpj_sessions.sqlite3"))
         except ValueError as exc:
             raise SystemExit(f"invalid RPJ_SESSION_SECRET: {exc}") from exc
     gateway = StreamGateway(anchors, load_keys(), token, session_issuer)
