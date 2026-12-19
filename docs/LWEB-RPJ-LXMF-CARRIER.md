@@ -16,7 +16,7 @@ The existing `lweb_reticulum_adapter.py` is a separate resource-transfer adapter
 
 ## Identity namespaces are not interchangeable
 
-`trusted_sources` maps 16-byte **LXMF delivery destination hashes** to RP-13 node IDs. `keyring` maps those RP-13 node IDs to RPJ HMAC keys. These are not Reticulum identity hashes, destination hashes from arbitrary RNS destinations, or Canoe gateway IDs.
+`trusted_sources` maps 16-byte **LXMF delivery destination hashes** to remote RP-13 node IDs. `local_node_id` binds the local LXMF source destination to the local RP-13 node. `keyring` must contain both the local node's signing key and every trusted remote node's verification key. These are not Reticulum identity hashes, destination hashes from arbitrary RNS destinations, or Canoe gateway IDs.
 
 An LXMF signature proves the LXMF source message signature was validated. The explicit trusted-source mapping binds that source to an RP-13 node. The RPJ HMAC then verifies that node's envelope. None of these checks should be replaced by a sigil/XOR reachability challenge.
 
@@ -44,10 +44,14 @@ adapter = LWebLXMFAdapter(
     router,
     source,
     state_engine,
+    local_node_id=8,
     trusted_sources={
         bytes.fromhex("<16-byte-LXMF-delivery-destination-hash>"): 7,
     },
-    keyring={7: bytes.fromhex("<64-hex-character-RPJ-HMAC-key>")},
+    keyring={
+        7: bytes.fromhex("<64-hex-character-peer-RPJ-key>"),
+        8: bytes.fromhex("<64-hex-character-local-RPJ-key>"),
+    },
 )
 router.announce(source.hash)
 ```
