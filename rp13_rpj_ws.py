@@ -131,6 +131,13 @@ def make_handler(gateway: StreamGateway):
             if not claims:
                 await websocket.close(code=1008, reason="subscriber authorization failed")
                 return
+            gateway_id = getattr(claims, "gateway_id", None) if not isinstance(claims, dict) else None
+            if gateway_id is not None and any(
+                (getattr(info, "gateway_id", None) if not isinstance(info, dict) else None) == gateway_id
+                for info in gateway.clients.values()
+            ):
+                await websocket.close(code=1008, reason="gateway identity already connected")
+                return
             gateway.clients[websocket] = claims
             await websocket.send(json.dumps({
                 "type": "rpj.subscribed", "rpj": 1,
