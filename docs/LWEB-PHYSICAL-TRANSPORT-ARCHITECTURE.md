@@ -33,19 +33,25 @@ A transport adapter MUST NOT silently change the 13-byte RP13 frame or imply tha
 
 The audio BFSK values above are the repository's existing experimental profile, not a finalized universal LWeb modem standard and not a promise that an arbitrary fax machine will pass it transparently.
 
-## 3. MNP boundary
+## 3. MNP boundary: v1 semantic adapter versus MNP 1.1 networking
 
-MNP v1 is currently a **semantic topology import format**, not an RP13 wire profile and not a physical transport.
+The RP13 repository snapshot inspected for this document contains the **MNP v1 semantic topology adapter**:
 
 - Schema: `lweb.mnp/1`, version 1.
 - JavaScript adapter: `lweb/map/adapters/mnp.js`.
 - Contract: `lweb/map/MNP-ADAPTER.md`.
 - Python integration: `LWebMapRuntime.import_mnp()`.
-- Shared destination: the same MapStore/MapIndex/topology graph and route-selection projection used by other LWeb sources.
 
-MNP imports can contribute namespaced nodes, links, and observations to the shared topology. Imported claims remain `mnp-reported`, discovery-only, and `authorization: not-authorized`; claimed membership and round trips are not promoted to verified live peers or routable links.
+That adapter imports namespaced nodes, links, and observations into the shared topology. Imported claims remain `mnp-reported`, discovery-only, and `authorization: not-authorized`. It does not, by itself, implement a tunnel or NAT traversal.
 
-**Therefore:** MNP is connected to the LWeb topology engine, but the current MNP v1 adapter does not transmit packets, negotiate a modem, provide WebRTC signaling, authenticate an MNP publisher, or define a physical waveform. A future MNP network transport may deliver MNP bundles, but it must be specified separately from this semantic adapter.
+**MNP 1.1 is a separate, higher-capability networking layer described by the project owner as a smart-WireGuard-style system**, including peer connectivity and NAT traversal / hole punching. That functionality must not be collapsed into, or judged by, the narrower v1 semantic importer.
+
+The MNP 1.1 implementation and specification were not present in the RP13 `main` tree inspected for this document. Its exact handshake, cryptographic tunnel, rendezvous/signaling, NAT traversal, relay fallback, peer identity, and transport APIs therefore remain to be verified against the MNP 1.1 source of truth.
+
+**Architecture implication:** if MNP 1.1 provides authenticated peer tunnels, LWeb should integrate it as a network/secure-overlay transport beneath the RP13 frame and LWeb application layers. Its authenticated peer/session metadata can feed the topology engine under explicit trust rules. The MNP v1 semantic importer remains a separate data-ingestion adapter; it is not a substitute for MNP 1.1.
+
+Before implementation, map the actual MNP 1.1 APIs and invariants: peer identity and key ownership; rendezvous; ICE/STUN-style candidate gathering or custom NAT punching; direct-path verification; relay fallback; tunnel encryption/integrity; keepalives and rekeying; multi-interface behavior; and how a tunnel is bound to an RP13 node ID. Do not duplicate MNP's tunnel, hole-punching, or key-management functions inside a new LWeb WebRTC layer. Prefer MNP 1.1 for the secure network path if its supported API can carry RP13 frames.
+
 
 ## 4. WebRTC position
 
