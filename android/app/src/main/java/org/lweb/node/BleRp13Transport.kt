@@ -257,7 +257,15 @@ class BleRp13Transport(private val context: Context) {
             .put("service", "lweb-ble-bridge")
             .put("running", running)
             .put("connected_peers", clients.size)
+            .put("peers", org.json.JSONArray().also { array ->
+                peerNodeIds.entries.sortedBy { it.value }.forEach { entry ->
+                    array.put(JSONObject().put("id", entry.value).put("transport", "ble-gatt"))
+                }
+            })
             .put("queued_frames", queued)
+            .put("application_messages_received", appMessagesReceived.get())
+            .put("application_messages_sent", appMessagesSent.get())
+            .put("application_queue_depth", inboundApplicationMessages.size)
             .put("in_flight_writes", writing.size)
             .put("pending_frames", queued + writing.size)
             .put("gatt_write_failures", gattWriteFailures.get())
@@ -334,9 +342,9 @@ class BleRp13Transport(private val context: Context) {
                 val start = index * payloadSize
                 val end = minOf(raw.size, start + payloadSize)
                 val fragment = ByteArray(APP_HEADER_SIZE + end - start)
-                fragment[0] = 0x4c
-                fragment[1] = 0x57
-                fragment[2] = 1
+                fragment[0] = 0x4c.toByte()
+                fragment[1] = 0x57.toByte()
+                fragment[2] = 1.toByte()
                 fragment[3] = (id ushr 8).toByte()
                 fragment[4] = id.toByte()
                 fragment[5] = (index ushr 8).toByte()
