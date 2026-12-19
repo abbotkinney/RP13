@@ -133,7 +133,7 @@ def compare_inventories(local: Mapping[str, Any],
         for rev in common:
             x, y = a[rev], b[rev]
             if any(x.get(k) != y.get(k) for k in
-                   ("cid", "size", "canonical_name", "schema_id", "schema_version")):
+                   ("cid", "size", "canonical_name", "publisher", "issued_at", "expires_at", "schema_id", "schema_version")):
                 conflict = True
                 break
         if not conflict and set(a) == set(b):
