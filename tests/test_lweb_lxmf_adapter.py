@@ -86,7 +86,7 @@ class LXMFAdapterTests(unittest.TestCase):
         self.assertEqual(message.title, TITLE)
         self.assertTrue(message.content.startswith(PREFIX))
         envelope = json.loads(message.content[len(PREFIX):])
-        checked = rp13_rpj.validate_envelope(envelope, now_s=1000, keyring={7: self.key})
+        checked = rp13_rpj.validate_envelope(envelope, now_s=1000, keyring=self.adapter.keyring)
         self.assertEqual(checked.node_id, 8)
         self.assertEqual(checked.frames, (codec.pack_hello(8, 0, 0, 1),))
 
@@ -112,7 +112,6 @@ class LXMFAdapterTests(unittest.TestCase):
         self.assertEqual(len(self.engine.applied), 1)
 
     def test_source_node_mismatch_is_rejected(self):
-        self.adapter.keyring[8] = self.key
         other = rp13_rpj.sign_envelope(timestamp=1000, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)], key=self.local_key)
         message = FakeMessage(self.peer_hash, self.source.hash, PREFIX + json.dumps(other))
         self.assertIsNone(self.router.callback(message))
