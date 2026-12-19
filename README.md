@@ -212,3 +212,8 @@ For a live, read-only five-minute APRS-IS capture, run `python aprs_is_live_capt
 
 
 The cross-layer status of node identity, discovery, membership, sigils, RP-13/RPJ, transport convergence, Reticulum resources, LXMF delivery, and remaining integration work is tracked in [LWEB-MESH-LAYER-MATRIX.md](docs/LWEB-MESH-LAYER-MATRIX.md).
+
+
+## Browser sessions and mesh rendezvous
+
+The host-issued one-use join flow, scoped RPJ sessions, server-side frame signing bridge, and WebSocket peer rendezvous are documented in [LWEB-BROWSER-SESSION-ISSUER.md](docs/LWEB-BROWSER-SESSION-ISSUER.md). The MNP/Sentinel/Crawlway and upgraded sigil integration gate is documented in [LWEB-MNP-SENTINEL-CRAWLWAY-INTEGRATION-GATE.md](docs/LWEB-MNP-SENTINEL-CRAWLWAY-INTEGRATION-GATE.md).
