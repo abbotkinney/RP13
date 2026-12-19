@@ -40,6 +40,16 @@ class SigilMapRuntimeTests(unittest.TestCase):
         self.assertEqual(link["authorization"], "not-authorized")
         self.assertFalse(link["metadata"]["negotiation"]["authenticated"])
         self.assertEqual(link["metadata"]["sigil"]["bits"], 5)
+        updated = self.runtime.record_sigil_hyperlink(
+            local_node_id=100, peer_node_id=101,
+            parent_sigil=parent, child_sigil=child,
+            edge_token=parent ^ child, table_hash="ed5de7e1",
+            session_id="fedcba9876543210", role="parent",
+            round_trip_ms=22, observed_at_ms=123456999,
+        )
+        current_links = [x for x in updated["links"] if x["id"] == "sigil-phy:100:101"]
+        self.assertEqual(len(current_links), 1)
+        self.assertEqual(current_links[0]["metadata"]["negotiation"]["sessionId"], "fedcba9876543210")
 
     def test_rejects_wrong_pointer_role_and_table(self):
         parent = (100 ^ (100 >> 5) ^ (100 >> 10)) & 31
