@@ -22,8 +22,8 @@ from rp13_state_engine import StateEngine
 
 class StreamGateway:
     def __init__(self, anchors: bytes, keys: dict[int, bytes], read_token: str, session_issuer=None):
-        if not read_token:
-            raise ValueError("RPJ_STREAM_READ_TOKEN must be configured")
+        if not read_token and session_issuer is None:
+            raise ValueError("configure RPJ_SESSION_SECRET or RPJ_STREAM_READ_TOKEN")
         self.engine = StateEngine(anchors)
         self.keys = keys
         self.read_token = read_token
@@ -162,7 +162,7 @@ def make_handler(gateway: StreamGateway):
                     except Exception:
                         stale.append(client)
                 for client in stale:
-                    gateway.clients.discard(client)
+                    gateway.clients.pop(client, None)
         finally:
             gateway.clients.pop(websocket, None)
 
