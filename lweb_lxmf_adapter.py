@@ -45,6 +45,7 @@ class LWebLXMFAdapter:
 
     def __init__(
         self, router: Any, source: Any, engine: StateEngine, *,
+        local_node_id: int,
         trusted_sources: Mapping[bytes, int],
         keyring: Mapping[int, bytes],
         lxmf: Any = None,
@@ -53,9 +54,12 @@ class LWebLXMFAdapter:
     ):
         if router is None or source is None or engine is None:
             raise TypeError("router, source destination and StateEngine are required")
+        if isinstance(local_node_id, bool) or not isinstance(local_node_id, int) or not 1 <= local_node_id <= 0xFFFE:
+            raise ValueError("local_node_id must be a non-reserved RP-13 ID")
         self.router = router
         self.source = source
         self.engine = engine
+        self.local_node_id = local_node_id
         self.lxmf = lxmf or self._import_lxmf()
         self.clock = clock
         self.on_receipt = on_receipt
@@ -67,10 +71,10 @@ class LWebLXMFAdapter:
                 raise ValueError("trusted source node IDs must be non-reserved RP-13 IDs")
             self.trusted_sources[bytes(source_hash)] = node_id
         self.keyring = dict(keyring)
-        for node_id in self.trusted_sources.values():
+        for node_id in set(self.trusted_sources.values()) | {self.local_node_id}:
             key = self.keyring.get(node_id)
             if not isinstance(key, bytes) or len(key) < 32:
-                raise ValueError(f"missing RPJ HMAC key for trusted node {node_id}")
+                raise ValueError(f"missing RPJ HMAC key for node {node_id}")
         self.cache = rp13_rpj.IdempotencyCache()
         self.receipts: list[LXMFReceipt] = []
         self.errors: list[str] = []
@@ -101,6 +105,8 @@ class LWebLXMFAdapter:
             envelope, now_s=int(self.clock()), keyring=self.keyring,
             require_signature=True,
         )
+        if checked.node_id != self.local_node_id:
+            raise LXMFAdapterError("outbound RPJ node ID does not match this LXMF source identity")
         body = PREFIX + json.dumps(envelope, separators=(",", ":"), sort_keys=True)
         if len(body) > MAX_CONTENT_CHARS:
             raise LXMFAdapterError("RPJ envelope exceeds the LXMF carrier content limit")
