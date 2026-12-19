@@ -57,7 +57,7 @@ This is a liveness/relationship handshake only. A completed exchange is persiste
 
 The field console sends printable OSCAR `RESOLVE` requests over this application channel. The current browser-side node responder supports `self` and a small local route summary; object/table references defer because the Android host does not yet mount the full OSCAR registry. This is not a claim that the separate oscar-resolve project is fully embedded.
 
-Hands-free voice uses browser microphone permission after one user tap. Voice activity detection closes each utterance after silence, saves a local audio backup, then sends a bounded `voice.audio` JSON message to compatible connected peers. Incoming audio is played automatically while hands-free is enabled; user speech interrupts playback. Maximum source audio size is 5,600 bytes so base64 plus envelope remains below the 8 KiB message cap. Browser autoplay and microphone permissions remain platform-controlled.
+Hands-free voice uses browser microphone permission after one user tap. Voice activity detection closes each utterance after silence, saves a local audio backup, then sends a bounded `voice.audio` JSON message to compatible connected peers. Incoming audio is played automatically while hands-free is enabled; user speech interrupts playback. Maximum source audio size is 5,600 bytes so base64 plus envelope remains below the 8 KiB message cap. The sender includes byte length and SHA-256; the receiver verifies both before playback. This proves byte integrity, not sender authenticity. Browser autoplay and microphone permissions remain platform-controlled.
 
 ## Compatibility and limitations
 
