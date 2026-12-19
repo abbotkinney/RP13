@@ -9,6 +9,7 @@ _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 _SCHEMA = "lweb.resource.inventory/1"
 _MAX_RESOURCES = 10000
 _MAX_REVISIONS = 256
+_MAX_TOTAL_REVISIONS = 100000
 
 
 class InventoryError(ValueError):
@@ -50,13 +51,17 @@ def build_inventory(resource_engine: Any, *, node_id: str | None = None) -> dict
     if len(manifests) > _MAX_RESOURCES:
         raise InventoryError("resource count exceeds inventory limit")
     resources = []
+    total_revisions = 0
     for rid, versions in sorted(manifests.items()):
         if not isinstance(rid, str) or not _HEX64.fullmatch(rid):
             raise InventoryError("resource cache contains an invalid RID")
         if not isinstance(versions, (list, tuple)) or not versions:
             continue
         if len(versions) > _MAX_REVISIONS:
-            raise InventoryError("revision history exceeds inventory limit")
+            raise InventoryError("revision history exceeds per-resource limit")
+        total_revisions += len(versions)
+        if total_revisions > _MAX_TOTAL_REVISIONS:
+            raise InventoryError("total revision count exceeds inventory limit")
         rows = []
         for m in sorted(versions, key=lambda item: item.revision):
             rows.append({
@@ -81,6 +86,7 @@ def _normalize(inventory: Mapping[str, Any]) -> dict[str, dict[int, dict[str, An
     if not isinstance(records, list) or len(records) > _MAX_RESOURCES:
         raise InventoryError("resources must be a bounded list")
     result = {}
+    total_revisions = 0
     for record in records:
         if not isinstance(record, Mapping):
             raise InventoryError("resource record must be an object")
@@ -89,6 +95,9 @@ def _normalize(inventory: Mapping[str, Any]) -> dict[str, dict[int, dict[str, An
             raise InventoryError("invalid or duplicate resource RID")
         if not isinstance(versions, list) or not versions or len(versions) > _MAX_REVISIONS:
             raise InventoryError("versions must be a non-empty bounded list")
+        total_revisions += len(versions)
+        if total_revisions > _MAX_TOTAL_REVISIONS:
+            raise InventoryError("total revision count exceeds inventory limit")
         history = {}
         for item in versions:
             if not isinstance(item, Mapping):
