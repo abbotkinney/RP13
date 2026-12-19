@@ -90,6 +90,14 @@ class LXMFAdapterTests(unittest.TestCase):
         self.assertEqual(checked.node_id, 8)
         self.assertEqual(checked.frames, (codec.pack_hello(8, 0, 0, 1),))
 
+    def test_outbound_rejects_untrusted_destination(self):
+        unknown = FakeDestination(b"X" * 16)
+        with self.assertRaises(Exception):
+            self.adapter.send_frames(
+                unknown, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)],
+                key=self.local_key,
+            )
+
     def test_receive_requires_validated_lxmf_signature_and_trusted_binding(self):
         envelope = rp13_rpj.sign_envelope(timestamp=1000, node_id=7, frames=[self.frame], key=self.key)
         message = FakeMessage(self.peer_hash, self.source.hash, PREFIX + json.dumps(envelope))
