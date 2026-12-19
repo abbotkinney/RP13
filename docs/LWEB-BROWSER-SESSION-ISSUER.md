@@ -12,6 +12,7 @@ Set the following on the RP13 HTTP gateway and WebSocket gateway. The two servic
 - `RPJ_SESSION_SECRET`: at least 32 random bytes encoded as hex; signs session tokens.
 - `RPJ_JOIN_TOKENS_JSON`: JSON object mapping one-use random join codes to `{"node_id":7,"gateway_id":4097}` identity bindings.
 - `RPJ_SESSION_DB`: shared persistent SQLite path used to record redeemed join codes. The path must be on durable storage and writable by both services.
+- `RPJ_BROWSER_ORIGINS`: comma-separated exact HTTPS origins permitted to call the HTTP session/signing endpoints and open the WebSocket (for example `https://canoe-stateless.onrender.com`). No wildcard origins are used when browser sessions are enabled.
 - `RPJ_STREAM_READ_TOKEN`: optional legacy read-only token. It cannot publish or rendezvous.
 
 Example shape (replace every example value with fresh secrets):
@@ -21,6 +22,7 @@ export RPJ_KEYS_JSON='{"7":"<64-or-more-hex-characters>"}'
 export RPJ_SESSION_SECRET="<64-or-more-hex-characters>"
 export RPJ_JOIN_TOKENS_JSON='{"<one-use-random-code>":{"node_id":7,"gateway_id":4097}}'
 export RPJ_SESSION_DB="/var/lib/rpj/sessions.sqlite3"
+export RPJ_BROWSER_ORIGINS="https://canoe-stateless.onrender.com"
 ```
 
 Do not commit these values. Put the HTTP gateway behind HTTPS and the WebSocket gateway behind WSS. The join code is delivered out of band to the operator/tester and is redeemed once.
