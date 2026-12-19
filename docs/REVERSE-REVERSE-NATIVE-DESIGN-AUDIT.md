@@ -1,3 +1,5 @@
+> **Superseded:** This was an initial framing that treated sigils primarily as pointer directories. The corrected architecture is documented in [SIGIL-PHYSICAL-HYPERLINK-ENGINE.md](SIGIL-PHYSICAL-HYPERLINK-ENGINE.md): sigils are topology discovery maps that establish physical hyperlinks through negotiation. Reverse pointers and pre-compounded state are native primitives inside that shared engine. Do not use this earlier document as the architecture direction.
+
 # Native Reverse-Pointer Redesign — Source Audit and Integration Plan
 
 **Repository:** `abbotkinney/RP13`  
