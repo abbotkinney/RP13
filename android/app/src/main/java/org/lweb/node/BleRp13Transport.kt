@@ -328,12 +328,10 @@ class BleRp13Transport(private val context: Context) {
                 "voice.audio", "voice.text")) throw IllegalArgumentException("unsupported LWeb application message type")
         val raw = message.toString().toByteArray(Charsets.UTF_8)
         if (raw.isEmpty() || raw.size > MAX_APP_MESSAGE) throw IllegalArgumentException("application message exceeds 8192 bytes")
-        val targets = clients.entries.toList()
-        if (targets.isEmpty()) throw IllegalStateException("no BLE peers connected")
-        val unsupported = targets.firstOrNull {
-            it.value.getService(SERVICE_UUID)?.getCharacteristic(APP_UUID) == null
+        val targets = clients.entries.filter {
+            it.value.getService(SERVICE_UUID)?.getCharacteristic(APP_UUID) != null
         }
-        if (unsupported != null) throw IllegalStateException("peer does not expose the LWeb application channel")
+        if (targets.isEmpty()) throw IllegalStateException("no connected peer exposes the LWeb application channel")
         val id = nextMessageId.getAndUpdate { if (it >= 65535) 1 else it + 1 }
         val staged = mutableMapOf<String, List<OutboundPacket>>()
         for (entry in targets) {
