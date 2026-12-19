@@ -64,6 +64,14 @@ class RPJHostSessionBridgeTests(unittest.TestCase):
         denied.read()
         self.assertEqual(denied.status, 403)
 
+    def test_disallowed_post_origin_cannot_redeem_invite(self):
+        self.conn.request("POST", "/v1/session", body=json.dumps({
+            "join_code": "join-code-one-use-123456", "gateway_id": 4097
+        }), headers={"Content-Type":"application/json","Origin":"https://evil.example"})
+        response = self.conn.getresponse()
+        response.read()
+        self.assertEqual(response.status, 403)
+
     def test_join_code_issues_scoped_session_and_host_signer_signs_frame(self):
         status, session = self.post("/v1/session", {"join_code": "join-code-one-use-123456", "gateway_id": 4097})
         self.assertEqual(status, 201)
