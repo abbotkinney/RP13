@@ -16,21 +16,30 @@ from pathlib import Path
 import websockets
 
 import rp13_rpj
+from rp13_rpj_sessions import RPJSessionIssuer, SessionError
 from rp13_state_engine import StateEngine
 
 
 class StreamGateway:
-    def __init__(self, anchors: bytes, keys: dict[int, bytes], read_token: str):
+    def __init__(self, anchors: bytes, keys: dict[int, bytes], read_token: str, session_issuer=None):
         if not read_token:
             raise ValueError("RPJ_STREAM_READ_TOKEN must be configured")
         self.engine = StateEngine(anchors)
         self.keys = keys
         self.read_token = read_token
+        self.session_issuer = session_issuer
         self.cache = rp13_rpj.IdempotencyCache()
-        self.clients: set = set()
+        self.clients: dict = {}
 
-    def authorize_subscriber(self, token: object) -> bool:
-        return isinstance(token, str) and hmac.compare_digest(token, self.read_token)
+    def authorize_subscriber(self, token: object):
+        if self.session_issuer is not None:
+            try:
+                return self.session_issuer.verify(token, scope="read")
+            except SessionError:
+                pass
+        if isinstance(token, str) and self.read_token and hmac.compare_digest(token, self.read_token):
+            return {"gateway_id": None, "node_id": None}
+        return None
 
     def process(self, payload: object) -> dict:
         """Validate and apply one envelope; caller serializes access."""
@@ -65,6 +74,46 @@ def load_keys() -> dict[int, bytes]:
     return keys
 
 
+async def relay_signal(websocket, payload: dict, gateway: StreamGateway):
+    claims = gateway.clients.get(websocket)
+    if not claims or claims.get("gateway_id") is None:
+        await websocket.send(json.dumps({"type": "rpj.error", "error": "identity_session_required_for_rendezvous"}))
+        return
+    sender = claims["gateway_id"]
+    op = payload.get("op")
+    if op == "announce":
+        announcement = payload.get("announcement")
+        if not isinstance(announcement, dict) or announcement.get("gateway_id") != sender:
+            await websocket.send(json.dumps({"type": "rpj.error", "error": "announcement_identity_mismatch"}))
+            return
+        message = {"type": "rpj.peer", "op": "announce", "from": sender, "announcement": announcement}
+        recipients = [client for client, info in gateway.clients.items() if client is not websocket and info.get("gateway_id") is not None]
+    else:
+        target = payload.get("to")
+        if isinstance(target, bool) or not isinstance(target, int) or target == sender:
+            await websocket.send(json.dumps({"type": "rpj.error", "error": "invalid_signal_target"}))
+            return
+        if op not in ("offer", "answer", "ice", "close"):
+            await websocket.send(json.dumps({"type": "rpj.error", "error": "invalid_signal_operation"}))
+            return
+        recipients = [client for client, info in gateway.clients.items() if info.get("gateway_id") == target]
+        if not recipients:
+            await websocket.send(json.dumps({"type": "rpj.error", "error": "peer_not_online"}))
+            return
+        message = {k: v for k, v in payload.items() if k in ("op", "to", "candidate", "description", "announcement")}
+        message["from"] = sender
+        message["type"] = "rpj.signal"
+    encoded = json.dumps(message, separators=(",", ":"))
+    if len(encoded.encode("utf-8")) > 64 * 1024:
+        await websocket.send(json.dumps({"type": "rpj.error", "error": "signal_size_limit"}))
+        return
+    for client in recipients:
+        try:
+            await asyncio.wait_for(client.send(encoded), timeout=2)
+        except Exception:
+            gateway.clients.pop(client, None)
+
+
 def make_handler(gateway: StreamGateway):
     async def handler(websocket):
         try:
@@ -76,10 +125,11 @@ def make_handler(gateway: StreamGateway):
             if not isinstance(hello, dict) or hello.get("op") != "subscribe":
                 await websocket.close(code=1008, reason="subscribe message required")
                 return
-            if not gateway.authorize_subscriber(hello.get("token")):
+            claims = gateway.authorize_subscriber(hello.get("token"))
+            if not claims:
                 await websocket.close(code=1008, reason="subscriber authorization failed")
                 return
-            gateway.clients.add(websocket)
+            gateway.clients[websocket] = claims
             await websocket.send(json.dumps({
                 "type": "rpj.subscribed", "rpj": 1,
                 "clients": len(gateway.clients),
@@ -91,6 +141,9 @@ def make_handler(gateway: StreamGateway):
                     continue
                 try:
                     payload = json.loads(raw)
+                    if isinstance(payload, dict) and payload.get("op") in ("announce", "offer", "answer", "ice", "close"):
+                        await relay_signal(websocket, payload, gateway)
+                        continue
                     event = gateway.process(payload)
                 except (json.JSONDecodeError, UnicodeError):
                     await websocket.send(json.dumps({"type": "rpj.error", "error": "invalid_json"}))
@@ -101,7 +154,7 @@ def make_handler(gateway: StreamGateway):
                 message = json.dumps(event, separators=(",", ":"))
                 # A slow/broken consumer must not stall all peers indefinitely.
                 stale = []
-                for client in tuple(gateway.clients):
+                for client in tuple(gateway.clients.keys()):
                     try:
                         await asyncio.wait_for(client.send(message), timeout=2)
                     except Exception:
@@ -109,7 +162,7 @@ def make_handler(gateway: StreamGateway):
                 for client in stale:
                     gateway.clients.discard(client)
         finally:
-            gateway.clients.discard(websocket)
+            gateway.clients.pop(websocket, None)
 
     return handler
 
@@ -119,7 +172,14 @@ async def serve(args):
     if not anchors or len(anchors) % 8:
         raise SystemExit("anchors file must contain whole 8-byte records")
     token = os.environ.get("RPJ_STREAM_READ_TOKEN", "")
-    gateway = StreamGateway(anchors, load_keys(), token)
+    session_issuer = None
+    secret_hex = os.environ.get("RPJ_SESSION_SECRET", "")
+    if secret_hex:
+        try:
+            session_issuer = RPJSessionIssuer(bytes.fromhex(secret_hex), {})
+        except ValueError as exc:
+            raise SystemExit(f"invalid RPJ_SESSION_SECRET: {exc}") from exc
+    gateway = StreamGateway(anchors, load_keys(), token, session_issuer)
     async with websockets.serve(
         make_handler(gateway), args.host, args.port,
         max_size=rp13_rpj.MAX_BODY_BYTES, ping_interval=20, ping_timeout=20,
