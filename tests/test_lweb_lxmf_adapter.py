@@ -63,6 +63,7 @@ class FakeRouter:
 class LXMFAdapterTests(unittest.TestCase):
     def setUp(self):
         self.key = b"k" * 32
+        self.local_key = b"l" * 32
         self.frame = codec.pack_hello(7, 0, 0, 1)
         self.peer_hash = b"P" * 16
         self.source = FakeDestination(b"L" * 16)
@@ -71,13 +72,14 @@ class LXMFAdapterTests(unittest.TestCase):
         self.engine = FakeEngine()
         self.adapter = LWebLXMFAdapter(
             self.router, self.source, self.engine,
-            trusted_sources={self.peer_hash: 7}, keyring={7: self.key},
+            local_node_id=8,
+            trusted_sources={self.peer_hash: 7}, keyring={7: self.key, 8: self.local_key},
             lxmf=FakeLXMF, clock=lambda: 1000,
         )
 
     def test_send_frames_wraps_signed_rpj_in_lxmf_message(self):
         message = self.adapter.send_frames(
-            self.peer, node_id=7, frames=[self.frame], key=self.key,
+            self.peer, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)], key=self.local_key,
             desired_method=FakeLXMessage.DIRECT,
         )
         self.assertIs(message, self.router.outbound)
@@ -85,7 +87,8 @@ class LXMFAdapterTests(unittest.TestCase):
         self.assertTrue(message.content.startswith(PREFIX))
         envelope = json.loads(message.content[len(PREFIX):])
         checked = rp13_rpj.validate_envelope(envelope, now_s=1000, keyring={7: self.key})
-        self.assertEqual(checked.frames, (self.frame,))
+        self.assertEqual(checked.node_id, 8)
+        self.assertEqual(checked.frames, (codec.pack_hello(8, 0, 0, 1),))
 
     def test_receive_requires_validated_lxmf_signature_and_trusted_binding(self):
         envelope = rp13_rpj.sign_envelope(timestamp=1000, node_id=7, frames=[self.frame], key=self.key)
@@ -110,7 +113,7 @@ class LXMFAdapterTests(unittest.TestCase):
 
     def test_source_node_mismatch_is_rejected(self):
         self.adapter.keyring[8] = self.key
-        other = rp13_rpj.sign_envelope(timestamp=1000, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)], key=self.key)
+        other = rp13_rpj.sign_envelope(timestamp=1000, node_id=8, frames=[codec.pack_hello(8, 0, 0, 1)], key=self.local_key)
         message = FakeMessage(self.peer_hash, self.source.hash, PREFIX + json.dumps(other))
         self.assertIsNone(self.router.callback(message))
         self.assertTrue(any("binding mismatch" in error for error in self.adapter.errors))
