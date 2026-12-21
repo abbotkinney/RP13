@@ -325,7 +325,17 @@ class BleRp13Transport(private val context: Context) {
         val type = message.optString("type", "")
         if (type !in setOf("oscar.request", "oscar.response", "sigil.parent.offer",
                 "sigil.child.accept", "sigil.parent.confirm", "sigil.child.confirmed",
-                "voice.audio", "voice.text")) throw IllegalArgumentException("unsupported LWeb application message type")
+                "voice.audio", "voice.text", "text.message")) throw IllegalArgumentException("unsupported LWeb application message type")
+        if (type == "text.message") {
+            val body = message.optString("body", "")
+            if (body.isBlank()) throw IllegalArgumentException("text.message body is required")
+            if (body.toByteArray(Charsets.UTF_8).size > 4096) {
+                throw IllegalArgumentException("text.message body exceeds 4096 UTF-8 bytes")
+            }
+            if (message.optString("schema") != "lweb.app-message/1") {
+                throw IllegalArgumentException("text.message schema must be lweb.app-message/1")
+            }
+        }
         val raw = message.toString().toByteArray(Charsets.UTF_8)
         if (raw.isEmpty() || raw.size > MAX_APP_MESSAGE) throw IllegalArgumentException("application message exceeds 8192 bytes")
         val targets = clients.entries.filter {
