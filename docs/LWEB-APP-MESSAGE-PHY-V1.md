@@ -28,9 +28,17 @@ The reassembler is bounded to 8 KiB per message, 8 in-flight messages per BLE pe
 
 ## Application message types
 
+- `text.message` — plain UTF-8 text broadcast to connected application-channel peers. Required fields: `schema: "lweb.app-message/1"`, `type: "text.message"`, and non-empty `body`. The body is limited to 4096 UTF-8 bytes. Optional `to_node_id` is metadata only in this v1 BLE broadcast implementation; it does not provide private delivery or access control.
 - `oscar.request`, `oscar.response`
 - `sigil.parent.offer`, `sigil.child.accept`, `sigil.parent.confirm`, `sigil.child.confirmed`
 - `voice.audio`, `voice.text`
+
+Example send body:
+```json
+{"schema":"lweb.app-message/1","type":"text.message","body":"Hello from LWeb"}
+```
+
+The Canoe page sends this object to the Android loopback bridge at `POST /v1/message/send`; the node fragments it over the separate BLE application characteristic. Receivers expose completed messages through `GET /v1/messages`. A 202 response means queued for connected peers, not delivered or read. This is broadcast, not private messaging.
 
 The loopback-only bridge on port 8766 exposes `GET /v1/messages` (drain completed inbound messages), `POST /v1/message/send` (queue a JSON message), `GET /v1/status`, and the unchanged `POST /v1/rp13/send`. The Android node service starts this bridge with the BLE service. The Python host's loopback-only `POST /v1/hyperlink` endpoint records completed five-bit PHY round trips as undirected `sigil-physical-hyperlink` links in the same `LWebMapRuntime` topology used by RP13 and the Resource Manager.
 
