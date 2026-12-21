@@ -425,7 +425,11 @@ class BleRp13Transport(private val context: Context) {
                 val type = message.optString("type", "")
                 if (type !in setOf("oscar.request", "oscar.response", "sigil.parent.offer",
                         "sigil.child.accept", "sigil.parent.confirm", "sigil.child.confirmed",
-                        "voice.audio", "voice.text")) return
+                        "voice.audio", "voice.text", "text.message")) return
+                if (type == "text.message") {
+                    val bodyText = message.optString("body", "")
+                    if (bodyText.isBlank() || bodyText.toByteArray(Charsets.UTF_8).size > 4096) return
+                }
                 val transportPeer = peerNodeIds[address] ?: return
                 message.put("claimed_from_node_id", message.opt("from_node_id") ?: JSONObject.NULL)
                 message.put("from_node_id", transportPeer)
