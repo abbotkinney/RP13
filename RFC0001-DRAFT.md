@@ -8,13 +8,24 @@ This document defines the canonical v1 wire contract for RP-13 and LWeb13. It su
 
 ## 2. Universal frame
 
-Every v1 frame is exactly 13 octets. Byte 0 is `[version:2 | opcode:6]`; bytes 1–12 are opcode-specific. All multibyte integers are big-endian.
+Every RP-13 base frame is exactly 13 octets. Byte 0 is `[version:2 | opcode:6]`; bytes 1–12 are opcode-specific. All multibyte integers are big-endian. An MNP-carrying packet is the unchanged 13-byte RP-13 frame followed by one MNP bridge byte, for 14 octets total. The bridge byte is outside the RP-13 base frame; it does not move or reinterpret any RP-13 byte.
 
 - bits 7..6: version. `00` = v1 plaintext, exactly 13 bytes. `01` is reserved for a separately specified RP-13E v2 profile. `10` and `11` are reserved.
 - bits 5..0: opcode, 0x00..0x3F.
-- v1 receivers silently discard frames with version != 0, unknown opcodes, or length != 13.
+- The RP-13 base decoder accepts exactly 13 bytes and silently discards frames with version != 0 or unknown opcodes. The RP-13+MNP wrapper accepts exactly 14 bytes, decodes bytes 0–12 as the original RP-13 frame, and reads byte 13 as the MNP bridge.
 
 Opcode ranges: 0x00..0x0F Core Mesh & Discovery; 0x10..0x1F RP-13 Spatial & Scanline; 0x20..0x2F LWeb13; 0x30..0x3F experimental/local extensions.
+
+## 2.1 One-byte MNP bridge
+
+The 14-byte packet layout is:
+
+- Bytes 0–12: the original RP-13 frame, unchanged.
+- Byte 13: one MNP bridge byte.
+
+The bridge byte is `[7:4] MNP verb | [3] polarity | [2:0] context`. The verb values are `0x0` Local, `0x1` Presence, `0x2` Capability, `0x3` Intent, `0x4` Negotiate, `0x5` Execute, `0xD` NAT Punch, and `0xE` WireGuard Rotate. Polarity is 0 or 1; context is 0–7. The bridge byte is routing/context metadata; it does not alter the RP-13 opcode or 12-byte body.
+
+No extra sync byte, checksum byte, or replacement header is inserted. The existing RP-13 13-byte frame remains byte-for-byte intact. The one-byte bridge is not authentication or encryption.
 
 ## 3. Opcode registry
 
@@ -44,7 +55,7 @@ table_hash is IEEE CRC-32 (CRC-32/ISO-HDLC, polynomial reflected 0xEDB88320, ini
 
 ## 5. Transport
 
-UDP: one 13-byte datagram per frame, default demo port 9150. WebSocket: one binary message per frame. Serial: byte stream requires explicit framing/resynchronization; a raw read is not guaranteed to return 13 bytes. LoRa: one application frame per packet where supported; verify modem limits, airtime, regional rules, and hardware configuration.
+UDP: one 13-byte RP-13 base datagram or one 14-byte RP-13+MNP datagram, default demo port 9150. WebSocket: one binary message per base frame or MNP-carrying packet. Serial: byte stream requires explicit framing/resynchronization; a raw read is not guaranteed to return 13 bytes. LoRa: one application frame per packet where supported; verify modem limits, airtime, regional rules, and hardware configuration.
 
 ### Regional PHY profiles (examples, not universal defaults)
 
@@ -112,7 +123,7 @@ Conformant receiver state engines SHOULD classify every processed frame into one
 | Outcome Code | Meaning | Mutates State? |
 | :--- | :--- | :--- |
 | `APPLIED` | Frame cleared Frame Validation + Gates 1, 2, and 3 | **Yes** |
-| `DROP_MALFORMED` | `len != 13`, `ver != 0`, or unknown opcode | No |
+| `DROP_MALFORMED` | invalid base length (13 bytes), `ver != 0`, or unknown opcode | No |
 | `DROP_BAD_ID` | Reserved `node_id`/`sender_id` (`0x0000`/`0xFFFF`) or zero `page_id`/`slot_id`/`btn_id` | No |
 | `DROP_AMBIGUOUS_HOST` | `0x21` matched `0` or `>1` active hosts; `0x22` matched multiple active page owners; or `0x11`/`0x12` lacked peer binding | No |
 | `DROP_PREREQ_MISMATCH` | Hash/baseline mismatch, missing page/template/slot/action prerequisite, or unknown page target | No |
@@ -161,7 +172,7 @@ Gateways SHOULD prefer precompiled dictionary tokens and short enumerated values
 
 An offline node can browse cached templates and previously received directory/state information without upstream internet access. Only the gateway needs connectivity to fetch new remote information. Requests made while no gateway is reachable may be queued only if the application explicitly defines that behavior; the wire protocol does not guarantee delivery, acknowledgements, or eventual completion.
 
-Gateway output may be carried over the existing 13-byte frame transports, including local UDP/WebSocket development transports or LoRa where the deployment's radio profile permits. A gateway MUST NOT enlarge the v1 frame, overload registered fields, or treat ordinary IP payloads as RP-13 frames. The gateway is responsible for upstream rate limits, response filtering, stale-result policy, and preventing remote content from becoming executable markup on receiving nodes.
+Gateway output may be carried over the existing 13-byte RP-13 base frame or the 14-byte RP-13+MNP packet over UDP/WebSocket or LoRa where the deployment's radio profile permits. A gateway MUST NOT enlarge the v1 frame, overload registered fields, or treat ordinary IP payloads as RP-13 frames. The gateway is responsible for upstream rate limits, response filtering, stale-result policy, and preventing remote content from becoming executable markup on receiving nodes.
 
 ## 12. Compact Runtime Profiles
 
@@ -242,7 +253,7 @@ Every proposed change MUST be classified before implementation:
 
 ### 13.3 Wire-version and opcode rules
 
-The current RP-13 v1 frame remains exactly 13 octets with version bits `00`. A compatible extension MUST preserve all existing opcode layouts and meanings. It SHOULD use an unassigned opcode or an explicitly selected local profile and MUST define how an older receiver behaves when it encounters the extension.
+The RP-13 base frame remains exactly 13 octets with version bits `00`; the MNP wrapper is 14 octets and preserves those 13 bytes unchanged. A compatible extension MUST preserve all existing opcode layouts and meanings. It SHOULD use an unassigned opcode or an explicitly selected local profile and MUST define how an older receiver behaves when it encounters the extension.
 
 An assigned opcode or field MUST NOT be repurposed merely because an implementation does not currently use it. Reserved opcode values remain reserved until assigned by an RFC amendment. In particular, 0x11 TABLE_PTR retains its spatial anchor-table pointer meaning.
 
