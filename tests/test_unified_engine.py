@@ -52,9 +52,38 @@ class UnifiedEngineTests(unittest.TestCase):
         self.assertEqual(result.reason, "DROP_PREREQ_MISMATCH")
 
     def test_v1_rejects_wrong_lengths_and_reserved_versions(self):
-        for frame in (bytes(12), bytes(14), bytes(19), bytes([0x40]) + bytes(12)):
+        for frame in (bytes(12), bytes(15), bytes(19), bytes([0x40]) + bytes(12)):
             result = self.engine.process_frame(frame, now_ms=1000)
             self.assertFalse(result.accepted)
+
+
+    def test_14_byte_packet_preserves_rp13_and_exposes_mnp_bridge(self):
+        base = codec.pack_hello(7, 0x000F, self.engine.anchor_hash, 1)
+        packet = codec.append_mnp_bridge(
+            base, verb=codec.MNP_PRESENCE, polarity=1, context=5
+        )
+        self.assertEqual(len(base), 13)
+        self.assertEqual(len(packet), 14)
+        self.assertEqual(packet[:13], base)
+        decoded = codec.decode_mnp(packet)
+        self.assertEqual(decoded["mnp_verb"], codec.MNP_PRESENCE)
+        self.assertEqual(decoded["mnp_polarity"], 1)
+        self.assertEqual(decoded["mnp_context"], 5)
+        result = self.engine.process_frame(
+            packet, now_ms=1000, peer_context={"node_id": 7}
+        )
+        self.assertTrue(result.accepted)
+        self.assertEqual(result.mnp, {
+            "bridge": packet[13], "verb": codec.MNP_PRESENCE,
+            "polarity": 1, "context": 5
+        })
+
+    def test_mnp_byte_rejects_invalid_base_and_wrong_length(self):
+        with self.assertRaises(ValueError):
+            codec.append_mnp_bridge(bytes(12))
+        with self.assertRaises(ValueError):
+            codec.decode_mnp(bytes(13))
+        self.assertIsNone(codec.decode_mnp(bytes(14), strict=False))
 
     def test_protected_profile_is_explicit_and_never_falls_back(self):
         frame = bytes([0x40]) + bytes(18)
