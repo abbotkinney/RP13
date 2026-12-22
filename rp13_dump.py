@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 
 MTU = 13
+MNP_MTU = 14
 
 def decode_rp13(pkt: bytes, expected_table_hash: int | None = None) -> str:
     if len(pkt) == 14:
@@ -75,15 +76,15 @@ def udp_listener(host: str, port: int, expected_table_hash: int | None) -> None:
         pkt, addr = sock.recvfrom(2048)
         emit(pkt, addr[0], expected_table_hash)
 
-def serial_listener(device: str, baud: int, expected_table_hash: int | None) -> None:
+def serial_listener(device: str, baud: int, expected_table_hash: int | None, frame_size: int) -> None:
     try:
         import serial
     except ImportError as exc:
         raise SystemExit("Install pyserial: python -m pip install pyserial") from exc
     with serial.Serial(device, baudrate=baud, timeout=1) as ser:
-        print(f"Listening serial {device} at {baud}; fixed 13-byte alignment assumed", flush=True)
+        print(f"Listening serial {device} at {baud}; fixed {frame_size}-byte alignment assumed", flush=True)
         while True:
-            pkt = ser.read(MTU)
+            pkt = ser.read(frame_size)
             if pkt:
                 emit(pkt, device, expected_table_hash)
 
@@ -95,6 +96,7 @@ def main() -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=9150)
     ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--mnp", action="store_true", help="read fixed 14-byte RP-13+MNP packets on serial")
     ap.add_argument("--anchors", help="path to canonical anchors.bin for HELLO table-hash comparison")
     args = ap.parse_args()
     expected_hash = None
@@ -105,7 +107,7 @@ def main() -> None:
         expected_hash = zlib.crc32(raw) & 0xFFFFFFFF
         print(f"Local anchor table: {len(raw)//8} entries CRC32=0x{expected_hash:08x}", flush=True)
     if args.serial:
-        serial_listener(args.serial, args.baud, expected_hash)
+        serial_listener(args.serial, args.baud, expected_hash, MNP_MTU if args.mnp else MTU)
     else:
         udp_listener(args.host, args.port, expected_hash)
 
