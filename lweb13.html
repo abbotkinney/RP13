@@ -84,7 +84,8 @@ function receive(data){
 }
 function sendAction(btn){
   if(!ws||ws.readyState!==WebSocket.OPEN){$("status").textContent="Bridge unavailable";return;}
-  const b=frame(OP.WEB_ACTION,[pageId,btn,...u16(localNodeId),0,0,0,0,0,0,0,0]);
+  const base=frame(OP.WEB_ACTION,[pageId,btn,...u16(localNodeId),0,0,0,0,0,0,0,0]);
+  const b=new Uint8Array(14);b.set(base);b[13]=0x30; // MNP Intent, polarity 0, context 0
   ws.send(b);tx++;$("tx").textContent=tx;
 }
 $("checkin").addEventListener("click",()=>sendAction(1));
