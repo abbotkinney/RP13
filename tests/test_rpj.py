@@ -3,6 +3,7 @@ import unittest
 
 import rp13_codec as codec
 import rp13_rpj
+from rp13_state_engine import StateEngine
 
 
 class RPJTests(unittest.TestCase):
@@ -22,6 +23,26 @@ class RPJTests(unittest.TestCase):
         self.assertEqual(env.node_id, 7)
         self.assertTrue(env.signed)
         self.assertEqual(env.correlation_id, "test-1")
+
+
+    def test_signed_mnp_packet_round_trip_and_apply_preserves_bridge(self):
+        packet = codec.append_mnp_bridge(
+            self.frame, verb=codec.MNP_PRESENCE, polarity=1, context=3
+        )
+        payload = rp13_rpj.sign_envelope(
+            timestamp=1000, node_id=7, frames=[packet], key=self.key,
+        )
+        env = rp13_rpj.validate_envelope(
+            payload, now_s=1000, keyring={7: self.key},
+        )
+        self.assertEqual(env.frames, (packet,))
+        engine = StateEngine(codec.pack_anchor(339872400, -1184491600))
+        result = rp13_rpj.apply_envelope(env, engine, now_ms=1000)
+        self.assertEqual(result[0]["r"], "APPLIED")
+        self.assertEqual(result[0]["mnp"], {
+            "bridge": packet[13], "verb": codec.MNP_PRESENCE,
+            "polarity": 1, "context": 3,
+        })
 
     def test_signature_detects_frame_tampering(self):
         payload = rp13_rpj.sign_envelope(
