@@ -1,6 +1,6 @@
-"""Source-attributed reliable LoRa link envelope for RP13 v1.
+"""Source-attributed reliable LoRa link envelope for RP13.
 
-The link envelope is deliberately separate from the fixed 13-byte RP13 frame.
+The link envelope is deliberately separate from the 13-byte RP13 base frame and its 14-byte MNP wrapper.
 It adds endpoint IDs, sequence numbers, CRC-16, stop-and-wait ACK/retry state,
 and duplicate suppression. Physical radio I/O is supplied by an adapter.
 """
@@ -14,8 +14,9 @@ MAGIC = b"RL"
 VERSION = 1
 DATA = 1
 ACK = 2
-FRAME_LEN = 13
-DATA_LEN = 26
+FRAME_LEN = rp13_codec.FRAME_SIZE
+MNP_FRAME_LEN = rp13_codec.MNP_FRAME_SIZE
+DATA_LEN = 11 + MNP_FRAME_LEN + 2
 ACK_LEN = 13
 BROADCAST = 0xFFFF
 MAX_NODE_ID = 0xFFFE
@@ -40,8 +41,8 @@ def _header(kind: int, source: int, destination: int, sequence: int, payload: by
         raise ValueError("destination must be unicast or broadcast")
     if not 0 <= sequence <= 0xFFFF:
         raise ValueError("sequence must fit uint16")
-    if kind == DATA and len(payload) != FRAME_LEN:
-        raise ValueError("DATA must carry exactly one RP13 frame")
+    if kind == DATA and len(payload) not in (FRAME_LEN, MNP_FRAME_LEN):
+        raise ValueError("DATA must carry one 13-byte RP13 or 14-byte RP13+MNP packet")
     if kind == ACK and payload:
         raise ValueError("ACK must not carry a payload")
     return (MAGIC + bytes((VERSION, kind)) + source.to_bytes(2, "big")
@@ -60,8 +61,10 @@ class Packet:
 
 def encode_data(source: int, destination: int, sequence: int, frame: bytes) -> bytes:
     frame = bytes(frame)
-    if len(frame) != FRAME_LEN or rp13_codec.decode(frame, strict=False) is None:
-        raise ValueError("DATA payload must be one valid 13-byte RP13 v1 frame")
+    decoded = (rp13_codec.decode_mnp(frame, strict=False) if len(frame) == MNP_FRAME_LEN
+               else rp13_codec.decode(frame, strict=False))
+    if decoded is None:
+        raise ValueError("DATA payload must be one valid RP13 or RP13+MNP packet")
     body = _header(DATA, source, destination, sequence, frame)
     return body + crc16(body).to_bytes(2, "big")
 
@@ -84,7 +87,7 @@ def decode(packet: bytes) -> Packet:
         raise ValueError("invalid LoRa link payload length")
     if crc16(packet[:-2]) != int.from_bytes(packet[-2:], "big"):
         raise ValueError("LoRa link CRC mismatch")
-    if kind == DATA and length != FRAME_LEN:
+    if kind == DATA and length not in (FRAME_LEN, MNP_FRAME_LEN):
         raise ValueError("invalid DATA payload length")
     if kind == ACK and length != 0:
         raise ValueError("invalid ACK payload length")
@@ -93,8 +96,11 @@ def decode(packet: bytes) -> Packet:
     if not (1 <= destination <= MAX_NODE_ID or destination == BROADCAST):
         raise ValueError("invalid LoRa link destination")
     payload = packet[11:-2]
-    if kind == DATA and rp13_codec.decode(payload, strict=False) is None:
-        raise ValueError("invalid inner RP13 frame")
+    if kind == DATA:
+        decoded = (rp13_codec.decode_mnp(payload, strict=False) if len(payload) == MNP_FRAME_LEN
+                   else rp13_codec.decode(payload, strict=False))
+        if decoded is None:
+            raise ValueError("invalid inner RP13 frame")
     return Packet(kind, source, destination, sequence, payload)
 
 
