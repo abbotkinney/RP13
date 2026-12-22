@@ -1,6 +1,6 @@
 # RP13 Rolling Interoperability Sheet
 
-**Status:** Proposed rolling compatibility contract; no wire-format change  
+**Status:** Proposed interoperability guidance; SHOULD-level recommendations; no wire-format change  
 **Family identity:** RP13  
 **Scope:** RP13 base frame, RP13E profile, runtimes, adapters, and conformance evidence  
 **Updated:** 2026-12-22
@@ -13,7 +13,7 @@ The current RP13 wire format and its compatibility contract are one component of
 
 Routine updates SHOULD NOT create letter-suffixed family names. A new family name SHOULD be reserved for a genuinely separate protocol or system.
 
-## 2. Keep version dimensions separate
+## 2. Version dimensions
 
 | Dimension | Example | Increment when |
 |---|---|---|
@@ -26,7 +26,7 @@ Routine updates SHOULD NOT create letter-suffixed family names. A new family nam
 | Implementation build | repository + commit SHA | Each tested code build |
 | Vector fingerprint | SHA-256 or defined CRC | Any golden vector or binary fixture changes |
 
-Use semantic versioning for the registry:
+Registry versioning SHOULD use semantic versioning:
 - PATCH: clarification or compatible correction with no wire-behavior change.
 - MINOR: additive optional registry entries or capabilities.
 - MAJOR: incompatible registry/schema semantics.
@@ -49,9 +49,9 @@ The current Anycast decision remains two distinct 0x22 WEB_ACTION argument profi
 - anycast-action-v1 places the big-endian destination in bytes 5..6 and the six-byte service argument in bytes 7..12; the local action schema selects the profile.
 Anycast SHOULD NOT allocate peer/page directory entries. A relay SHOULD forward the original frame unchanged.
 
-## 4. Registry record requirements
+## 4. Registry record guidance
 
-Each feature/profile record should contain:
+Each feature/profile record SHOULD contain:
 - Stable ID and feature revision.
 - Status: experimental, provisional, stable, or deprecated.
 - First registry release containing it.
@@ -133,7 +133,7 @@ The separate RP13 repository has an Arduino-based PlatformIO configuration for H
 - A release manifest ties registry revision, profile revisions, binary tables, firmware image, and tested commits together.
 - A compatibility/deprecation notice precedes removal or mandatory adoption of a feature.
 
-## 8. Release gate
+## 8. Release readiness guidance
 
 A release SHOULD be described as RP13 interoperable only when the applicable RP13 system and wire/profile contracts and registry snapshot are pinned; each claimed runtime consumes the same applicable vectors; result codes and state mutations match; the firmware target builds; hardware claims have device/board/PHY evidence; unsupported-feature and downgrade behavior are tested where applicable; and the release manifest records exact commits and fingerprints.
 
