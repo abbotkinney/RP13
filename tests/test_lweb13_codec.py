@@ -42,4 +42,5 @@ class LWeb13UnifiedTests(unittest.TestCase):
   frame=c.pack_web_patch(1,2,0,"12345678é")
   decoded=c.decode(frame)
   self.assertEqual(decoded["utf8_text"],"12345678")
-\nif __name__=="__main__": unittest.main()
+
+if __name__=="__main__": unittest.main()
