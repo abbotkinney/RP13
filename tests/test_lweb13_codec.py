@@ -50,4 +50,5 @@ class LWeb13UnifiedTests(unittest.TestCase):
   self.assertEqual(decoded["arg_ascii"],"OK_PING")
   with self.assertRaises(ValueError):
    c.pack_web_action(1,10,7,"café")
-\nif __name__=="__main__": unittest.main()
+
+if __name__=="__main__": unittest.main()
