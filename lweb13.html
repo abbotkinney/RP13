@@ -14,7 +14,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
 </head>
 <body>
 <h2>LWeb13 / RP-Web</h2>
-<p class="muted">Cached local templates and symbol tables. Frames carry 13-byte reverse pointers and state changes—not chat or HTML.</p>
+<p class="muted">Cached local templates and symbol tables. Frames carry the original 13-byte RP-13 frame plus one MNP byte (14 bytes total) when MNP context is attached—not chat or HTML.</p>
 <div class="card">
   <span id="status">Starting local receiver…</span> · RX <b id="rx">0</b> · TX <b id="tx">0</b>
   <div class="grid">
@@ -28,7 +28,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
 <div class="card">
   <b>Receiver state</b>
   <div id="directory">No active pages</div>
-  <pre id="hex">—</pre><div id="detail">Waiting for a 13-byte frame…</div>
+  <pre id="hex">—</pre><div id="detail">Waiting for RP-13 or RP-13+MNP packet…</div>
 </div>
 <script type="module">
 import {StateEngine,OP} from "./rp13_state_engine.js";
