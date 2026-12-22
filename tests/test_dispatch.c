@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include "rp13_dispatch.h"
+#include "rp13.h"
 
 #define STUB(name, result_code) \
 rp13_apply_result_t name(rp13_state_t *s, const uint8_t f[13], uint64_t n, uint16_t c) { \
@@ -26,7 +27,8 @@ int main(void) {
     frame[0] = 0x01;
     assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_APPLIED);
     assert(rp13_apply_frame(0, frame, 12, 0, 0) == RP13_DROP_MALFORMED);
-    frame[13] = 0x1A;
+    frame[13] = rp13_mnp_pack_bridge(1, 1, 2);
+    assert(frame[13] == 0x1A);
     assert(rp13_apply_frame(0, frame, 14, 0, 0) == RP13_APPLIED);
     assert(rp13_packet_mnp_verb(frame) == 1);
     assert(rp13_packet_mnp_polarity(frame) == 1);
