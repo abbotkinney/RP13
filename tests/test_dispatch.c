@@ -28,9 +28,9 @@ int main(void) {
     assert(rp13_apply_frame(0, frame, 12, 0, 0) == RP13_DROP_MALFORMED);
     frame[13] = 0x1A;
     assert(rp13_apply_frame(0, frame, 14, 0, 0) == RP13_APPLIED);
-    assert(rp13_mnp_verb(frame) == 1);
-    assert(rp13_mnp_polarity(frame) == 1);
-    assert(rp13_mnp_context(frame) == 2);
+    assert(rp13_packet_mnp_verb(frame) == 1);
+    assert(rp13_packet_mnp_polarity(frame) == 1);
+    assert(rp13_packet_mnp_context(frame) == 2);
     assert(rp13_apply_frame(0, frame, 15, 0, 0) == RP13_DROP_MALFORMED);
     assert(rp13_apply_frame(0, 0, 13, 0, 0) == RP13_DROP_MALFORMED);
     assert(rp13_valid_node_id(1) == 1);
