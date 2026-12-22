@@ -16,6 +16,12 @@ from pathlib import Path
 MTU = 13
 
 def decode_rp13(pkt: bytes, expected_table_hash: int | None = None) -> str:
+    if len(pkt) == 14:
+        bridge = pkt[13]
+        base = decode_rp13(pkt[:13], expected_table_hash)
+        return (f"{base} | MNP verb={(bridge >> 4) & 0x0F} "
+                f"polarity={(bridge >> 3) & 1} context={bridge & 7} "
+                f"bridge=0x{bridge:02x}")
     if len(pkt) != MTU:
         return f"[DROP] bad_len={len(pkt)} hex={pkt.hex()}"
     ver, op = pkt[0] >> 6, pkt[0] & 0x3F
