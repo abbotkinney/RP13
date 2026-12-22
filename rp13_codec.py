@@ -131,7 +131,9 @@ def decode(frame: bytes, strict: bool = True):
         try:
             d["utf8_text"] = b[3:12].split(bytes([0]), 1)[0].decode("utf-8")
         except UnicodeDecodeError:
-            return None
+            # WEB_PATCH is chunked; a UTF-8 code point may cross a chunk boundary.
+            # Preserve the exact bytes and leave text decoding to the reassembler.
+            d["utf8_text"] = None
     elif op == OP_WEB_ACTION:
         d.update(page_id=b[0], btn_id=b[1], sender_id=int.from_bytes(b[2:4], "big"), arg_bytes=b[4:12])
         try:
