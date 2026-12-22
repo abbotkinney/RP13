@@ -63,7 +63,9 @@ bool validRp13V1(const uint8_t *frame, size_t len) {
 }
 
 bool validLinkPacket(const uint8_t *p, size_t len, bool fromSerial) {
-  if (len != RL_MAX_PACKET && len != RL_HEADER_LEN + RL_CRC_LEN) return false;
+  if (len != RL_HEADER_LEN + RP13_FRAME_LEN + RL_CRC_LEN &&
+      len != RL_HEADER_LEN + RP13_MNP_FRAME_LEN + RL_CRC_LEN &&
+      len != RL_HEADER_LEN + RL_CRC_LEN) return false;
   if (p[0] != RL_MAGIC_0 || p[1] != RL_MAGIC_1 || p[2] != RL_VERSION) return false;
   const uint8_t kind = p[3];
   const uint16_t source = readU16(p + 4);
