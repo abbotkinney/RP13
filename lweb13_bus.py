@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 import websockets
-from rp13_codec import decode
+from rp13_codec import FRAME_SIZE, MNP_FRAME_SIZE, decode, decode_mnp
 from lora_link_gateway import LoRaLinkGateway
 
 CLIENTS = set()
@@ -34,8 +34,12 @@ FAX_COLLECTOR = None
 CDF_BRIDGE = None
 
 
+def decode_packet(frame):
+    return (decode_mnp(frame, strict=False) if len(frame) == MNP_FRAME_SIZE
+            else decode(frame, strict=False))
+
 def valid(frame):
-    return decode(frame, strict=False) is not None
+    return decode_packet(frame) is not None
 
 
 async def fanout(frame):
@@ -263,7 +267,7 @@ class UDPProtocol(asyncio.DatagramProtocol):
         if not valid(data):
             print("UDP DROP", addr, "invalid v1 frame")
             return
-        decoded = decode(data, strict=False)
+        decoded = decode_packet(data)
         if RUNTIME is not None:
             explicit_id = decoded.get("node_id")
             is_serial_ingress = addr == SERIAL_SOURCE_ADDR
@@ -302,7 +306,7 @@ class UDPProtocol(asyncio.DatagramProtocol):
                     RUNTIME.resolve_resource(result.engine_result, now_s=int(time.time()))
                 if outcome is not None and outcome.opcode in (0x01, 0x12):
                     # FAX_DELTA carries no node ID; use the admitted UDP peer context.
-                    ingest_fax_frame(data, peer_id, now_ms=int(time.time() * 1000))
+                    ingest_fax_frame(data[:FRAME_SIZE] if len(data) == MNP_FRAME_SIZE else data, peer_id, now_ms=int(time.time() * 1000))
                 asyncio.create_task(publish_topology())
         print("UDP RX", addr, "opcode=0x%02x" % data[0])
         asyncio.create_task(fanout(data))
@@ -328,7 +332,7 @@ def lora_frame_received(frame, source_node_id, address):
             if outcome is not None and outcome.opcode in (0x01, 0x12):
                 # FAX_DELTA has no sender ID in its RP13 payload; preserve the
                 # authenticated link-envelope source attribution for row frames.
-                ingest_fax_frame(frame, source_node_id, now_ms=int(time.time() * 1000))
+                ingest_fax_frame(frame[:FRAME_SIZE] if len(frame) == MNP_FRAME_SIZE else frame, source_node_id, now_ms=int(time.time() * 1000))
             asyncio.create_task(publish_topology())
     asyncio.create_task(fanout(frame))
 
@@ -346,7 +350,7 @@ async def ws_handler(ws):
     try:
         async for msg in ws:
             if not isinstance(msg, bytes) or not valid(msg):
-                print("WS DROP: expected valid 13-byte binary RP13 frame")
+                print("WS DROP: expected valid 13-byte RP13 base frame or 14-byte RP13+MNP packet")
                 continue
             UDP_TRANSPORT.sendto(msg, ("127.0.0.1", 9150))
             if LORA_GATEWAY is None:
@@ -575,7 +579,7 @@ async def main(args):
         )
     else:
         print("LWeb topology feed disabled; pass --anchors to enable it.")
-    print("RP13 wire: one 13-byte binary frame per message; plaintext prototype.")
+    print("RP13 wire: 13-byte base frame or 14-byte RP13+MNP packet per message; plaintext prototype.")
     try:
         async with websockets.serve(
             ws_handler, args.ws_host, args.ws_port, max_size=1024
