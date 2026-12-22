@@ -16,6 +16,7 @@ DATA = 1
 ACK = 2
 FRAME_LEN = rp13_codec.FRAME_SIZE
 MNP_FRAME_LEN = rp13_codec.MNP_FRAME_SIZE
+BASE_DATA_LEN = 11 + FRAME_LEN + 2
 DATA_LEN = 11 + MNP_FRAME_LEN + 2
 ACK_LEN = 13
 BROADCAST = 0xFFFF
@@ -75,7 +76,7 @@ def encode_ack(source: int, destination: int, sequence: int) -> bytes:
 
 
 def decode(packet: bytes) -> Packet:
-    if not isinstance(packet, bytes) or len(packet) not in (DATA_LEN, ACK_LEN):
+    if not isinstance(packet, bytes) or len(packet) not in (BASE_DATA_LEN, DATA_LEN, ACK_LEN):
         raise ValueError("invalid LoRa link packet length")
     if packet[:2] != MAGIC or packet[2] != VERSION:
         raise ValueError("invalid LoRa link magic/version")
