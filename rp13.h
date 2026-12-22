@@ -49,6 +49,9 @@ static_assert(sizeof(rp13_web_patch_t)==13,"web patch size");
 static_assert(sizeof(rp13_web_action_t)==13,"web action size");
 static_assert(sizeof(rp13_web_patch_ex_t)==13,"web patch ex size");
 #endif
+static inline uint8_t rp13_mnp_pack_bridge(uint8_t verb,uint8_t polarity,uint8_t context){
+  return (uint8_t)(((verb & 0x0fu) << 4) | ((polarity & 0x01u) << 3) | (context & 0x07u));
+}
 static inline uint8_t rp13_mnp_verb(uint8_t bridge){return (uint8_t)((bridge>>4)&0x0fu);}
 static inline uint8_t rp13_mnp_polarity(uint8_t bridge){return (uint8_t)((bridge>>3)&0x01u);}
 static inline uint8_t rp13_mnp_context(uint8_t bridge){return (uint8_t)(bridge&0x07u);}
