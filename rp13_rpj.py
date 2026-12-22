@@ -1,6 +1,6 @@
-"""RPJ v1 binding: carry canonical 13-byte RP-13 frames through JSON.
+"""RPJ v1 binding: carry RP-13 base frames and 14-byte RP-13+MNP packets.
 
-The RP-13 frame remains authoritative. This module validates the JSON edge and
+Frame bytes remain authoritative. This module validates the JSON edge and
 never reconstructs a frame from JSON fields.
 """
 from __future__ import annotations
@@ -38,7 +38,9 @@ class ValidatedEnvelope:
 
 
 def _origin(frame: bytes) -> int | None:
-    decoded = codec.decode(frame, strict=False)
+    decoded = (codec.decode_mnp(frame, strict=False)
+               if len(frame) == codec.MNP_FRAME_SIZE
+               else codec.decode(frame, strict=False))
     if decoded is None:
         raise RPJError("invalid RP-13 frame")
     # Only opcodes whose existing wire layouts carry an origin can be bound.
@@ -84,8 +86,10 @@ def validate_envelope(payload: object, *, now_s: int | None = None,
             raw = base64.b64decode(item, validate=True)
         except (ValueError, base64.binascii.Error):
             raise RPJError("frame is not valid Base64") from None
-        if len(raw) != codec.FRAME_SIZE or codec.decode(raw, strict=False) is None:
-            raise RPJError("frame must be a valid 13-byte RP-13 frame")
+        valid = (codec.decode_mnp(raw, strict=False) if len(raw) == codec.MNP_FRAME_SIZE
+                 else codec.decode(raw, strict=False))
+        if valid is None:
+            raise RPJError("frame must be a valid 13-byte RP-13 or 14-byte RP-13+MNP packet")
         frames.append(raw)
     frames_tuple = tuple(frames)
 
@@ -161,8 +165,10 @@ def sign_envelope(*, timestamp: int, node_id: int, frames: list[bytes],
     if not 1 <= len(frames_tuple) <= MAX_FRAMES:
         raise ValueError("frames must contain 1..16 items")
     for frame in frames_tuple:
-        if len(frame) != codec.FRAME_SIZE or codec.decode(frame, strict=False) is None:
-            raise ValueError("every frame must be a valid 13-byte RP-13 frame")
+        valid = (codec.decode_mnp(frame, strict=False) if len(frame) == codec.MNP_FRAME_SIZE
+                 else codec.decode(frame, strict=False))
+        if valid is None:
+            raise ValueError("every frame must be a valid 13-byte RP-13 or 14-byte RP-13+MNP packet")
         if _origin(frame) != node_id:
             raise ValueError("node_id must match every frame origin")
     canonical = canonical_bytes(timestamp, node_id, expires_at, frames_tuple)
@@ -208,10 +214,16 @@ def apply_envelope(envelope: ValidatedEnvelope, engine, *,
     now_ms = int(time.monotonic() * 1000) if now_ms is None else int(now_ms)
     results = []
     for index, frame in enumerate(envelope.frames):
-        outcome = engine.apply_frame(frame, now_ms, envelope.node_id)
-        results.append({
-            "i": index,
-            "o": f"{frame[0] & 0x3F:02x}",
-            "r": outcome.reason.value,
-        })
+        decoded = (codec.decode_mnp(frame, strict=False)
+                   if len(frame) == codec.MNP_FRAME_SIZE
+                   else codec.decode(frame, strict=False))
+        base_frame = frame[:codec.FRAME_SIZE] if len(frame) == codec.MNP_FRAME_SIZE else frame
+        outcome = engine.apply_frame(base_frame, now_ms, envelope.node_id)
+        item = {"i": index, "o": f"{frame[0] & 0x3F:02x}", "r": outcome.reason.value}
+        if decoded is not None and "mnp_bridge" in decoded:
+            item["mnp"] = {
+                "bridge": decoded["mnp_bridge"], "verb": decoded["mnp_verb"],
+                "polarity": decoded["mnp_polarity"], "context": decoded["mnp_context"],
+            }
+        results.append(item)
     return results
