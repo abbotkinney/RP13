@@ -145,7 +145,9 @@ def decode(frame: bytes, strict: bool = True):
         try:
             d["utf8_text"] = b[4:12].split(bytes([0]), 1)[0].decode("utf-8")
         except UnicodeDecodeError:
-            return None
+            # This field can also contain local dictionary/atom payloads.
+            # Keep the raw bytes authoritative; text is only a convenience view.
+            d["utf8_text"] = None
     return d
 
 def anchors_crc32(raw: bytes) -> int:
