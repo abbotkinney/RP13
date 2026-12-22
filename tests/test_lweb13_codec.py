@@ -43,4 +43,11 @@ class LWeb13UnifiedTests(unittest.TestCase):
   decoded=c.decode(frame)
   self.assertEqual(decoded["utf8_text"],"12345678")
 
-if __name__=="__main__": unittest.main()
+
+ def test_web_action_accepts_ascii_string_arguments(self):
+  frame=c.pack_web_action(1,10,7,"OK_PING")
+  decoded=c.decode(frame)
+  self.assertEqual(decoded["arg_ascii"],"OK_PING")
+  with self.assertRaises(ValueError):
+   c.pack_web_action(1,10,7,"café")
+\nif __name__=="__main__": unittest.main()
