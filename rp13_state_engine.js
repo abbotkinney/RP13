@@ -1,6 +1,7 @@
 import { RP13AtomRuntime, SlotProfile } from "./rp13_atoms.js";
 /* RP-13 deterministic receiver port. Must remain behaviorally identical to rp13_state_engine.py. */
 export const FRAME_SIZE = 13;
+export const MNP_FRAME_SIZE = 14;
 export const OP = Object.freeze({ HELLO:0x01, KEYFRAME:0x10, TABLE_PTR:0x11, FAX_DELTA:0x12,
   WEB_OPEN:0x20, WEB_PATCH:0x21, WEB_ACTION:0x22, WEB_PATCH_EX:0x23 });
 export const RESULT = Object.freeze(["APPLIED","DROP_MALFORMED","DROP_BAD_ID","DROP_AMBIGUOUS_HOST",
@@ -67,10 +68,12 @@ export class AtomDictionary {
   }
 }
 export function decodeFrame(input) {
-  if(!(input instanceof Uint8Array)||input.length!==FRAME_SIZE)return null;
-  const b=input, ver=b[0]>>>6, opcode=b[0]&63;
+  if(!(input instanceof Uint8Array)||(input.length!==FRAME_SIZE&&input.length!==MNP_FRAME_SIZE))return null;
+  const hasMnp=input.length===MNP_FRAME_SIZE;
+  const b=hasMnp?input.subarray(0,FRAME_SIZE):input, ver=b[0]>>>6, opcode=b[0]&63;
   if(ver!==0||![...Object.values(OP)].includes(opcode))return null;
   const d={version:ver,opcode,body:b.slice(1)};
+  if(hasMnp){const bridge=input[13];Object.assign(d,{mnp_bridge:bridge,mnp_verb:(bridge>>>4)&15,mnp_polarity:(bridge>>>3)&1,mnp_context:bridge&7});}
   if(opcode===OP.HELLO) Object.assign(d,{node_id:u16(b,1),caps_mask:u16(b,3),table_hash:u32(b,5),uptime_s:u32(b,9)});
   else if(opcode===OP.KEYFRAME){Object.assign(d,{node_id:u16(b,1),lat_e7:i32(b,3),lon_e7:i32(b,7),tick:u16(b,11)});
     if(d.lat_e7 < -900000000||d.lat_e7>900000000||d.lon_e7 < -1800000000||d.lon_e7>1800000000)return null;}
@@ -177,11 +180,17 @@ export class StateEngine {
     let peerId=null;
     if(typeof peerCtx==="number")peerId=peerCtx;
     else if(peerCtx&&typeof peerCtx==="object")peerId=peerCtx.node_id??null;
-    return this.apply(frame,nowMs,peerId);
+    const result=this.apply(frame,nowMs,peerId);
+    if(frame instanceof Uint8Array&&frame.length===MNP_FRAME_SIZE){
+      const decoded=decodeFrame(frame);
+      if(decoded)result.mnp={bridge:decoded.mnp_bridge,verb:decoded.mnp_verb,polarity:decoded.mnp_polarity,context:decoded.mnp_context};
+    }
+    return result;
   }
   apply(frame,nowMs,peerId=null) {
-    if(!(frame instanceof Uint8Array)||frame.length!==FRAME_SIZE)return this.result("DROP_MALFORMED");
+    if(!(frame instanceof Uint8Array)||(frame.length!==FRAME_SIZE&&frame.length!==MNP_FRAME_SIZE))return this.result("DROP_MALFORMED");
     const d=decodeFrame(frame);if(!d)return this.result("DROP_MALFORMED");
+    if(frame.length===MNP_FRAME_SIZE)frame=frame.subarray(0,FRAME_SIZE);
     const op=d.opcode;this.expire(nowMs);
     const explicitNode=d.node_id;
     if(explicitNode!==undefined&&!validNode(explicitNode))return this.result("DROP_BAD_ID",op,{node_id:explicitNode});
