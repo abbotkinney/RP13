@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Inspect RP-13 v1 frames from UDP :9150 or a raw USB serial stream.
+"""Inspect RP-13 base frames and 14-byte MNP packets from UDP :9150 or USB serial.
 
-Serial mode assumes the stream begins on a 13-byte boundary. The RFC does not
-define a serial sync marker, so arbitrary byte loss requires a future framing
-envelope; this tool cannot reliably recover alignment after such loss.
+Serial mode reads fixed 13-byte base frames by default; pass --mnp for fixed
+14-byte RP-13+MNP packets. There is no in-stream length marker, so do not mix
+13-byte and 14-byte records on one unframed serial stream.
 """
 from __future__ import annotations
 import argparse
