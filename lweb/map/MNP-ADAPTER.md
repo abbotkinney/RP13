@@ -1,6 +1,6 @@
 # MNP v1 semantic adapter
 
-Status: implemented as a first-class semantic import adapter in the shared LWeb topology runtime. This is not a new RP13 wire profile and does not change the canonical 13-byte RP13 frame.
+Status: implemented as a first-class semantic import adapter in the shared LWeb topology runtime. The RP13 wire packet can carry one trailing MNP bridge byte: the original 13-byte RP13 frame is unchanged and the MNP byte is byte 13 (14 bytes total). This semantic adapter remains the full topology-record import path; the bridge byte is only compact verb/polarity/context metadata.
 
 ## Contract
 
@@ -27,7 +27,7 @@ Python: `LWebMapRuntime.import_mnp(bundle)` projects the same versioned semantic
 
 ## Known limitations
 
-This v1 adapter is a normalized semantic interchange boundary. It does not yet define an MNP binary/network transport, authenticated publisher identity, signatures, replay protection, schema negotiation, delta synchronization, deletion/tombstone semantics, or conflict resolution for repeated updates. Re-importing an ID updates that namespaced record; omission from a later bundle does not delete it. These are incremental protocol lifecycle capabilities, not reasons to stop valid local topology imports.
+This v1 adapter is a normalized semantic interchange boundary. The one-byte RP13 MNP bridge does not encode full node/link/observation records; it carries only the compact MNP verb, polarity, and context fields. A complete MNP record transport, authenticated publisher identity, signatures, replay protection, schema negotiation, delta synchronization, deletion/tombstone semantics, and conflict resolution for repeated updates remain separate work. Re-importing an ID updates that namespaced record; omission from a later bundle does not delete it. These are incremental protocol lifecycle capabilities, not reasons to stop valid local topology imports.
 
 ## Interoperability gate
 
