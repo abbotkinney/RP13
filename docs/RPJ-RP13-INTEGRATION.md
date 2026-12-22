@@ -4,8 +4,8 @@
 
 ## L0/L1 HTTP binding
 
-- `rp13_rpj.py` validates RPJ v1 JSON envelopes containing 1–16 Base64-encoded, unchanged 13-byte RP-13 frames.
-- Frame decoding and semantic admission remain owned by `rp13_codec.py` and `rp13_state_engine.py`.
+- `rp13_rpj.py` validates RPJ v1 JSON envelopes containing 1–16 Base64-encoded RP-13 packets: either the unchanged 13-byte base frame or that frame plus the trailing MNP byte (14 bytes total).
+- Frame decoding and semantic admission remain owned by `rp13_codec.py` and `rp13_state_engine.py`; the MNP byte is exposed as metadata and the original 13-byte frame is applied to the StateEngine.
 - Optional `n` is checked against each frame's existing origin field. Frames without an origin field cannot be assigned a declared `n`.
 - `id` is SHA-256 over the deterministic RPJ signing input. A bounded 300-second cache suppresses duplicate submissions.
 - L1 signatures use HMAC-SHA256 with a per-node key of at least 32 bytes. The signed input is ASCII:
