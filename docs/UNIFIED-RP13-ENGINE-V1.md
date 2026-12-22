@@ -45,7 +45,7 @@ a defensible, ratified protected profile.
 
 ## Component boundaries
 
-- **Wire:** `rp13_codec.py` owns the exact v1 byte contract.
+- **Wire:** `rp13_codec.py` owns the 13-byte RP-13 base frame and its 14-byte RP-13+MNP wrapper. The MNP byte is appended at offset 13; bytes 0–12 are unchanged.
 - **State/admission:** `rp13_state_engine.py` owns leases, prerequisites,
   bounds, templates, dictionaries, pointer resolution, and deterministic state.
 - **Facade:** `rp13_engine.py` owns profile dispatch and shared runtime entry.
