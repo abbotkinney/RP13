@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {StateEngine,OP,crc32,AtomDictionary} from "../rp13_state_engine.js";
+import {StateEngine,OP,crc32,AtomDictionary,appendMnpBridge} from "../rp13_state_engine.js";
 const vectors=JSON.parse(fs.readFileSync(new URL("../vectors.json",import.meta.url),"utf8"));
 const anchor=(lat,lon)=>{const b=new Uint8Array(8),v=new DataView(b.buffer);v.setInt32(0,lat,false);v.setInt32(4,lon,false);return b;};
 
@@ -32,7 +32,7 @@ function build(spec,hash){switch(spec.op){
 
 test("14-byte RP13 plus MNP byte preserves base frame and reaches JS engine",()=>{
  const a=anchor(340000000,-1184000000),e=new StateEngine(a);
- const base=hello(7,crc32(a)),packet=cat(base,new Uint8Array([0x1a]));
+ const base=hello(7,crc32(a)),packet=appendMnpBridge(base,1,1,2);
  assert.equal(base.length,13);assert.equal(packet.length,14);
  assert.deepEqual(packet.slice(0,13),base);
  const r=e.applyFrame(packet,1000,{node_id:7});
