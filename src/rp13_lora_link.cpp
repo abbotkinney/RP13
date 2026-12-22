@@ -21,6 +21,7 @@ static const uint8_t RL_DATA = 1;
 static const uint8_t RL_ACK = 2;
 static const uint16_t RL_BROADCAST = 0xFFFF;
 static const size_t RP13_FRAME_LEN = RP13_MTU;
+static const size_t RP13_MNP_FRAME_LEN = RP13_MNP_MTU;
 static const size_t RL_HEADER_LEN = 11;
 static const size_t RL_CRC_LEN = 2;
 static const size_t RL_MAX_PACKET = RL_HEADER_LEN + RP13_FRAME_LEN + RL_CRC_LEN;
@@ -50,7 +51,8 @@ uint16_t crc16CcittFalse(const uint8_t *data, size_t len) {
   return crc;
 }
 
-bool validRp13V1(const uint8_t *frame) {
+bool validRp13V1(const uint8_t *frame, size_t len) {
+  if (len != RP13_FRAME_LEN && len != RP13_MNP_FRAME_LEN) return false;
   if (rp13_get_ver(frame[0]) != RP13_VER_V1) return false;
   switch (rp13_get_op(frame[0])) {
     case RP13_OP_HELLO: case RP13_OP_KEYFRAME: case RP13_OP_TABLE_PTR:
@@ -68,12 +70,12 @@ bool validLinkPacket(const uint8_t *p, size_t len, bool fromSerial) {
   const uint16_t destination = readU16(p + 6);
   const uint8_t payloadLen = p[10];
   if (source == 0 || source == RL_BROADCAST || destination == 0) return false;
-  if (kind == RL_DATA && payloadLen != RP13_FRAME_LEN) return false;
+  if (kind == RL_DATA && payloadLen != RP13_FRAME_LEN && payloadLen != RP13_MNP_FRAME_LEN) return false;
   if (kind == RL_ACK && payloadLen != 0) return false;
   if (kind != RL_DATA && kind != RL_ACK) return false;
   if (len != RL_HEADER_LEN + payloadLen + RL_CRC_LEN) return false;
   if (crc16CcittFalse(p, len - 2) != readU16(p + len - 2)) return false;
-  if (kind == RL_DATA && !validRp13V1(p + RL_HEADER_LEN)) return false;
+  if (kind == RL_DATA && !validRp13V1(p + RL_HEADER_LEN, payloadLen)) return false;
   if (fromSerial) {
     // The host endpoint and radio bridge must use the same configured node ID.
     if (source != RP13_LINK_NODE_ID) return false;
