@@ -4,7 +4,7 @@
 
 The LWeb Version 2 architecture document defines MNP as Machine Native Protocol: machine identity, presence, capability, intent, machine-native records, and selective hydration of missing definitions. It explicitly says the MNP-to-RP13 adapter and hydration contract are future work.
 
-The current LWeb Map MNP adapter is intentionally disabled. Its source states that identity binding, request/response hydration, cache admission, revision/freshness checks, and relationship splicing are not ratified. It rejects MNP records rather than accepting an incomplete contract.
+The current LWeb Map MNP semantic adapter is enabled and imports normalized node, link, and observation records into the shared topology without granting authorization. RP13 also carries a one-byte MNP bridge at byte 13 of a 14-byte packet; that byte contains only verb, polarity, and context metadata, not full topology records. Identity binding, request/response hydration, cache admission, revision/freshness checks, and relationship splicing remain separate capabilities.
 
 The available project drafts and Box/GitHub source snapshots searched for this integration did not provide a ratified RTC0034 rendezvous profile, upgraded Sentinel policy, Crawlway growth/encounter contract, or authoritative 36/72 sigil alphabet and compound-bit mapping.
 
