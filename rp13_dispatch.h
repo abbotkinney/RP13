@@ -7,6 +7,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define RP13_BASE_FRAME_SIZE 13u
+#define RP13_MNP_FRAME_SIZE 14u
+#define RP13_MNP_BRIDGE_OFFSET 13u
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -22,6 +26,17 @@ typedef enum {
 } rp13_apply_result_t;
 
 typedef struct rp13_state rp13_state_t;
+
+/* Byte 13 is appended after the unchanged 13-byte RP-13 base frame. */
+static inline uint8_t rp13_mnp_verb(const uint8_t packet[RP13_MNP_FRAME_SIZE]) {
+    return (uint8_t)((packet[RP13_MNP_BRIDGE_OFFSET] >> 4) & 0x0Fu);
+}
+static inline uint8_t rp13_mnp_polarity(const uint8_t packet[RP13_MNP_FRAME_SIZE]) {
+    return (uint8_t)((packet[RP13_MNP_BRIDGE_OFFSET] >> 3) & 0x01u);
+}
+static inline uint8_t rp13_mnp_context(const uint8_t packet[RP13_MNP_FRAME_SIZE]) {
+    return (uint8_t)(packet[RP13_MNP_BRIDGE_OFFSET] & 0x07u);
+}
 typedef rp13_apply_result_t (*rp13_handler_fn)(
     rp13_state_t *state, const uint8_t frame[13],
     uint64_t now_ms, uint16_t peer_ctx_id);
