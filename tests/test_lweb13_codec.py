@@ -22,4 +22,19 @@ class LWeb13UnifiedTests(unittest.TestCase):
   self.assertEqual(decoded["mnp_polarity"],1)
   self.assertEqual(decoded["mnp_context"],2)
 
+
+ def test_binary_arguments_are_returned_unchanged(self):
+  raw=bytes([0x00,0xFF,0x41,0x00,0x80,0x7F,0xFE,0x01])
+  frame=c.pack_web_action(1,2,7,raw)
+  decoded=c.decode(frame)
+  self.assertEqual(decoded["arg_bytes"],raw)
+  self.assertIsNone(decoded["arg_ascii"])
+
+ def test_web_patch_keeps_partial_utf8_bytes(self):
+  fragment=b"abc\\xE2\\x82"
+  frame=c.pack_web_patch(1,2,0,fragment)
+  decoded=c.decode(frame)
+  self.assertEqual(decoded["utf8_bytes"],fragment+b"\\0"*(9-len(fragment)))
+  self.assertIsNone(decoded["utf8_text"])
+
 if __name__=="__main__": unittest.main()
