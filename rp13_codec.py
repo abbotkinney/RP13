@@ -205,7 +205,7 @@ def pack_web_open(page_id: int, tpl_id: int, node_id: int, theme: int, flags: in
     return encode(OP_WEB_OPEN, body)
 
 def pack_web_patch(page_id: int, slot_id: int, chunk_idx: int, value: bytes | str) -> bytes:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
+    raw = _utf8_prefix(value, 9) if isinstance(value, str) else value
     if not isinstance(raw, bytes):
         raise TypeError("value must be str or bytes")
     return encode(OP_WEB_PATCH, bytes((page_id, slot_id, chunk_idx)) + _fixed_bytes(raw, 9))
