@@ -2,7 +2,9 @@
 #define RP13_H
 #include <stdint.h>
 #include <stddef.h>
-#define RP13_MTU 13u
+#define RP13_MTU 13u /* original RP-13 bytes */
+#define RP13_MNP_MTU 14u /* RP-13 bytes plus trailing MNP bridge */
+#define RP13_MNP_BRIDGE_OFFSET 13u
 #define RP13_VER_V1 0u
 #define RP13_VER_V2_ENC 1u /* reserved; 19-byte profile not specified */
 #define RP13_VER_SHIFT 6u
@@ -32,7 +34,11 @@ typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t slot_id; uint8_t chunk
 typedef struct { uint8_t ver_op; uint8_t page_id; uint8_t btn_id; uint8_t sender_id_be[2]; uint8_t arg_bytes[8]; } rp13_web_action_t;
 typedef struct { uint8_t ver_op; uint8_t node_id_be[2]; uint8_t page_id; uint8_t slot_id; uint8_t utf8_bytes[8]; } rp13_web_patch_ex_t;
 #pragma pack(pop)
+#pragma pack(push,1)
+typedef struct { rp13_frame_t rp13; uint8_t mnp_bridge; } rp13_mnp_frame_t;
+#pragma pack(pop)
 #if defined(__cplusplus)
+static_assert(sizeof(rp13_mnp_frame_t)==14,"RP-13 plus MNP bridge size");
 static_assert(sizeof(rp13_frame_t)==13,"frame size");
 static_assert(sizeof(rp13_hello_t)==13,"hello size");
 static_assert(sizeof(rp13_keyframe_t)==13,"keyframe size");
@@ -43,6 +49,9 @@ static_assert(sizeof(rp13_web_patch_t)==13,"web patch size");
 static_assert(sizeof(rp13_web_action_t)==13,"web action size");
 static_assert(sizeof(rp13_web_patch_ex_t)==13,"web patch ex size");
 #endif
+static inline uint8_t rp13_mnp_verb(uint8_t bridge){return (uint8_t)((bridge>>4)&0x0fu);}
+static inline uint8_t rp13_mnp_polarity(uint8_t bridge){return (uint8_t)((bridge>>3)&0x01u);}
+static inline uint8_t rp13_mnp_context(uint8_t bridge){return (uint8_t)(bridge&0x07u);}
 static inline uint8_t rp13_make_ver_op(uint8_t ver,uint8_t op){return (uint8_t)(((ver&3u)<<6)|(op&0x3fu));}
 static inline uint8_t rp13_get_ver(uint8_t b){return (uint8_t)((b&RP13_VER_MASK)>>6);}
 static inline uint8_t rp13_get_op(uint8_t b){return (uint8_t)(b&RP13_OP_MASK);}
