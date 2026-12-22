@@ -31,7 +31,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
   <pre id="hex">—</pre><div id="detail">Waiting for RP-13 or RP-13+MNP packet…</div>
 </div>
 <script type="module">
-import {StateEngine,OP} from "./rp13_state_engine.js";
+import {StateEngine,OP,appendMnpBridge} from "./rp13_state_engine.js";
 const $=id=>document.getElementById(id);
 const cfg=window.RP13_ANCHORS;
 if(!cfg?.table?.length){$("status").textContent="anchors.js missing";throw Error("anchor table missing");}
@@ -85,7 +85,7 @@ function receive(data){
 function sendAction(btn){
   if(!ws||ws.readyState!==WebSocket.OPEN){$("status").textContent="Bridge unavailable";return;}
   const base=frame(OP.WEB_ACTION,[pageId,btn,...u16(localNodeId),0,0,0,0,0,0,0,0]);
-  const b=new Uint8Array(14);b.set(base);b[13]=0x30; // MNP Intent, polarity 0, context 0
+  const b=appendMnpBridge(base,3,0,0); // MNP Intent, polarity 0, context 0
   ws.send(b);tx++;$("tx").textContent=tx;
 }
 $("checkin").addEventListener("click",()=>sendAction(1));
