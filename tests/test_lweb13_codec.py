@@ -31,10 +31,10 @@ class LWeb13UnifiedTests(unittest.TestCase):
   self.assertIsNone(decoded["arg_ascii"])
 
  def test_web_patch_keeps_partial_utf8_bytes(self):
-  fragment=b"abc\\xE2\\x82"
+  fragment=bytes([0x61, 0x62, 0x63, 0xE2, 0x82])
   frame=c.pack_web_patch(1,2,0,fragment)
   decoded=c.decode(frame)
-  self.assertEqual(decoded["utf8_bytes"],fragment+b"\\0"*(9-len(fragment)))
+  self.assertEqual(decoded["utf8_bytes"],fragment+bytes(9-len(fragment)))
   self.assertIsNone(decoded["utf8_text"])
 
 if __name__=="__main__": unittest.main()
