@@ -137,7 +137,7 @@ def decode(frame: bytes, strict: bool = True):
     elif op == OP_WEB_ACTION:
         d.update(page_id=b[0], btn_id=b[1], sender_id=int.from_bytes(b[2:4], "big"), arg_bytes=b[4:12])
         try:
-            d["arg_ascii"] = b[4:12].split(bytes([0]), 1)[0].decode("ascii")
+            d["arg_ascii"] = b[4:12].rstrip(bytes([0])).decode("ascii")
         except UnicodeDecodeError:
             d["arg_ascii"] = None
     elif op == OP_WEB_PATCH_EX:
