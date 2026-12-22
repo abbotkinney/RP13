@@ -7,17 +7,17 @@
 
 ## 1. Stable identity
 
-RP13 is the permanent protocol-family name. Do not rename the family when an implementation, registry, capability, profile revision, or document changes.
+RP13 is the umbrella name for the overall system/engine. It SHOULD remain the family identity as the implementation, registry, capabilities, profiles, and documents evolve.
 
-The 13-byte RP13 frame remains the base wire identity. RP13E remains a separately identified authenticated outer profile; it does not rename or replace the RP13 inner frame.
+The current RP13 wire format and its compatibility contract are one component of the system; the 13-byte frame is not, by itself, the definition of the entire RP13 system. RP13E is a separately identified security profile. It does not rename or replace RP13.
 
-Do not create letter-suffixed family names for ordinary updates. A new family name is reserved for a genuinely separate protocol, not a routine revision.
+Routine updates SHOULD NOT create letter-suffixed family names. A new family name SHOULD be reserved for a genuinely separate protocol or system.
 
 ## 2. Keep version dimensions separate
 
 | Dimension | Example | Increment when |
 |---|---|---|
-| Family | RP13 | Never for routine evolution |
+| Family | RP13 | SHOULD remain stable during routine evolution |
 | Base wire version | RP13 wire v1 | Base frame interpretation changes incompatibly |
 | Profile | RP13E | A distinct outer/security profile is introduced |
 | Profile revision | RP13E v2 | That profile's normative behavior changes |
@@ -31,23 +31,23 @@ Use semantic versioning for the registry:
 - MINOR: additive optional registry entries or capabilities.
 - MAJOR: incompatible registry/schema semantics.
 
-A registry revision is metadata. Receivers must still validate the actual wire version, profile, required features, table fingerprints, and security policy.
+A registry revision is metadata. Receivers SHOULD validate the actual wire version, profile, required features, table fingerprints, and applicable security policy.
 
-## 3. Compatibility rules
+## 3. Compatibility guidance
 
-1. Preserve existing RP13 byte positions, lengths, opcode meanings, and established receiver behavior.
-2. Add a feature under a stable feature ID and its own revision. Never silently redefine an existing ID.
-3. A sender may use an optional feature only when the receiver advertises or is provisioned for it.
-4. Unknown opcodes, unsupported required features, invalid lengths, incompatible table fingerprints, failed authentication, and replay failures fail closed.
-5. Ignore an unknown optional registry entry only when the wire contract explicitly says it is safe to ignore. Never guess how unknown bytes should be interpreted.
-6. Negotiate the common feature/profile set through an already-defined RP13 mechanism. Do not invent a new frame or repurpose reserved bytes as an undocumented negotiation channel.
-7. Keep RP13E authentication, replay, and anti-downgrade requirements inside RP13E. They must not silently alter base RP13 v1.
-8. A relay that does not terminate a profile preserves the original frame bytes exactly.
+1. Existing RP13 byte positions, lengths, opcode meanings, and established receiver behavior SHOULD be preserved unless a separately approved compatibility change says otherwise.
+2. A feature SHOULD use a stable feature ID and its own revision. An existing ID SHOULD NOT be silently redefined.
+3. A sender SHOULD use an optional feature only when the receiver advertises or is provisioned for it.
+4. Unknown opcodes, unsupported required features, invalid lengths, incompatible table fingerprints, failed authentication, and replay failures SHOULD fail closed.
+5. An unknown optional registry entry SHOULD be ignored only when the applicable contract explicitly says it is safe to ignore. Implementations SHOULD NOT guess how unknown bytes are to be interpreted.
+6. The common feature/profile set SHOULD be negotiated through an already-defined RP13 mechanism. Implementations SHOULD NOT introduce a new frame or repurpose reserved bytes as an undocumented negotiation channel.
+7. RP13E authentication, replay, and anti-downgrade requirements SHOULD remain inside RP13E. They SHOULD NOT silently alter base RP13 behavior.
+8. A relay that does not terminate a profile SHOULD preserve the original frame bytes exactly.
 
 The current Anycast decision remains two distinct 0x22 WEB_ACTION argument profiles:
 - opaque-arg-v1 preserves all eight argument bytes.
 - anycast-action-v1 places the big-endian destination in bytes 5..6 and the six-byte service argument in bytes 7..12; the local action schema selects the profile.
-Anycast must not allocate peer/page directory entries. A relay forwards the original frame unchanged.
+Anycast SHOULD NOT allocate peer/page directory entries. A relay SHOULD forward the original frame unchanged.
 
 ## 4. Registry record requirements
 
@@ -61,11 +61,11 @@ Each feature/profile record should contain:
 - Shared vector files and implementation evidence links.
 - Deprecation release and replacement ID, when applicable.
 
-Do not reuse retired IDs. A document existing is not proof that a feature is stable.
+Implementations SHOULD NOT reuse retired IDs. A document existing is not proof that a feature is stable.
 
 ## 5. Cross-runtime interoperability matrix
 
-A runtime is not PASS because a source file or build configuration exists. PASS requires the same normative vectors, matching result codes and state mutations, a successful test run, and retained CI output for the exact commit.
+A runtime SHOULD NOT be marked PASS merely because a source file or build configuration exists. A PASS SHOULD be supported by the same normative vectors, matching result codes and state mutations, a successful test run, and retained CI output for the exact commit.
 
 | Runtime | Required role | Evidence located | Current evidence status |
 |---|---|---|---|
@@ -78,13 +78,13 @@ A runtime is not PASS because a source file or build configuration exists. PASS 
 | RP13E C99 | Same RP13E profile semantics | R-LINK C headers are transport contracts, not a complete RP13E receiver | Missing |
 | RP13E ESP32 | Same RP13E profile on firmware | platformio.ini exists; planned esp32/esp32_rp13_task.c and configured src/ tree absent from RP13E main | Not build-ready / not run |
 
-Keep RP13 base conformance and RP13E envelope conformance as separate rows. Reuse vectors only where both specifications explicitly define identical behavior.
+RP13 base conformance and RP13E profile conformance SHOULD be tracked separately. Vectors SHOULD be reused only where both specifications explicitly define identical behavior.
 
 ## 6. What the ESP32 RP13 task is
 
 The planned esp32_rp13_task.c is an embedded firmware execution task, not a new protocol and not a separate RP13 variant.
 
-Its job is to connect the radio/transport receive path to the same RP13 implementation used by other runtimes:
+Its intended job is to connect the radio/transport receive path to the same RP13 implementation used by other runtimes:
 1. Receive a complete bounded frame from the radio or transport driver.
 2. Pass the bytes to the shared RP13 decoder and receiver/admission logic.
 3. Apply the same capability, prerequisite, lease, and state-transition rules.
@@ -92,11 +92,11 @@ Its job is to connect the radio/transport receive path to the same RP13 implemen
 5. Return or record the same canonical result codes used by host vectors.
 6. Keep radio-driver scheduling, interrupts, queues, and airtime policy outside the protocol codec.
 
-It belongs in interoperability because a protocol that passes on Python and desktop C but behaves differently on an ESP32 is not interoperable across actual target devices. It is a runtime target; it does not mean browsers or servers must use FreeRTOS.
+It belongs in interoperability because a protocol that passes on Python and desktop C but behaves differently on an ESP32 is not interoperable across actual target devices. It is a runtime target; it does not mean browsers or servers SHOULD use FreeRTOS.
 
 **Build mismatch found:** RP13E's interoperability document names ESP32 FreeRTOS and plans esp32/esp32_rp13_task.c. Its platformio.ini selects framework=espidf and src_dir=src, but the inspected RP13E main tree has neither a src/ directory nor esp32/esp32_rp13_task.c. The firmware build is therefore not demonstrated by platformio.ini alone.
 
-The separate RP13 repository has an Arduino-based PlatformIO configuration for Heltec V3 and XIAO ESP32-S3, plus an ESP32 portal/LoRa implementation. Do not treat that Arduino target as proof that the planned RP13E ESP-IDF FreeRTOS task exists or passes RP13E vectors. Choose and document the framework for each firmware implementation.
+The separate RP13 repository has an Arduino-based PlatformIO configuration for Heltec V3 and XIAO ESP32-S3, plus an ESP32 portal/LoRa implementation. That Arduino target SHOULD NOT be treated as proof that the planned RP13E ESP-IDF FreeRTOS task exists or passes RP13E vectors. Each firmware implementation SHOULD document its selected framework.
 
 ## 7. Missing interoperability coverage
 
@@ -125,7 +125,7 @@ The separate RP13 repository has an Arduino-based PlatformIO configuration for H
 - Clear ownership boundaries between protocol receiver, transport adapter, and radio/MAC scheduler.
 - ESP32 board/PHY pinout, radio configuration, firmware image, serial diagnostics, and physical send/receive evidence.
 - Loss, duplication, reordering, congestion, sleep/wake, low-battery, and reconnect tests.
-- No claim of physical-radio interoperability from host-only tests.
+- Physical-radio interoperability SHOULD NOT be claimed on the basis of host-only tests.
 
 ### Release evidence
 - One CI entry point reporting PASS, FAIL, NOT RUN, or BLOCKED per runtime/category.
@@ -135,9 +135,9 @@ The separate RP13 repository has an Arduino-based PlatformIO configuration for H
 
 ## 8. Release gate
 
-Call a release RP13 interoperable only when the base wire contract and registry snapshot are pinned; every claimed runtime consumes the same applicable vectors; result codes and state mutations match; the firmware target builds; hardware claims have device/board/PHY evidence; unsupported-feature and downgrade behavior are tested; and the release manifest records exact commits and fingerprints.
+A release SHOULD be described as RP13 interoperable only when the applicable RP13 system and wire/profile contracts and registry snapshot are pinned; each claimed runtime consumes the same applicable vectors; result codes and state mutations match; the firmware target builds; hardware claims have device/board/PHY evidence; unsupported-feature and downgrade behavior are tested where applicable; and the release manifest records exact commits and fingerprints.
 
-Use NOT RUN rather than PASS when evidence is absent. A target matrix is not a test report.
+Evidence SHOULD be reported as NOT RUN rather than PASS when it is absent. A target matrix is not a test report.
 
 ## 9. Source references
 
