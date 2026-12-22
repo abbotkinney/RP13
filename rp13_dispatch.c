@@ -266,7 +266,7 @@ rp13_apply_result_t rp13_apply_frame(
     rp13_state_t *state, const uint8_t *buf, size_t len,
     uint64_t now_ms, uint16_t peer_ctx_id) {
     /* Length and null validation must precede dereferencing the frame. */
-    if (buf == NULL || len != 13u) {
+    if (buf == NULL || (len != RP13_BASE_FRAME_SIZE && len != RP13_MNP_FRAME_SIZE)) {
         return RP13_DROP_MALFORMED;
     }
     return RP13_DISPATCH[buf[0]](state, buf, now_ms, peer_ctx_id);
