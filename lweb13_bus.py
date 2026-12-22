@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical 13-byte RP-13/LWeb13 bus with an optional read-only topology feed.
+"""RP-13/LWeb13 bus for 13-byte base frames and 14-byte MNP packets.
 
 The binary RP13 WebSocket and UDP relay remain byte-for-byte unchanged.
 The separate topology WebSocket carries host-generated JSON snapshots; it is
