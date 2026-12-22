@@ -37,4 +37,9 @@ class LWeb13UnifiedTests(unittest.TestCase):
   self.assertEqual(decoded["utf8_bytes"],fragment+bytes(9-len(fragment)))
   self.assertIsNone(decoded["utf8_text"])
 
-if __name__=="__main__": unittest.main()
+
+ def test_web_patch_text_truncates_at_utf8_boundary(self):
+  frame=c.pack_web_patch(1,2,0,"12345678é")
+  decoded=c.decode(frame)
+  self.assertEqual(decoded["utf8_text"],"12345678")
+\nif __name__=="__main__": unittest.main()
