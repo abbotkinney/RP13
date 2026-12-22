@@ -29,7 +29,18 @@ function build(spec,hash){switch(spec.op){
  case "TABLE_PTR":{const body=new Uint8Array(12);body.set(u16(spec.anchor_idx),0);return frame(OP.TABLE_PTR,body);}
  default:throw Error(spec.op);
 }}
-test("CRC-32 matches Python anchor CRC",()=>assert.equal(crc32(anchor(340000000,-1184000000)),0xd8d1dcea));
+
+test("14-byte RP13 plus MNP byte preserves base frame and reaches JS engine",()=>{
+ const a=anchor(340000000,-1184000000),e=new StateEngine(a);
+ const base=hello(7,crc32(a)),packet=cat(base,new Uint8Array([0x1a]));
+ assert.equal(base.length,13);assert.equal(packet.length,14);
+ assert.deepEqual(packet.slice(0,13),base);
+ const decoded=(awaitlessDecode=>awaitlessDecode)(null);
+ const r=e.applyFrame(packet,1000,{node_id:7});
+ assert.equal(r.reason,"APPLIED");
+ assert.deepEqual(r.mnp,{bridge:0x1a,verb:1,polarity:1,context:2});
+});
+\ntest("CRC-32 matches Python anchor CRC",()=>assert.equal(crc32(anchor(340000000,-1184000000)),0xd8d1dcea));
 test("machine-readable admission vectors match Python",()=>{
  for(const v of vectors.admission_vectors){const e=new StateEngine(anchor(340000000,-1184000000),{peerLeaseMs:v.peer_lease_ms??45000,pageLeaseMs:v.page_lease_ms??60000});
  e.registerTemplate(1,[1,2],[1]);let now=v.initial_now_ms,hash=e.anchorHash;
