@@ -24,7 +24,7 @@ static const size_t RP13_FRAME_LEN = RP13_MTU;
 static const size_t RP13_MNP_FRAME_LEN = RP13_MNP_MTU;
 static const size_t RL_HEADER_LEN = 11;
 static const size_t RL_CRC_LEN = 2;
-static const size_t RL_MAX_PACKET = RL_HEADER_LEN + RP13_FRAME_LEN + RL_CRC_LEN;
+static const size_t RL_MAX_PACKET = RL_HEADER_LEN + RP13_MNP_FRAME_LEN + RL_CRC_LEN;
 static const uint32_t SERIAL_FRAME_TIMEOUT_MS = 1500;
 
 SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
