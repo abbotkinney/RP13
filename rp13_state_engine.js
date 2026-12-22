@@ -87,6 +87,18 @@ export function decodeFrame(input) {
   else if(opcode===OP.WEB_PATCH_EX)Object.assign(d,{node_id:u16(b,1),page_id:b[3],slot_id:b[4],utf8_bytes:b.slice(5,13)});
   return d;
 }
+export function packMnpBridge(verb=0,polarity=0,context=0) {
+  if(!Number.isInteger(verb)||verb<0||verb>15)throw Error("MNP verb must fit 4 bits");
+  if(polarity!==0&&polarity!==1)throw Error("MNP polarity must be 0 or 1");
+  if(!Number.isInteger(context)||context<0||context>7)throw Error("MNP context must fit 3 bits");
+  return (verb<<4)|(polarity<<3)|context;
+}
+export function appendMnpBridge(base,verb=0,polarity=0,context=0) {
+  if(!(base instanceof Uint8Array)||base.length!==FRAME_SIZE||!decodeFrame(base))
+    throw Error("RP-13 base frame must be a valid 13-byte frame");
+  const packet=new Uint8Array(MNP_FRAME_SIZE);packet.set(base);
+  packet[13]=packMnpBridge(verb,polarity,context);return packet;
+}
 function outcome(reason, extra={}) { return {reason,opcode:null,node_id:null,page_id:null,slot_id:null,value:null,detail:"",...extra}; }
 export class StateEngine {
   constructor(anchorsBin,{peerLeaseMs=45000,pageLeaseMs=60000}={}) {
