@@ -210,8 +210,16 @@ def pack_web_patch(page_id: int, slot_id: int, chunk_idx: int, value: bytes | st
         raise TypeError("value must be str or bytes")
     return encode(OP_WEB_PATCH, bytes((page_id, slot_id, chunk_idx)) + _fixed_bytes(raw, 9))
 
-def pack_web_action(page_id: int, btn_id: int, sender_id: int, arg: bytes = b"") -> bytes:
-    return encode(OP_WEB_ACTION, bytes((page_id, btn_id)) + _u16(sender_id) + _fixed_bytes(arg, 8))
+def pack_web_action(page_id: int, btn_id: int, sender_id: int,
+                    arg: bytes | str = b"") -> bytes:
+    if isinstance(arg, str):
+        try:
+            raw = arg.encode("ascii")
+        except UnicodeEncodeError as exc:
+            raise ValueError("WEB_ACTION string arguments must be ASCII") from exc
+    else:
+        raw = arg
+    return encode(OP_WEB_ACTION, bytes((page_id, btn_id)) + _u16(sender_id) + _fixed_bytes(raw, 8))
 
 def _utf8_prefix(value: str, limit: int) -> bytes:
     """Return a valid UTF-8 prefix no longer than limit bytes."""
