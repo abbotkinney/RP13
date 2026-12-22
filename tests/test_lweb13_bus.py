@@ -8,6 +8,18 @@ import rp13_codec as codec
 import lweb13_bus
 
 
+class LWebMNPIngressTests(unittest.TestCase):
+    def test_bus_accepts_14_byte_packet_and_keeps_original_frame(self):
+        base = codec.pack_hello(7, codec.CAP_WEB, 0, 1)
+        packet = codec.append_mnp_bridge(base, verb=codec.MNP_PRESENCE, polarity=1, context=2)
+        self.assertEqual(len(packet), 14)
+        self.assertTrue(lweb13_bus.valid(packet))
+        decoded = lweb13_bus.decode_packet(packet)
+        self.assertEqual(decoded["node_id"], 7)
+        self.assertEqual(decoded["mnp_bridge"], packet[13])
+        self.assertEqual(decoded["base_frame"], base)
+
+
 class LWebHostPersistenceTests(unittest.TestCase):
     def test_canonical_host_uses_persistent_resource_library(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -114,8 +126,14 @@ class LWebLoRaFaxIngressTests(__import__("unittest").IsolatedAsyncioTestCase):
                 sender = 9
                 now_ms = int(time.time() * 1000)
                 frames = [
-                    codec.pack_hello(sender, codec.CAP_FAX, runtime.rp13_engine.anchor_hash, 1),
-                    *[codec.pack_fax_delta(row, bytes([row]) * 10) for row in range(60)],
+                    codec.append_mnp_bridge(
+                        codec.pack_hello(sender, codec.CAP_FAX, runtime.rp13_engine.anchor_hash, 1),
+                        verb=codec.MNP_PRESENCE,
+                    ),
+                    *[codec.append_mnp_bridge(
+                        codec.pack_fax_delta(row, bytes([row]) * 10),
+                        verb=codec.MNP_LOCAL,
+                    ) for row in range(60)],
                 ]
                 for frame in frames:
                     lweb13_bus.lora_frame_received(frame, sender, ("127.0.0.1", 9009))
