@@ -37,6 +37,7 @@ class EngineResult:
     reason: str
     outcome: ApplyOutcome | None = None
     protected_result: Any = None
+    mnp: dict | None = None
 
 
 class UnifiedRP13Engine:
@@ -126,13 +127,26 @@ class UnifiedRP13Engine:
             return EngineResult(profile, False, "profile_below_peer_minimum")
 
         if profile == PROFILE_RP13_V1:
-            if len(raw) != codec.FRAME_SIZE:
+            mnp = None
+            if len(raw) == codec.MNP_FRAME_SIZE:
+                decoded = codec.decode_mnp(raw, strict=False)
+                if decoded is None:
+                    return EngineResult(profile, False, "malformed_rp13_mnp_frame")
+                mnp = {
+                    "bridge": decoded["mnp_bridge"],
+                    "verb": decoded["mnp_verb"],
+                    "polarity": decoded["mnp_polarity"],
+                    "context": decoded["mnp_context"],
+                }
+                raw = raw[:codec.FRAME_SIZE]
+            elif len(raw) != codec.FRAME_SIZE:
                 return EngineResult(profile, False, "invalid_v1_frame_length")
             if (raw[0] >> 6) != codec.VERSION_V1:
                 return EngineResult(profile, False, "unsupported_v1_version")
             outcome = self.state.apply_frame(raw, now_ms, peer_context)
             return EngineResult(
-                profile, outcome.applied, outcome.reason.value, outcome=outcome
+                profile, outcome.applied, outcome.reason.value,
+                outcome=outcome, mnp=mnp
             )
 
         adapter = self._protected.get(profile)
