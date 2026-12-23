@@ -1,8 +1,8 @@
 # Unified RP13 Engine — system integration baseline
 
-**Status:** Phase 1 integration branch; draft for review, not a ratified release or production certification.
+**Status:** Phase 2 integration branch; draft for review, not a ratified release or production certification.
 **System repository:** RP13.
-**Branch:** phase1/lweb-server-vertical-slice.
+**Branch:** phase2/rlink-reticulum.
 
 ## Architecture rule
 
@@ -48,8 +48,8 @@ The current frame-authentication operation is RPJ/1 HMAC. It authenticates and i
 - **Resource Library:** persistent content-addressed object storage and revision history; it is not the resolver or service dispatcher.
 - **Service Manager:** minimal LSI-1 parser/dispatcher in this Phase 1 slice; service directory and general adapters remain later work.
 - **Nozzle v2:** ingress/egress accounting and master off switch. Relayed-origin accounting is implemented as an API; real relay integration remains later work.
-- **MNP:** topology and routing intelligence. The byte-level decode boundary exists; live daemon admission, authorization, and topology effects are not yet wired into this server path.
-- **R-LINK:** vendored under rlink/ and built/tested by RP13 CI. Its Rust crate owns deterministic link policy; the Reticulum adapter is the single selected Phase 2 carrier candidate. The collector API remains a module and is not yet mounted into lweb_server.py. The four Reticulum adapter tests use a fake RNS runtime, not physical hardware.
+- **MNP:** the semantic/topology adapter remains distinct from transport. MNPO wire-v3 UDP source and the optional WireGuard direct NAT-punch link are vendored under mnp/. MNPO carries opaque frames and does not parse or modify RP13; it is not yet connected to UnifiedRP13Engine or the live topology map. Wire v3 only; v4 is parked. Both daemons are disabled by default.
+- **R-LINK:** vendored under rlink/ and built/tested by RP13 CI. Its Rust crate owns deterministic link policy; the Reticulum adapter is the single selected Phase 2 physical-link candidate. The collector API is mounted inside the existing lweb_server.py process through Nozzle v2. The four Reticulum adapter tests use a fake RNS runtime, not physical hardware.
 - **Canoe / phone launcher:** human-facing entry paths; not part of this Phase 1 server test.
 
 ## Test gates and evidence
@@ -69,9 +69,9 @@ The RP13 CI workflows are expected to run the Python conformance suite, Rust/Pho
 ## Known limitations
 
 - A raw RP13 v1 frame remains plaintext and unauthenticated; the Phase 1 server uses RPJ/1 HMAC ingress. RPJ/1 is not encryption, and its duplicate cache is memory-only rather than durable replay protection.
-- Phonecian Ed25519 resource signing is implemented; a cross-language conformance test against the vendored Rust trust-root crate has been added and awaits a green CI run. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
+- Phonecian Ed25519 resource signing is implemented; the cross-language conformance test against the vendored Rust trust-root crate passes in CI. The Rust trust-root crate rejects weak Ed25519 public keys and uses strict verification; the all-zero key/signature regression passes. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
 - The RP13E protected-profile adapter is not the Phase 1 server's authentication path and is not yet production-ready.
-- R-LINK source and software tests are integrated, but its collector routes are not yet mounted into the server and the Reticulum adapter has not been connected to physical devices. MNP topology effects, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
+- R-LINK source, collector routes, Rust policy crate, and software tests are integrated; the Reticulum adapter has not been connected to physical devices. The MNPO daemon is packaged and tested but its received-frame callback is not yet connected to UnifiedRP13Engine. MNP topology effects, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
 - No emergency/life-safety certification or production readiness is claimed.
 
 ## Section 12 execution freeze

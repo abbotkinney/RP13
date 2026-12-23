@@ -1,3 +1,7 @@
+import hashlib
+import os
+import subprocess
+import sys
 import unittest
 from types import SimpleNamespace
 
@@ -61,6 +65,41 @@ class PhonecianResourceSignerTests(unittest.TestCase):
         manifest.signature = bytes(32) + bytes(64)
         manifest.publisher = "phonecian:" + bytes(16).hex()
         self.assertFalse(PhonecianResourceSigner.verify_manifest(manifest))
+
+    def test_rejects_all_zero_signature_with_valid_public_key(self):
+        signer = PhonecianResourceSigner(bytes([35]) * 32)
+        manifest = self.manifest(signer, signer.public_key + bytes(64))
+        self.assertFalse(PhonecianResourceSigner.verify_manifest(manifest))
+
+    def test_rejects_low_order_ed25519_public_key(self):
+        public_key = bytes([1]) + bytes(31)
+        manifest = self.manifest(
+            PhonecianResourceSigner(bytes([36]) * 32),
+            public_key + bytes(64),
+        )
+        manifest.publisher = "phonecian:" + hashlib.sha256(public_key).digest()[:16].hex()
+        self.assertFalse(PhonecianResourceSigner.verify_manifest(manifest))
+
+    def test_missing_ed25519_library_fails_closed_at_import(self):
+        script = (
+            "import builtins\\n"
+            "original = builtins.__import__\\n"
+            "def blocked(name, *args, **kwargs):\\n"
+            "    if name == 'nacl' or name.startswith('nacl.'): "
+            "raise ModuleNotFoundError('nacl intentionally unavailable')\\n"
+            "    return original(name, *args, **kwargs)\\n"
+            "builtins.__import__ = blocked\\n"
+            "import phonecian_resource_signing\\n"
+        )
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("nacl intentionally unavailable", result.stderr)
 
     def test_rejects_uncovered_lweb_metadata_in_this_profile(self):
         signer = PhonecianResourceSigner(bytes([34]) * 32)

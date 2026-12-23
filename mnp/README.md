@@ -23,6 +23,8 @@ Run the host tests from the RP13 root:
 
     python -m unittest discover -s tests -p 'test_mnpo.py' -v
 
+The daemon is vendored and packaged as an optional node transport, but its receive callback is not yet connected to UnifiedRP13Engine or the live topology map. It is not the Phase 2 physical-link selection; Reticulum remains the single selected carrier for that gate.
+
 lweb_mnpotest.py is the node-side loopback-only boot test. It needs the node's
 existing $LWEB_STATE/node_ed25519.key (0600); it does not generate a new
 identity. The overlay daemon remains off unless lweb.mnpo.enable is set and
