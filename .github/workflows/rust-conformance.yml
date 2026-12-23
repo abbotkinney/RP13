@@ -18,8 +18,8 @@ jobs:
         run: cargo fmt --all
       - name: Verify Rust formatting
         run: cargo fmt --all -- --check
-      - name: Generate the workspace dependency lock
-        run: cargo generate-lockfile
+      - name: Generate the workspace dependency lock only if missing
+        run: if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
       - name: Test vendored Phonecian trust root and Python interoperability vector
         run: cargo test --workspace --all-targets --locked
       - name: Commit tested Rust formatting and lockfile on the integration branch
