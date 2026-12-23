@@ -6,7 +6,7 @@ from rp13_engine import (
     PROFILE_RP13_V1,
     UnifiedRP13Engine,
 )
-from rp13_protected_profile import ProtectedSession
+from rp13_protected_types import ProtectedSession
 
 
 class UnifiedEngineTests(unittest.TestCase):
