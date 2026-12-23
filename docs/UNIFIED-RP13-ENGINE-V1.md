@@ -38,7 +38,7 @@ The RP13 repository now contains one server process and an end-to-end localhost 
 7. The response contains the resource body and a Phonecian Ed25519 resource-manifest signature.
 8. Nozzle v2 meters pre-authentication shared ingress, authenticated per-node ingress/egress frame and byte budgets, and all HTTP responses. Its initial budget values are local defaults, not normative quotas. Its relay accounting API charges the original sender; a physical relay path is not yet connected.
 
-The current frame-authentication operation is RPJ/1 HMAC. The resource-manifest signature is Phonecian Ed25519. These are distinct operations. This server path does not claim that a bare RP13 v1 frame is intrinsically authenticated.
+The current frame-authentication operation is RPJ/1 HMAC. It authenticates and integrity-protects the envelope but does not encrypt it. Duplicate suppression is an in-memory, TTL-bounded idempotency cache; it resets on process restart and is not durable replay protection. The resource-manifest signature is Phonecian Ed25519. These are distinct operations. This server path does not claim that a bare RP13 v1 frame is intrinsically authenticated.
 
 ## Component boundaries
 
@@ -68,7 +68,7 @@ The RP13 CI workflows are expected to run the Python conformance suite, Rust/Pho
 
 ## Known limitations
 
-- A raw RP13 v1 frame remains plaintext and unauthenticated; the Phase 1 server uses RPJ/1 HMAC ingress.
+- A raw RP13 v1 frame remains plaintext and unauthenticated; the Phase 1 server uses RPJ/1 HMAC ingress. RPJ/1 is not encryption, and its duplicate cache is memory-only rather than durable replay protection.
 - Phonecian Ed25519 resource signing is implemented; a cross-language conformance test against the vendored Rust trust-root crate has been added and awaits a green CI run. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
 - The RP13E protected-profile adapter is not the Phase 1 server's authentication path and is not yet production-ready.
 - MNP topology effects, R-LINK carrier delivery, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
