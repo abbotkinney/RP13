@@ -51,7 +51,7 @@ def load_service_callers() -> dict[int, set[int]]:
     raw = os.environ.get("LWEB_SERVICE_CALLERS_JSON", "{}")
     try:
         values = json.loads(raw)
-        result = {int(service): {int(node) for node in nodes}
+        result = {int(str(service), 0): {int(str(node), 0) for node in nodes}
                   for service, nodes in values.items()}
         for service, nodes in result.items():
             if not 0xFF00 <= service <= 0xFFFE or any(not 1 <= node <= 0xFEFF for node in nodes):
@@ -410,6 +410,9 @@ def make_handler(gateway: Gateway):
                 self._json(exc.status, {"error": str(exc)}, identity=authenticated_identity)
             except Exception:
                 self._json(500, {"error": "gateway_internal_error"}, identity=authenticated_identity)
+
+        def send_error(self, code, message=None, explain=None):
+            self._json(code, {"error": "http_error", "status": int(code)})
 
         def log_message(self, fmt, *args):
             super().log_message(fmt, *args)
