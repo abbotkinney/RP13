@@ -205,11 +205,24 @@ def parse_lsi1(raw: bytes) -> LSIDescriptor:
     if field_keys != sorted(set(field_keys)):
         raise LSIError("schema fields must be unique and sorted")
     schema_by_id = {}
+    claimed_fields = []
     for schema_id, version, kind, first, count, max_encoded, name in raw_schemas:
         selected = tuple(fields[first:first + count])
         if any(field.schema_id != schema_id for field in selected):
             raise LSIError("schema field index points to another schema")
+        if any(field.type_id == TYPE_BYTES and max_encoded < 4 + field.max_length_bytes
+               for field in selected):
+            raise LSIError("schema max_encoded_bytes is smaller than its bounded field")
+        claimed_fields.extend(range(first, first + count))
         schema_by_id[schema_id] = LSISchema(schema_id, version, kind, max_encoded, name, selected)
+    if sorted(claimed_fields) != list(range(field_count)):
+        raise LSIError("schema field ranges overlap or leave unclaimed fields")
+
+    for method in raw_methods:
+        if method.input_schema_id and method.max_request_bytes < schema_by_id[method.input_schema_id].max_encoded_bytes:
+            raise LSIError("method max_request_bytes is smaller than its input schema")
+        if method.output_schema_id and method.max_response_bytes < schema_by_id[method.output_schema_id].max_encoded_bytes:
+            raise LSIError("method max_response_bytes is smaller than its output schema")
 
     services = []
     for index, (service_id, svc_major, svc_minor, permission, first, count, name) in enumerate(raw_services):
