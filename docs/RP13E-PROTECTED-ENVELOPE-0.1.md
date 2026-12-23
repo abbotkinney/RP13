@@ -46,6 +46,11 @@ it prevents replay of the same authenticated envelope.
 
 ## Unified engine integration
 
+Crypto-independent ProtectedSession and AuthenticatedFrame types live in
+rp13_protected_types.py. The base engine imports only those types; it does not
+load the cryptography package for ordinary RP13 v1 use. The concrete
+ChaCha20-Poly1305 adapter lives in rp13_protected_profile.py.
+
 RP13E admission returns a typed AuthenticatedFrame. UnifiedRP13Engine checks
 that the authenticated peer and epoch match the trusted ProtectedSession,
 and that identity-bearing RP13 operations and page ownership match the
