@@ -1,4 +1,4 @@
-import json, os, pathlib, sys, unittest
+import json, os, pathlib, sys, unittest, tempfile
 HERE = pathlib.Path(__file__).resolve().parents[1] / "codex"
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
@@ -39,6 +39,8 @@ class CodexVectors(unittest.TestCase):
 try:
     import rp13_codec as c
     from rp13_engine import UnifiedRP13Engine, PROFILE_RP13E
+    from rp13_protected_profile import RP13EAdapter, SQLiteReplayStore, seal_frame
+    from rp13_protected_types import ProtectedSession
     from lweb_map_runtime import LWebMapRuntime
     HAVE_RP13 = True
 except ImportError:
@@ -74,17 +76,22 @@ class CodexIntoRP13Engine(unittest.TestCase):
         self.assertIn("bluebox-heard:0:42:udp", self.rt.links)
 
     def test_rp13e_goes_to_the_protected_adapter_slot_never_v1(self):
-        b = codex.encode([("rp13e", bytes(19))])
+        b = codex.encode([("rp13e", bytes(42))])
         out = codex.dispatch(self.rt, b, now_ms=1000)
         self.assertEqual(out["results"][0]["reason"], "protected_profile_not_installed")
 
-    def test_rp13e_accepted_once_an_adapter_plugs_in(self):
-        class TrustingAdapter:  # trust-first: the safeguard is an adapter you swap in
-            def verify_and_process(self, frame, peer_context):
-                return {"len": len(frame)}
-        self.engine.register_protected_profile(PROFILE_RP13E, TrustingAdapter())
-        out = codex.dispatch(self.rt, codex.encode([("rp13e", bytes(19))]), now_ms=1000)
-        self.assertEqual(out["results"][0], {"profile": "rp13e", "accepted": True, "reason": "accepted"})
+    def test_rp13e_accepted_by_real_authenticated_adapter(self):
+        key = bytes.fromhex("22" * 32)
+        sender = ProtectedSession(peer_id=1, local_id=42, key=key, key_epoch=1)
+        receiver = ProtectedSession(peer_id=42, local_id=1, key=key, key_epoch=1)
+        inner = c.pack_hello(42, c.CAP_FAX, 0, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = RP13EAdapter(SQLiteReplayStore(pathlib.Path(tmp) / "replay.sqlite3"))
+            self.engine.register_protected_profile(PROFILE_RP13E, adapter)
+            protected = seal_frame(inner, sender, 1)
+            batch = codex.encode([("rp13e", protected)])
+            out = codex.dispatch(self.rt, batch, now_ms=1000, peer_context=receiver)
+        self.assertEqual(out["results"][0], {"profile": "rp13e", "accepted": True, "reason": "APPLIED"})
 
     def test_mnp_bundle_lands_in_the_shared_topology(self):
         bundle = {"schema": "lweb.mnp/1", "version": 1, "nodes": [{"id": "venice-1", "lat": 33.99, "lon": -118.47}]}
