@@ -23,7 +23,7 @@ from rp13_engine import UnifiedRP13Engine
 from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatus
 from lweb_resource_library import LWebResourceLibrary
 from lsi1 import LSIServiceManager, build_phase1_descriptor, SERVICE_ID, METHOD_ID
-from nozzle_v2 import NozzleV2, NozzleDecision
+from nozzle_v2 import NozzleV2
 from phonecian_resource_signing import PhonecianResourceSigner, MAX_LEASE_TICKS
 
 
