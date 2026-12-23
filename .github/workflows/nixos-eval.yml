@@ -1,0 +1,20 @@
+name: NixOS MicroVM evaluation
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  nixos-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: \${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Resolve pinned flake inputs
+        run: nix flake lock
+      - name: Evaluate and build the L-Web NixOS system and microVM runner
+        run: nix build --accept-flake-config .#checks.x86_64-linux.nixos-system .#checks.x86_64-linux.microvm-runner --no-link
