@@ -76,7 +76,7 @@ class UnifiedEngineTests(unittest.TestCase):
         self.assertTrue(result.accepted)
         self.assertEqual(result.mnp, {
             "bridge": packet[13], "verb": codec.MNP_PRESENCE,
-            "polarity": 1, "context": 5
+            "polarity": 1, "context": 5, "authenticated": False
         })
 
     def test_mnp_byte_rejects_invalid_base_and_wrong_length(self):
