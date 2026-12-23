@@ -36,7 +36,7 @@ The RP13 repository now contains one server process and an end-to-end localhost 
 5. The engine dispatches to the minimal LSI-1 service manager (one descriptor, one service, one method).
 6. The handler resolves lweb://games/profile-v1.json through LWebResourceEngine and LWebResourceLibrary.
 7. The response contains the resource body and a Phonecian Ed25519 resource-manifest signature.
-8. Nozzle v2 meters pre-authentication shared ingress, authenticated per-node ingress/egress frame and byte budgets, and all HTTP responses. Its initial budget values are local defaults, not normative quotas. Its relay accounting API charges the original sender; a physical relay path is not yet connected.
+8. Nozzle v2 meters pre-authentication shared ingress, authenticated per-node ingress/egress frame and byte budgets, and all HTTP responses. Its initial budget values are local defaults, not normative quotas, and its counters reset on process restart. Its relay accounting API charges the original sender; a physical relay path is not yet connected.
 
 The current frame-authentication operation is RPJ/1 HMAC. It authenticates and integrity-protects the envelope but does not encrypt it. Duplicate suppression is an in-memory, TTL-bounded idempotency cache; it resets on process restart and is not durable replay protection. The resource-manifest signature is Phonecian Ed25519. These are distinct operations. This server path does not claim that a bare RP13 v1 frame is intrinsically authenticated.
 
