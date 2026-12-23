@@ -90,6 +90,74 @@ class ReplayStore(Protocol):
         """Atomically reserve a strictly increasing counter."""
 
 
+class SQLiteSendCounterStore:
+    """Durable, concurrency-safe nonce counter allocator for one-way sessions."""
+
+    def __init__(self, database_path: str | Path):
+        self.database_path = str(database_path)
+        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        with closing(self._connect()) as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS rp13e_tx_counter (
+                    sender_id INTEGER NOT NULL,
+                    receiver_id INTEGER NOT NULL,
+                    key_epoch INTEGER NOT NULL,
+                    last_counter BLOB NOT NULL,
+                    PRIMARY KEY (sender_id, receiver_id)
+                )
+            """)
+
+    def _connect(self):
+        db = sqlite3.connect(self.database_path, timeout=30, isolation_level=None)
+        db.execute("PRAGMA busy_timeout=30000")
+        return db
+
+    def next_counter(self, sender_id: int, receiver_id: int, key_epoch: int) -> int:
+        if not (_valid_node_id(sender_id) and _valid_node_id(receiver_id)):
+            raise ValueError("sender_id and receiver_id must be non-reserved node IDs")
+        if not 0 <= key_epoch <= MAX_EPOCH:
+            raise ValueError("key_epoch must fit u32")
+        with self._lock, closing(self._connect()) as db:
+            try:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT key_epoch,last_counter FROM rp13e_tx_counter "
+                    "WHERE sender_id=? AND receiver_id=?",
+                    (sender_id, receiver_id),
+                ).fetchone()
+                if row is None:
+                    counter = 1
+                else:
+                    stored_epoch = int(row[0])
+                    stored_raw = row[1]
+                    stored_counter = (
+                        int.from_bytes(stored_raw, "big")
+                        if isinstance(stored_raw, (bytes, bytearray))
+                        else int(stored_raw)
+                    )
+                    if key_epoch < stored_epoch:
+                        raise ValueError("cannot send with a retired key epoch")
+                    if key_epoch > stored_epoch:
+                        counter = 1
+                    else:
+                        if stored_counter >= MAX_COUNTER:
+                            raise OverflowError("counter exhausted; rotate key epoch")
+                        counter = stored_counter + 1
+                db.execute("""
+                    INSERT INTO rp13e_tx_counter(sender_id,receiver_id,key_epoch,last_counter)
+                    VALUES(?,?,?,?)
+                    ON CONFLICT(sender_id,receiver_id) DO UPDATE SET
+                        key_epoch=excluded.key_epoch,
+                        last_counter=excluded.last_counter
+                """, (sender_id, receiver_id, key_epoch, counter.to_bytes(8, "big")))
+                db.commit()
+                return counter
+            except Exception:
+                db.rollback()
+                raise
+
+
 class SQLiteReplayStore:
     """Restart-safe, multi-process replay gate backed by SQLite transactions."""
 
@@ -172,7 +240,7 @@ def _aad(magic: int, key_epoch: int, counter: int,
 
 def seal_frame(inner_frame: bytes, session: ProtectedSession, counter: int,
                mnp_bridge: int | None = None) -> bytes:
-    """Seal one RP13 frame and optional MNP bridge byte."""
+    """Low-level encoder. Production senders should call seal_next_frame()."""
     if not session.active:
         raise ValueError("session is inactive")
     if not 1 <= counter <= MAX_COUNTER:
@@ -199,6 +267,16 @@ def seal_frame(inner_frame: bytes, session: ProtectedSession, counter: int,
         _nonce(epoch, counter), plaintext, aad
     )
     return prefix + encrypted
+
+
+def seal_next_frame(inner_frame: bytes, session: ProtectedSession,
+                    counter_store: SQLiteSendCounterStore,
+                    mnp_bridge: int | None = None) -> bytes:
+    """Production sender helper: allocate a durable nonce counter, then seal."""
+    counter = counter_store.next_counter(
+        session.local_id, session.peer_id, session.key_epoch
+    )
+    return seal_frame(inner_frame, session, counter, mnp_bridge=mnp_bridge)
 
 
 class RP13EAdapter:
