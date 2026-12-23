@@ -169,11 +169,11 @@ class UnifiedRP13Engine:
                 outcome=outcome, mnp=mnp,
             )
 
-        if not isinstance(peer_context, ProtectedSession):
-            return EngineResult(profile, False, "protected_session_required")
         adapter = self._protected.get(profile)
         if adapter is None:
             return EngineResult(profile, False, "protected_profile_not_installed")
+        if not isinstance(peer_context, ProtectedSession):
+            return EngineResult(profile, False, "protected_session_required")
         try:
             admitted = adapter.verify_and_admit(raw, peer_context)
         except Exception:
