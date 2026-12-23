@@ -35,8 +35,10 @@ the authentication boundary.
 
 The adapter authenticates and decrypts before reserving a counter. The SQLite
 replay store uses BEGIN IMMEDIATE and a single receiver/peer row to serialize
-concurrent admissions. A strictly increasing counter is required. A higher
-configured epoch resets the counter; lower epochs are rejected.
+concurrent admissions. The unsigned 64-bit counter is stored as an 8-byte
+big-endian BLOB because SQLite INTEGER is signed 64-bit. A strictly increasing
+counter is required. A higher configured epoch resets the counter; lower
+epochs are rejected.
 
 Replay reservation happens before semantic admission. A cryptographically
 valid but semantically invalid frame consumes its counter. This is intentional:
@@ -45,9 +47,10 @@ it prevents replay of the same authenticated envelope.
 ## Unified engine integration
 
 RP13E admission returns a typed AuthenticatedFrame. UnifiedRP13Engine checks
-that the authenticated peer and epoch match the trusted ProtectedSession, then
-passes the unchanged inner RP13 frame into the existing StateEngine. It does
-not create a second semantic state machine.
+that the authenticated peer and epoch match the trusted ProtectedSession,
+and that identity-bearing RP13 operations and page ownership match the
+authenticated peer. It then passes the unchanged inner RP13 frame into the
+existing StateEngine. It does not create a second semantic state machine.
 
 A protected peer's ProtectedSession requires RP13E, so selecting RP13 v1 is
 rejected. Missing adapter, inactive session, invalid envelope, authentication
