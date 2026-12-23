@@ -6,6 +6,7 @@ from rp13_engine import (
     PROFILE_RP13_V1,
     UnifiedRP13Engine,
 )
+from rp13_protected_profile import ProtectedSession
 
 
 class UnifiedEngineTests(unittest.TestCase):
@@ -86,20 +87,23 @@ class UnifiedEngineTests(unittest.TestCase):
         self.assertIsNone(codec.decode_mnp(bytes(14), strict=False))
 
     def test_protected_profile_is_explicit_and_never_falls_back(self):
-        frame = bytes([0x40]) + bytes(18)
+        frame = bytes([0xE1]) + bytes(41)
+        session = ProtectedSession(
+            peer_id=7, local_id=8, key=bytes.fromhex("11" * 32), key_epoch=1
+        )
         result = self.engine.process_frame(
-            frame, now_ms=1000, profile=PROFILE_RP13E
+            frame, now_ms=1000, peer_context=session, profile=PROFILE_RP13E
         )
         self.assertFalse(result.accepted)
         self.assertEqual(result.reason, "protected_profile_not_installed")
 
         class RejectingAdapter:
-            def verify_and_process(self, raw, peer_context):
+            def verify_and_admit(self, raw, peer_context):
                 raise ValueError("authentication failed")
 
         self.engine.register_protected_profile(PROFILE_RP13E, RejectingAdapter())
         result = self.engine.process_frame(
-            frame, now_ms=1000, profile=PROFILE_RP13E
+            frame, now_ms=1000, peer_context=session, profile=PROFILE_RP13E
         )
         self.assertFalse(result.accepted)
         self.assertEqual(result.reason, "protected_profile_rejected")
