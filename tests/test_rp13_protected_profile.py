@@ -119,6 +119,20 @@ class ProtectedProfileTests(unittest.TestCase):
         self.assertIsNotNone(result.outcome)
         self.assertIn(1, engine.state.peers)
 
+    def test_authenticated_peer_cannot_claim_another_node_id(self):
+        engine = UnifiedRP13Engine(bytes(8))
+        engine.register_protected_profile(PROFILE_RP13E, self.adapter)
+        forged_hello = codec.pack_hello(
+            99, codec.CAP_WEB, codec.anchors_crc32(bytes(8)), 1
+        )
+        wire = seal_frame(forged_hello, self.sender, 1)
+        result = engine.process_frame(
+            wire, now_ms=100, peer_context=self.receiver, profile=PROFILE_RP13E
+        )
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.reason, "protected_sender_identity_mismatch")
+        self.assertNotIn(99, engine.state.peers)
+
     def test_engine_marks_protected_mnp_authenticated(self):
         engine = UnifiedRP13Engine(bytes(8))
         engine.register_protected_profile(PROFILE_RP13E, self.adapter)
