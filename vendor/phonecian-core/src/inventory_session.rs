@@ -96,11 +96,21 @@ impl InventorySession {
                 return Err(InventorySessionError::WrongSender);
             }
         }
-        if page.page_index < self.next_page_index || self.pending_pages.contains_key(&page.page_index) {
+        if page.page_index < self.next_page_index
+            || self.pending_pages.contains_key(&page.page_index)
+        {
             return Err(InventorySessionError::DuplicatePage);
         }
-        if self.pending_pages.range(..page.page_index).any(|(_, pending)| !pending.has_more)
-            || (!page.has_more && self.pending_pages.range((page.page_index + 1)..).next().is_some())
+        if self
+            .pending_pages
+            .range(..page.page_index)
+            .any(|(_, pending)| !pending.has_more)
+            || (!page.has_more
+                && self
+                    .pending_pages
+                    .range((page.page_index + 1)..)
+                    .next()
+                    .is_some())
         {
             return Err(InventorySessionError::PageAfterCompletion);
         }
@@ -135,7 +145,11 @@ impl InventorySession {
                     return Err(InventorySessionError::DuplicateOrigin);
                 }
             }
-            for InventoryEntry { origin, highest_sequence } in &next_page.entries {
+            for InventoryEntry {
+                origin,
+                highest_sequence,
+            } in &next_page.entries
+            {
                 entries.insert(*origin, *highest_sequence);
             }
             pending.remove(&next_page_index);
@@ -234,11 +248,17 @@ mod tests {
     fn buffers_multiple_out_of_order_pages_until_gap_is_filled() {
         let signer = key(9);
         let mut session = InventorySession::new(4, 10).unwrap();
-        assert!(!session.accept_page(&page(&signer, 2, false, vec![entry(3, 7)])).unwrap());
-        assert!(!session.accept_page(&page(&signer, 1, true, vec![entry(2, 5)])).unwrap());
+        assert!(!session
+            .accept_page(&page(&signer, 2, false, vec![entry(3, 7)]))
+            .unwrap());
+        assert!(!session
+            .accept_page(&page(&signer, 1, true, vec![entry(2, 5)]))
+            .unwrap());
         assert_eq!(session.buffered_page_count(), 2);
         assert_eq!(session.accepted_page_count(), 0);
-        assert!(session.accept_page(&page(&signer, 0, true, vec![entry(1, 3)])).unwrap());
+        assert!(session
+            .accept_page(&page(&signer, 0, true, vec![entry(1, 3)]))
+            .unwrap());
         assert_eq!(session.buffered_page_count(), 0);
         assert_eq!(session.accepted_page_count(), 3);
         assert_eq!(
