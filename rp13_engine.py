@@ -138,6 +138,31 @@ class UnifiedRP13Engine:
                 return EngineResult(profile, False, "invalid_v1_frame_length")
             if (raw[0] >> 6) != codec.VERSION_V1:
                 return EngineResult(profile, False, "unsupported_v1_version")
+            decoded_v1 = codec.decode(raw, strict=False)
+            if decoded_v1 is None:
+                return EngineResult(profile, False, "malformed_v1_frame")
+            claimed_peer_id = decoded_v1.get("node_id")
+            if claimed_peer_id is None and decoded_v1["opcode"] == codec.OP_WEB_ACTION:
+                claimed_peer_id = decoded_v1.get("sender_id")
+            if claimed_peer_id is not None:
+                if peer_id is not None and claimed_peer_id != peer_id:
+                    return EngineResult(profile, False, "v1_sender_identity_mismatch")
+                claimed_minimum = self._minimum_profile.get(
+                    claimed_peer_id, PROFILE_RP13_V1
+                )
+                if self._PROFILE_RANK[profile] < self._PROFILE_RANK[claimed_minimum]:
+                    return EngineResult(profile, False, "profile_below_peer_minimum")
+            elif decoded_v1["opcode"] == codec.OP_WEB_PATCH:
+                owners = [
+                    page for page in self.state.pages.values()
+                    if page.page_id == decoded_v1["page_id"]
+                ]
+                if len(owners) == 1:
+                    owner_minimum = self._minimum_profile.get(
+                        owners[0].node_id, PROFILE_RP13_V1
+                    )
+                    if self._PROFILE_RANK[profile] < self._PROFILE_RANK[owner_minimum]:
+                        return EngineResult(profile, False, "profile_below_peer_minimum")
             outcome = self.state.apply_frame(raw, now_ms, peer_context)
             return EngineResult(
                 profile, outcome.applied, outcome.reason.value,
@@ -172,7 +197,7 @@ class UnifiedRP13Engine:
         if decoded["opcode"] == codec.OP_WEB_ACTION:
             if decoded["sender_id"] != admitted.peer_id:
                 return EngineResult(profile, False, "protected_sender_identity_mismatch")
-        if decoded["opcode"] in (codec.OP_WEB_PATCH, codec.OP_WEB_ACTION):
+        if decoded["opcode"] == codec.OP_WEB_PATCH:
             owners = [
                 page for page in self.state.pages.values()
                 if page.page_id == decoded["page_id"]
