@@ -1,0 +1,9 @@
+{
+  "schema": "rlink.dictionary-registry.v1",
+  "dictionaries": [
+    {"dictionary_id": 1, "name": "rp13e-rpat-rpex", "atom_format": "RPAT", "expansion_format": "RPEX", "version": 1, "status": "awaiting-normative-binary-format", "targets": ["rp13e", "embedded", "browser", "chirp-gateway"]},
+    {"dictionary_id": 2, "name": "chirp-core-terms", "atom_format": "utf8-atom-list", "expansion_format": "none", "version": 1, "status": "provisional-ui-vocabulary", "targets": ["chirp-ui", "gateway"]}
+  ],
+  "compatibility_fields": ["dictionary_id", "version", "atom_fingerprint", "expansion_fingerprint", "profile_id"],
+  "rules": ["Never assume matching numeric atom IDs imply matching dictionaries.", "Fingerprints detect compatibility drift but are not authentication.", "On mismatch use raw encoding or reject; do not guess."]
+}

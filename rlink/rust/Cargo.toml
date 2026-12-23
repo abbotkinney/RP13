@@ -1,0 +1,11 @@
+[package]
+name = "rlink-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Transport-independent route and capability policy primitives for the unified RP13 engine"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]

@@ -49,7 +49,7 @@ The current frame-authentication operation is RPJ/1 HMAC. It authenticates and i
 - **Service Manager:** minimal LSI-1 parser/dispatcher in this Phase 1 slice; service directory and general adapters remain later work.
 - **Nozzle v2:** ingress/egress accounting and master off switch. Relayed-origin accounting is implemented as an API; real relay integration remains later work.
 - **MNP:** topology and routing intelligence. The byte-level decode boundary exists; live daemon admission, authorization, and topology effects are not yet wired into this server path.
-- **R-LINK:** carrier selection and link delivery adapter. It must preserve RP13 bytes; transport integration is Phase 2.
+- **R-LINK:** vendored under rlink/ and built/tested by RP13 CI. Its Rust crate owns deterministic link policy; the Reticulum adapter is the single selected Phase 2 carrier candidate. The collector API remains a module and is not yet mounted into lweb_server.py. The four Reticulum adapter tests use a fake RNS runtime, not physical hardware.
 - **Canoe / phone launcher:** human-facing entry paths; not part of this Phase 1 server test.
 
 ## Test gates and evidence
@@ -64,14 +64,14 @@ The Phase 1 localhost integration test exercises:
 - Nozzle ingress and egress counters;
 - master off switch.
 
-The RP13 CI workflows are expected to run the Python conformance suite, Rust/Phonecian trust-root tests, firmware build, Android build, and NixOS microVM evaluation on each commit. A green software build is not a physical-link test. The Phase 2 gate remains two physical devices exchanging frames over one real link and resolving an lweb:// resource from each other.
+The RP13 CI workflows are expected to run the Python conformance suite, Rust/Phonecian trust-root tests, firmware build, Android build, and NixOS microVM evaluation on each commit. A green software build is not a physical-link test. The Phase 2 gate remains two physical devices exchanging unchanged RP13 frames over a real Reticulum/RNode link and resolving an lweb:// resource from each other.
 
 ## Known limitations
 
 - A raw RP13 v1 frame remains plaintext and unauthenticated; the Phase 1 server uses RPJ/1 HMAC ingress. RPJ/1 is not encryption, and its duplicate cache is memory-only rather than durable replay protection.
 - Phonecian Ed25519 resource signing is implemented; a cross-language conformance test against the vendored Rust trust-root crate has been added and awaits a green CI run. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
 - The RP13E protected-profile adapter is not the Phase 1 server's authentication path and is not yet production-ready.
-- MNP topology effects, R-LINK carrier delivery, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
+- R-LINK source and software tests are integrated, but its collector routes are not yet mounted into the server and the Reticulum adapter has not been connected to physical devices. MNP topology effects, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
 - No emergency/life-safety certification or production readiness is claimed.
 
 ## Section 12 execution freeze

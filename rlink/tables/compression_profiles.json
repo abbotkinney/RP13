@@ -1,0 +1,19 @@
+{
+  "schema": "rlink.compression-profiles.v1",
+  "profiles": [
+    {"id": 0, "name": "raw", "class": "baseline", "deterministic": true, "requires_dictionary": false, "min_mtu_bytes": 1, "targets": ["all"]},
+    {"id": 1, "name": "rp13-atoms-rpex", "class": "dictionary", "deterministic": true, "requires_dictionary": true, "min_mtu_bytes": 1, "targets": ["rp13e", "chirp-gateway", "embedded"]},
+    {"id": 2, "name": "delta-state-v1", "class": "delta", "deterministic": true, "requires_dictionary": true, "min_mtu_bytes": 1, "targets": ["wifi", "ethernet", "lora-if-small"]},
+    {"id": 3, "name": "batch-pattern-score", "class": "analysis-only", "deterministic": false, "requires_dictionary": false, "min_mtu_bytes": 0, "targets": ["desktop", "browser"]},
+    {"id": 4, "name": "webgpu-advisory", "class": "accelerator", "deterministic": false, "requires_dictionary": false, "min_mtu_bytes": 0, "targets": ["webgpu-browser", "desktop-webgpu"]}
+  ],
+  "execution": {
+    "authoritative_encoder": "cpu",
+    "authoritative_decoder": "cpu",
+    "webgpu_role": "advisory-scoring-and-batch-analysis-only",
+    "embedded_gpu_required": false,
+    "wire_must_be_independent_of_accelerator": true,
+    "dictionary_version_required": true,
+    "mismatch_action": "fall_back_to_raw_or_reject"
+  }
+}

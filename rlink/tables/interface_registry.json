@@ -1,0 +1,82 @@
+{
+  "schema": "rlink.interface-registry.v1",
+  "interfaces": [
+    {
+      "interface_id": 1,
+      "label": "meshtastic-node-link",
+      "transport_id": 1,
+      "physical_kind": "external-lora-radio",
+      "channel_access_authority": "meshtastic-firmware",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 2,
+      "label": "reticulum-rnode",
+      "transport_id": 2,
+      "physical_kind": "rnode-radio",
+      "channel_access_authority": "reticulum",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 3,
+      "label": "seeed-sx126x-direct",
+      "transport_id": 3,
+      "physical_kind": "sx126x-radio",
+      "channel_access_authority": "rlink-direct-mac",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 4,
+      "label": "android-wifi-aware",
+      "transport_id": 4,
+      "physical_kind": "wifi-aware",
+      "channel_access_authority": "android-os",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 5,
+      "label": "host-wifi",
+      "transport_id": 5,
+      "physical_kind": "wifi",
+      "channel_access_authority": "os-network-stack",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 6,
+      "label": "host-ethernet",
+      "transport_id": 6,
+      "physical_kind": "ethernet",
+      "channel_access_authority": "ethernet-os-stack",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 7,
+      "label": "meshcore-companion-ble",
+      "transport_id": 10,
+      "physical_kind": "external-lora-radio",
+      "channel_access_authority": "meshcore-firmware",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 8,
+      "label": "ham-kiss-tnc",
+      "transport_id": 11,
+      "physical_kind": "amateur-radio-tnc",
+      "channel_access_authority": "tnc-and-radio-firmware",
+      "enabled_by_default": false
+    },
+    {
+      "interface_id": 9,
+      "label": "wireguard-gateway-overlay",
+      "transport_id": 12,
+      "physical_kind": "ip-overlay",
+      "channel_access_authority": "wireguard-and-os-network-stack",
+      "enabled_by_default": false
+    }
+  ],
+  "rules": [
+    "Interface IDs are local registry identifiers, not node IDs.",
+    "A physical radio must not be registered twice under competing MAC authorities.",
+    "Disabled entries are inventory examples, not active devices."
+  ]
+}

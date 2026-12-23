@@ -1,0 +1,84 @@
+{
+  "schema": "rlink.mac-ownership.v1",
+  "rule": "Exactly one channel-access authority per physical interface at a time.",
+  "bindings": [
+    {
+      "transport_id": 1,
+      "adapter": "Meshtastic application/Bluetooth interface",
+      "channel_access_authority": "Meshtastic firmware",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "Do not add a second LoRa CSMA/TDMA/ACK/retry layer."
+    },
+    {
+      "transport_id": 2,
+      "adapter": "Reticulum over RNode",
+      "channel_access_authority": "Reticulum link/transport stack plus configured RNode radio interface",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "Consume Reticulum delivery/route metadata; do not duplicate its link reliability."
+    },
+    {
+      "transport_id": 3,
+      "adapter": "Direct SX126x",
+      "channel_access_authority": "R-LINK direct-radio MAC, only when explicitly selected",
+      "rlink_may_schedule_radio": true,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "Direct mode must not be enabled while another stack owns this interface."
+    },
+    {
+      "transport_id": 4,
+      "adapter": "Wi-Fi Aware",
+      "channel_access_authority": "Android Wi-Fi Aware / OS networking stack",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "Use platform peer/session API."
+    },
+    {
+      "transport_id": 5,
+      "adapter": "Wi-Fi IP",
+      "channel_access_authority": "Wi-Fi chipset and OS network stack",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "R-LINK selects network path, not 802.11 airtime."
+    },
+    {
+      "transport_id": 6,
+      "adapter": "Ethernet IP",
+      "channel_access_authority": "Ethernet MAC and OS network stack",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "R-LINK operates above the link."
+    },
+    {
+      "transport_id": 10,
+      "adapter": "Venice Bridge MeshCore companion BLE state machine",
+      "channel_access_authority": "MeshCore firmware",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "MeshCore channel datagrams are flooded by the native stack; no second LoRa MAC."
+    },
+    {
+      "transport_id": 11,
+      "adapter": "Venice Bridge KISS/AX.25 TNC",
+      "channel_access_authority": "TNC and radio firmware",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": false,
+      "notes": "Require operator authorization, callsign ID, plaintext ham-compatible content, and no bridge to encrypted/private domains."
+    },
+    {
+      "transport_id": 12,
+      "adapter": "WireGuard gateway overlay",
+      "channel_access_authority": "WireGuard and OS network stack",
+      "rlink_may_schedule_radio": false,
+      "rlink_may_retry_end_to_end": true,
+      "notes": "Gateway-to-gateway IP overlay only; radio MAC remains on the underlying native stack."
+    }
+  ],
+  "validation": {
+    "duplicate_authorities_on_same_interface": "reject",
+    "unknown_authority": "disable_transmit",
+    "missing_capability_declaration": "treat_as_unsupported",
+    "adapter_ack_is_not_application_delivery_receipt": true
+  }
+}

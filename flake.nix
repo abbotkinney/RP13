@@ -27,6 +27,7 @@
           runHook preInstall
           mkdir -p $out/lib/lweb $out/bin
           cp *.py game_profile_v1.json anchors.bin $out/lib/lweb/
+          cp -r rlink $out/lib/lweb/
           makeWrapper ${pythonEnv}/bin/python $out/bin/lweb-server \
             --set PYTHONPATH "$out/lib/lweb" \
             --add-flags "$out/lib/lweb/lweb_server.py"

@@ -1,0 +1,25 @@
+{
+  "schema": "rlink.chirp-message-mapping.v1",
+  "source": "Chirp Bridge cb-router MsgKind registry",
+  "source_file": "rlink/reference/chirp-bridge/crates/cb-router/src/lib.rs",
+  "note": "Mappings are gateway interpretations. They do not change Chirp Bridge wire IDs or RP13E opcodes.",
+  "mappings": [
+    {"chirp_kind": 1, "name": "Text", "gateway_service": "chirp-publish", "operation": "publish-text"},
+    {"chirp_kind": 2, "name": "Pointer", "gateway_service": "route-directory", "operation": "resolve-reference"},
+    {"chirp_kind": 3, "name": "Want", "gateway_service": "content-store", "operation": "request-object"},
+    {"chirp_kind": 4, "name": "Blob", "gateway_service": "content-store", "operation": "store-object"},
+    {"chirp_kind": 5, "name": "Gps", "gateway_service": "map-anchor", "operation": "publish-position"},
+    {"chirp_kind": 6, "name": "BlobChunk", "gateway_service": "content-store", "operation": "transfer-chunk"},
+    {"chirp_kind": 7, "name": "Sync", "gateway_service": "capability-directory", "operation": "synchronize-state"},
+    {"chirp_kind": 8, "name": "Print", "gateway_service": "local-directory", "operation": "invoke-printer"},
+    {"chirp_kind": 9, "name": "Sos", "gateway_service": "chirp-publish", "operation": "publish-emergency"},
+    {"chirp_kind": 10, "name": "Wiki", "gateway_service": "content-store", "operation": "publish-knowledge-object"},
+    {"chirp_kind": 11, "name": "MbTiles", "gateway_service": "map-anchor", "operation": "request-map-tile"},
+    {"chirp_kind": 12, "name": "Crypto", "gateway_service": "identity-lifecycle", "operation": "key-control"},
+    {"chirp_kind": 13, "name": "Telemetry", "gateway_service": "telemetry", "operation": "publish-metric"},
+    {"chirp_kind": 14, "name": "Bulletin", "gateway_service": "chirp-publish", "operation": "publish-bulletin"},
+    {"chirp_kind": 15, "name": "Tts", "gateway_service": "local-directory", "operation": "speak-text"},
+    {"chirp_kind": 16, "name": "Auth", "gateway_service": "identity-lifecycle", "operation": "authenticate-or-enroll"},
+    {"chirp_kind": 17, "name": "Game", "gateway_service": "local-directory", "operation": "low-latency-game-event"}
+  ]
+}

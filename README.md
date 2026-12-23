@@ -24,6 +24,7 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
 - `rp13_rpj.py`, `rp13_rpj_server.py` — RPJ JSON envelope validation and HTTP gateway over the existing StateEngine.
+- `rlink/` — vendored R-LINK link subsystem, deterministic Rust policy core, gateway modules, Reticulum adapter, collector API, transport tables, and conformance tests. Reticulum is the first selected Phase 2 carrier; no physical-link success is claimed.
 - `docs/RPJ-RP13-INTEGRATION.md` — RPJ security profile, run instructions, and compatibility boundaries.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
 - `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.

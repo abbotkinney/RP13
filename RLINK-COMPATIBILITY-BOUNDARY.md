@@ -10,7 +10,7 @@ RP13 v1 does not provide native authentication, encryption, integrity protection
 
 ## R-LINK integration
 
-R-LINK consumes RP13 frames through a compatibility adapter. It may:
+R-LINK is vendored under rlink/ in the RP13 system repository. It consumes RP13 frames through a compatibility adapter; Reticulum is the first selected Phase 2 carrier. It may:
 - validate the exact 13-byte length and existing mode-specific constraints;
 - resolve pointers using the matching local RP13 tables;
 - preserve the original 13 bytes as an opaque application frame when relaying;
@@ -34,7 +34,7 @@ Protected-profile peer policy, key epochs, replay state, revocation and anti-dow
 
 ## Cross-component conformance
 
-The RP13 system repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher and the Phase 1 L-Web server. CI checks the vendored Phonecian Ed25519 trust-root crate and vendored Hark Codex profile registry. R-LINK and MNP are Phase 2 integration targets; their source must be merged into this system repository or pinned to an exact revision, then tested through system-repository CI.
+The RP13 system repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher and the Phase 1 L-Web server. CI checks the vendored Phonecian Ed25519 trust-root crate and vendored Hark Codex profile registry. R-LINK source is now vendored and built/tested in this system repository. Its collector routes still need to be mounted into the single L-Web server. MNP remains a Phase 2 integration target; its daemon must be merged or pinned to an exact revision and tested through system-repository CI.
 
 Shared vectors must identify the exact protocol and profile. Base RP13 vectors test the unchanged 13-byte core. Protected-profile vectors test the explicit protected admission path. Cross-component tests must not merge divergent source histories or treat a passing unit test as physical-link verification.
 

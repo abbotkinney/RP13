@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rlink.route-record.v1",
+  "title": "R-LINK learned route record",
+  "type": "object",
+  "required": ["destination_id", "next_hop_id", "transport_id", "interface_id", "observed_at_ms", "expires_at_ms", "mtu_bytes", "metrics", "trusted", "revoked"],
+  "properties": {
+    "destination_id": {"type": "string", "minLength": 1},
+    "next_hop_id": {"type": "string", "minLength": 1},
+    "transport_id": {"type": "integer", "minimum": 1},
+    "interface_id": {"type": "integer", "minimum": 0},
+    "observed_at_ms": {"type": "integer", "minimum": 0},
+    "expires_at_ms": {"type": "integer", "minimum": 0},
+    "mtu_bytes": {"type": "integer", "minimum": 1},
+    "dictionary_id": {"type": ["integer", "null"], "minimum": 0},
+    "metrics": {"type": "object", "required": ["airtime_us", "latency_ms", "loss_ppm", "hops", "energy_mj", "congestion_ppm"], "properties": {"airtime_us": {"type": "integer", "minimum": 0}, "latency_ms": {"type": "integer", "minimum": 0}, "loss_ppm": {"type": "integer", "minimum": 0, "maximum": 1000000}, "hops": {"type": "integer", "minimum": 1, "maximum": 16}, "energy_mj": {"type": "integer", "minimum": 0}, "congestion_ppm": {"type": "integer", "minimum": 0, "maximum": 1000000}}, "additionalProperties": false},
+    "trusted": {"type": "boolean"},
+    "revoked": {"type": "boolean"},
+    "provenance": {"type": ["string", "null"]}
+  },
+  "additionalProperties": false
+}

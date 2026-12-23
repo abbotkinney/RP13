@@ -26,16 +26,17 @@ jobs:
       - name: Test vendored Phonecian trust root and Python interoperability vector
         run: cargo test --workspace --all-targets --locked
       - name: Commit tested Rust formatting and lockfile on the integration branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/phase1/lweb-server-vertical-slice'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/phase1/lweb-server-vertical-slice' || github.ref == 'refs/heads/phase2/rlink-reticulum')
         run: |
-          if [ -n "$(git status --porcelain -- Cargo.lock vendor/phonecian-core rust/phonecian-conformance)" ]; then
+          if [ -n "$(git status --porcelain -- Cargo.lock vendor/phonecian-core rust/phonecian-conformance rlink/rust)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add Cargo.lock vendor/phonecian-core rust/phonecian-conformance
+            git add Cargo.lock vendor/phonecian-core rust/phonecian-conformance rlink/rust
             git commit -m "Format and lock Rust trust-root workspace"
-            git fetch origin refs/heads/phase1/lweb-server-vertical-slice:refs/remotes/origin/phase1/lweb-server-vertical-slice
-            git rebase origin/phase1/lweb-server-vertical-slice
-            git push origin HEAD:phase1/lweb-server-vertical-slice
+            BRANCH="${GITHUB_REF#refs/heads/}"
+            git fetch origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git rebase "origin/${BRANCH}"
+            git push origin "HEAD:${BRANCH}"
           fi
       - name: Check vendored Codex registry (0x4D belongs to MNP/1)
         run: |

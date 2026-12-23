@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info:
+  title: R-LINK Gateway API
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /snapshot:
+    get:
+      summary: Stateless dashboard snapshot
+      responses:
+        '200': {description: Aggregated gateway state}
+  /events:
+    get:
+      summary: Server-sent event stream
+      responses:
+        '200': {description: text/event-stream}
+  /gateways:
+    get:
+      summary: Authorized gateway directory
+      responses:
+        '200': {description: Gateway inventory}
+  /nodes:
+    get:
+      summary: Authorized node directory with locality and transport filters
+      responses:
+        '200': {description: Nodes}
+  /channels:
+    get:
+      summary: Channels and rolling activity counters
+      responses:
+        '200': {description: Channels}
+  /messages:
+    post:
+      summary: Submit a message to an authorized gateway and destination
+      security: [{GatewaySession: []}]
+      responses:
+        '202': {description: Accepted for gateway policy evaluation}
+        '403': {description: Not authorized}
+  /gateways/{gateway_id}/events:
+    post:
+      summary: Ingest gateway-observed traffic event
+      security: [{GatewayToken: []}]
+      responses:
+        '202': {description: Event accepted}
+components:
+  securitySchemes:
+    GatewaySession: {type: http, scheme: bearer}
+    GatewayToken: {type: http, scheme: bearer}

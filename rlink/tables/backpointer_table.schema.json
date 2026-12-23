@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rlink.backpointer-table.v1",
+  "title": "R-LINK backpointer entry",
+  "type": "object",
+  "required": ["pointer_id", "target_kind", "target_ref", "origin_ref", "next_hop_ref", "transport_id", "observed_at_ms", "expires_at_ms", "trust_state"],
+  "properties": {
+    "pointer_id": {"type": "integer", "minimum": 1},
+    "target_kind": {"enum": ["node", "service", "object", "route", "state", "anchor"]},
+    "target_ref": {"type": "string", "minLength": 1},
+    "origin_ref": {"type": "string", "minLength": 1},
+    "next_hop_ref": {"type": "string", "minLength": 1},
+    "transport_id": {"type": "integer", "minimum": 1},
+    "interface_id": {"type": "integer", "minimum": 0},
+    "route_record_ref": {"type": ["string", "null"]},
+    "dictionary_id": {"type": ["integer", "null"], "minimum": 0},
+    "observed_at_ms": {"type": "integer", "minimum": 0},
+    "expires_at_ms": {"type": "integer", "minimum": 0},
+    "trust_state": {"enum": ["authenticated", "local-only", "unverified", "revoked"]},
+    "provenance": {"type": "string"}
+  },
+  "additionalProperties": false
+}
