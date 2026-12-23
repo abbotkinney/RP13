@@ -5,4 +5,4 @@ edition = "2021"
 license = "MIT"
 
 [dependencies]
-phonecian-core = { git = "https://github.com/abbotkinney/Phonecian-mirror-lab.git", rev = "3013e264767781bddd102864a50cc42febc085ee" }
+phonecian-core = { git = "https://github.com/abbotkinney/Phonecian-mirror-lab.git", rev = "111da205587cc2b56a098622527c8ee958c4f9ef" }
