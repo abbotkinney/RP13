@@ -165,6 +165,18 @@ class ProtectedProfileTests(unittest.TestCase):
         self.assertIsNotNone(result.outcome)
         self.assertIn(1, engine.state.peers)
 
+    def test_engine_rejects_bad_tag_without_mutating_state(self):
+        engine = UnifiedRP13Engine(bytes(8))
+        engine.register_protected_profile(PROFILE_RP13E, self.adapter)
+        wire = bytearray(seal_frame(self.hello, self.sender, 1))
+        wire[-1] ^= 0x01
+        result = engine.process_frame(
+            bytes(wire), now_ms=100, peer_context=self.receiver, profile=PROFILE_RP13E
+        )
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.reason, "protected_profile_rejected")
+        self.assertEqual(engine.snapshot()["peer_table"], [])
+
     def test_authenticated_peer_cannot_claim_another_node_id(self):
         engine = UnifiedRP13Engine(bytes(8))
         engine.register_protected_profile(PROFILE_RP13E, self.adapter)
