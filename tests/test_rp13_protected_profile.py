@@ -1,6 +1,8 @@
 """Conformance tests for the experimental unified RP13E protected profile."""
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 
 import rp13_codec as codec
@@ -119,6 +121,21 @@ class ProtectedProfileTests(unittest.TestCase):
         reopened = RP13EAdapter(SQLiteReplayStore(self.db_path))
         with self.assertRaises(Exception):
             reopened.verify_and_admit(wire, self.receiver)
+
+    def test_concurrent_replay_admission_allows_only_one_winner(self):
+        stores = [
+            SQLiteReplayStore(self.db_path),
+            SQLiteReplayStore(self.db_path),
+        ]
+        barrier = Barrier(2)
+
+        def attempt(store):
+            barrier.wait()
+            return store.accept(2, 1, EPOCH, 1)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, stores))
+        self.assertEqual(sum(bool(value) for value in results), 1)
 
     def test_out_of_order_counter_rejected(self):
         wire2 = seal_frame(self.hello, self.sender, 2)
