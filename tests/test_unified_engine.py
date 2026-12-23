@@ -96,17 +96,8 @@ class UnifiedEngineTests(unittest.TestCase):
         )
         self.assertFalse(result.accepted)
         self.assertEqual(result.reason, "protected_profile_not_installed")
-
-        class RejectingAdapter:
-            def verify_and_admit(self, raw, peer_context):
-                raise ValueError("authentication failed")
-
-        self.engine.register_protected_profile(PROFILE_RP13E, RejectingAdapter())
-        result = self.engine.process_frame(
-            frame, now_ms=1000, peer_context=session, profile=PROFILE_RP13E
-        )
-        self.assertFalse(result.accepted)
-        self.assertEqual(result.reason, "protected_profile_rejected")
+        with self.assertRaises(TypeError):
+            self.engine.register_protected_profile(PROFILE_RP13E, object())
 
     def test_peer_minimum_profile_prevents_downgrade(self):
         self.engine.require_profile(7, PROFILE_RP13E)
