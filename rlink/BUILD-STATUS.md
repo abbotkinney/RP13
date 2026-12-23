@@ -26,8 +26,9 @@ snapshot; the earlier failing/error state is not present in this run.
 - The Python collector, gateway-agent, and Reticulum adapter tests are added to
   RP13 CI.
 - Reticulum is the single selected Phase 2 carrier candidate.
-- The collector is not yet mounted into the L-Web server's HTTP handler.
+- Collector routes are mounted by `rlink/gateway/collector_adapter.py` inside the existing `lweb_server.py` process. The adapter maps gateway bearer tokens to enrolled RP13 node IDs and charges ingress/egress through Nozzle v2. SSE is deliberately disabled until chunk-level egress metering is implemented.
 - The Reticulum adapter is not yet connected to two physical devices.
+- A localhost integration test exercises authenticated collector ingestion, snapshot retrieval, single-process routing, and identity/shared Nozzle accounting. The RP13 CI run for the collector mount is pending.
 
 ## Acceptance still outstanding
 

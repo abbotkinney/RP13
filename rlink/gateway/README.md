@@ -18,8 +18,13 @@ tests only; they do not replace the two-device physical-link acceptance test.
 
 collector.py, gateway_agent.py, and their tests are retained as modules. The
 collector's upstream standalone HTTP server is not started by RP13. Its API
-routes will be mounted into the existing L-Web server process. Do not use the
-excluded Docker Compose deployment or separate LoRa Room UI.
+routes are mounted in the existing L-Web server process through
+`collector_adapter.py`; every request/response passes through Nozzle v2. Configure
+`RLINK_GATEWAY_NODE_IDS_JSON` to map gateway IDs to enrolled RP13 node IDs and
+`RLINK_GATEWAY_TOKEN_SHA256` with their bearer-token SHA-256 digests. The mapped
+node must have an existing `RPJ_KEYS_JSON` key. Optional `RLINK_DB_PATH` selects
+the SQLite file. SSE is intentionally disabled until streaming bytes can be
+metered. Do not use the excluded Docker Compose deployment or separate UI.
 
 Run the vendored Python tests from the RP13 repository root:
 

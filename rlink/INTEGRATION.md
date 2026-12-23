@@ -23,10 +23,18 @@ resource resolution in both directions.
 
 ## Single-process server rule
 
-The upstream collector API code and tests are vendored, but its standalone
-ThreadingHTTPServer, Docker Compose deployment, and UI are not used. Collector
-routes must be mounted into the existing lweb_server.py handler; do not create
-a second central server process or dashboard.
+The collector API is mounted by `gateway/collector_adapter.py` inside the
+existing `lweb_server.py` process. Its standalone ThreadingHTTPServer, Docker
+Compose deployment, and UI are not used. The mount routes collector responses
+through the same Nozzle v2 egress writer. SSE is closed (501) until streamed
+chunks can be metered. No second central server process or dashboard is created.
+
+Gateway enrollment is explicit. `RLINK_GATEWAY_NODE_IDS_JSON` maps each
+collector gateway ID to an already enrolled RP13 node ID, and
+`RLINK_GATEWAY_TOKEN_SHA256` contains the SHA-256 digest of that gateway's
+bearer token. Every mapped node must already have a key in `RPJ_KEYS_JSON`.
+The optional `RLINK_DB_PATH` selects the collector SQLite database; by default
+it is stored under the L-Web resource root.
 
 The node-side gateway agent and the Reticulum interface process may remain
 separate host-side components where the physical interface requires them. They
