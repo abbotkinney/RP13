@@ -63,7 +63,7 @@ def load_service_callers() -> dict[int, set[int]]:
 
 class Gateway:
     GAMES_RESOURCE_NAME = "lweb://games/profile-v1.json"
-    GAMES_RESOURCE_KEY = b"games\\x00"
+    GAMES_RESOURCE_KEY = b"games\x00"
     ANYCAST_TEMPLATE_ID = 250
 
     def __init__(self, anchors: bytes, keys: dict[int, bytes],
@@ -227,8 +227,6 @@ def make_handler(gateway: Gateway):
                 self._json(403, {"error": "origin_not_allowed"})
                 return
             self._send(204, b"", "application/json", extra_headers=(
-                ("Access-Control-Allow-Origin", origin),
-                ("Vary", "Origin"),
                 ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
                 ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
                 ("Access-Control-Max-Age", "600"),
