@@ -103,7 +103,7 @@ class SQLiteReplayStore:
                     receiver_id INTEGER NOT NULL,
                     peer_id INTEGER NOT NULL,
                     key_epoch INTEGER NOT NULL,
-                    last_counter INTEGER NOT NULL,
+                    last_counter BLOB NOT NULL,
                     PRIMARY KEY (receiver_id, peer_id)
                 )
             """)
@@ -128,11 +128,17 @@ class SQLiteReplayStore:
                     (receiver_id, peer_id),
                 ).fetchone()
                 if row is not None:
-                    stored_epoch, last_counter = map(int, row)
+                    stored_epoch = int(row[0])
+                    stored_raw = row[1]
+                    stored_counter = (
+                        int.from_bytes(stored_raw, "big")
+                        if isinstance(stored_raw, (bytes, bytearray))
+                        else int(stored_raw)
+                    )
                     if key_epoch < stored_epoch:
                         db.rollback()
                         return False
-                    if key_epoch == stored_epoch and counter <= last_counter:
+                    if key_epoch == stored_epoch and counter <= stored_counter:
                         db.rollback()
                         return False
                 db.execute("""
@@ -141,7 +147,7 @@ class SQLiteReplayStore:
                     ON CONFLICT(receiver_id,peer_id) DO UPDATE SET
                         key_epoch=excluded.key_epoch,
                         last_counter=excluded.last_counter
-                """, (receiver_id, peer_id, key_epoch, counter))
+                """, (receiver_id, peer_id, key_epoch, counter.to_bytes(8, "big")))
                 db.commit()
                 return True
             except Exception:
