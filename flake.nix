@@ -27,7 +27,7 @@
           runHook preInstall
           mkdir -p $out/lib/lweb $out/bin
           cp *.py game_profile_v1.json anchors.bin $out/lib/lweb/
-          makeWrapper \${pythonEnv}/bin/python $out/bin/lweb-server \
+          makeWrapper ${pythonEnv}/bin/python $out/bin/lweb-server \
             --set PYTHONPATH "$out/lib/lweb" \
             --add-flags "$out/lib/lweb/lweb_server.py"
           runHook postInstall
@@ -61,7 +61,7 @@
               wants = [ "network-online.target" ];
               unitConfig.ConditionPathExists = "/etc/lweb/secrets.env";
               serviceConfig = {
-                ExecStart = "\${lwebApp}/bin/lweb-server --anchors \${lwebApp}/lib/lweb/anchors.bin --host 0.0.0.0 --port 8099 --resource-root /var/lib/lweb";
+                ExecStart = "${lwebApp}/bin/lweb-server --anchors ${lwebApp}/lib/lweb/anchors.bin --host 0.0.0.0 --port 8099 --resource-root /var/lib/lweb";
                 EnvironmentFile = "/etc/lweb/secrets.env";
                 User = "lweb";
                 Group = "lweb";
@@ -92,9 +92,9 @@
       };
     in
     {
-      packages.\${system}.lweb-server = lwebApp;
+      packages.${system}.lweb-server = lwebApp;
       nixosConfigurations.lwebServer = lwebSystem;
-      checks.\${system}.nixos-system = lwebSystem.config.system.build.toplevel;
-      checks.\${system}.microvm-runner = lwebSystem.config.microvm.declaredRunner;
+      checks.${system}.nixos-system = lwebSystem.config.system.build.toplevel;
+      checks.${system}.microvm-runner = lwebSystem.config.microvm.declaredRunner;
     };
 }
