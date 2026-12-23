@@ -119,6 +119,17 @@ class ProtectedProfileTests(unittest.TestCase):
         self.assertIsNotNone(result.outcome)
         self.assertIn(1, engine.state.peers)
 
+    def test_engine_marks_protected_mnp_authenticated(self):
+        engine = UnifiedRP13Engine(bytes(8))
+        engine.register_protected_profile(PROFILE_RP13E, self.adapter)
+        wire = seal_frame(self.hello, self.sender, 1, mnp_bridge=0x21)
+        result = engine.process_frame(
+            wire, now_ms=100, peer_context=self.receiver, profile=PROFILE_RP13E
+        )
+        self.assertTrue(result.accepted)
+        self.assertEqual(result.mnp["bridge"], 0x21)
+        self.assertTrue(result.mnp["authenticated"])
+
     def test_protected_peer_cannot_select_v1(self):
         engine = UnifiedRP13Engine(bytes(8))
         result = engine.process_frame(
