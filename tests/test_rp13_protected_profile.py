@@ -11,7 +11,9 @@ from rp13_protected_profile import (
     ProtectedSession,
     RP13EAdapter,
     SQLiteReplayStore,
+    SQLiteSendCounterStore,
     seal_frame,
+    seal_next_frame,
 )
 
 
@@ -90,6 +92,27 @@ class ProtectedProfileTests(unittest.TestCase):
         reopened = RP13EAdapter(SQLiteReplayStore(self.db_path))
         with self.assertRaises(Exception):
             reopened.verify_and_admit(wire, self.receiver)
+
+    def test_sender_counter_is_durable_and_allocated_atomically(self):
+        sender_store = SQLiteSendCounterStore(self.db_path)
+        wire1 = seal_next_frame(self.hello, self.sender, sender_store)
+        wire2 = seal_next_frame(self.hello, self.sender, sender_store)
+        self.assertEqual(int.from_bytes(wire1[5:13], "big"), 1)
+        self.assertEqual(int.from_bytes(wire2[5:13], "big"), 2)
+        self.adapter.verify_and_admit(wire1, self.receiver)
+        self.adapter.verify_and_admit(wire2, self.receiver)
+        reopened = SQLiteSendCounterStore(self.db_path)
+        wire3 = seal_next_frame(self.hello, self.sender, reopened)
+        self.assertEqual(int.from_bytes(wire3[5:13], "big"), 3)
+
+    def test_sender_counter_refuses_retired_epoch(self):
+        sender_store = SQLiteSendCounterStore(self.db_path)
+        newer = ProtectedSession(
+            peer_id=2, local_id=1, key=KEY, key_epoch=EPOCH + 1
+        )
+        self.assertEqual(sender_store.next_counter(1, 2, EPOCH + 1), 1)
+        with self.assertRaises(ValueError):
+            sender_store.next_counter(1, 2, EPOCH)
 
     def test_unsigned_64_bit_counter_persists_without_sqlite_overflow(self):
         from rp13_protected_profile import MAX_COUNTER
