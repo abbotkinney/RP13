@@ -58,6 +58,10 @@ class ProtectedProfileTests(unittest.TestCase):
                 bytes(changed), self.receiver
             )
 
+    def test_reserved_mnp_verbs_are_rejected(self):
+        with self.assertRaises(ValueError):
+            seal_frame(self.hello, self.sender, 1, mnp_bridge=0x60)
+
     def test_tampered_ciphertext_or_tag_rejected(self):
         wire = bytearray(seal_frame(self.hello, self.sender, 1))
         wire[13] ^= 0x80
