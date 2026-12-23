@@ -59,8 +59,9 @@ def encode(items: list[tuple[str, bytes]], *, pad_to: int | None = None) -> byte
             if len(payload) != p["length"]:
                 raise ValueError(f"{pid} payload must be {p['length']} bytes")
         else:
-            if not 0 < len(payload) <= p["max_length"]:
-                raise ValueError(f"{pid} payload must be 1..{p['max_length']} bytes")
+            minimum = p.get("min_length", 1)
+            if not minimum <= len(payload) <= p["max_length"]:
+                raise ValueError(f"{pid} payload must be {minimum}..{p['max_length']} bytes")
             out += len(payload).to_bytes(2, "big")
         out += payload
     if pad_to is not None:
@@ -93,7 +94,8 @@ def decode(batch: bytes) -> Decoded:
                 d.error, d.offset = "TRUNCATED", i
                 return d
             n, start = int.from_bytes(b[i + 1:i + 3], "big"), i + 3
-            if not 0 < n <= p["max_length"]:
+            minimum = p.get("min_length", 1)
+            if not minimum <= n <= p["max_length"]:
                 d.error, d.offset = "BAD_LENGTH", i
                 return d
         if start + n > len(b):
