@@ -219,6 +219,10 @@ def parse_lsi1(raw: bytes) -> LSIDescriptor:
         raise LSIError("schema field ranges overlap or leave unclaimed fields")
 
     for method in raw_methods:
+        if method.input_schema_id and method.input_schema_id not in schema_by_id:
+            raise LSIError("method input schema does not exist")
+        if method.output_schema_id and method.output_schema_id not in schema_by_id:
+            raise LSIError("method output schema does not exist")
         if method.input_schema_id and method.max_request_bytes < schema_by_id[method.input_schema_id].max_encoded_bytes:
             raise LSIError("method max_request_bytes is smaller than its input schema")
         if method.output_schema_id and method.max_response_bytes < schema_by_id[method.output_schema_id].max_encoded_bytes:
