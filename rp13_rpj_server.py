@@ -1,8 +1,8 @@
 """L-Web server process: authenticated RPJ ingress, unified RP13, resources and LSI.
 
-Production mode requires per-node RPJ HMAC keys and an Ed25519 resource signing
-seed. Unsigned L0 is restricted to trusted lab/LAN traffic and cannot invoke
-Anycast services.
+Production mode requires per-node RPJ HMAC keys, an Ed25519 resource signing
+seed, and an explicit caller allowlist for the Phase 1 Anycast service.
+Unsigned L0 is restricted to trusted lab/LAN traffic and cannot invoke WEB_ACTION.
 """
 from __future__ import annotations
 
@@ -23,7 +23,45 @@ from rp13_engine import UnifiedRP13Engine
 from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatus
 from lweb_resource_library import LWebResourceLibrary
 from lsi1 import LSIServiceManager, build_phase1_descriptor, SERVICE_ID, METHOD_ID
-from nozzle_v2 importclass Gateway:
+from nozzle_v2 import NozzleV2, NozzleDecision
+from phonecian_resource_signing import PhonecianResourceSigner, MAX_LEASE_TICKS
+
+
+def _monotonic_ms() -> int:
+    return int(time.monotonic() * 1000)
+
+
+class NozzleBlocked(RuntimeError):
+    pass
+
+
+def load_keys() -> dict[int, bytes]:
+    raw = os.environ.get("RPJ_KEYS_JSON", "{}")
+    try:
+        values = json.loads(raw)
+        keys = {int(node): bytes.fromhex(value) for node, value in values.items()}
+        if any(len(key) < 32 for key in keys.values()):
+            raise ValueError("every RPJ HMAC key must be at least 32 bytes")
+        return keys
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise SystemExit(f"invalid RPJ_KEYS_JSON: {exc}") from exc
+
+
+def load_service_callers() -> dict[int, set[int]]:
+    raw = os.environ.get("LWEB_SERVICE_CALLERS_JSON", "{}")
+    try:
+        values = json.loads(raw)
+        result = {int(service): {int(node) for node in nodes}
+                  for service, nodes in values.items()}
+        for service, nodes in result.items():
+            if not 0xFF00 <= service <= 0xFFFE or any(not 1 <= node <= 0xFEFF for node in nodes):
+                raise ValueError("service callers must use Anycast service IDs and unicast node IDs")
+        return result
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise SystemExit(f"invalid LWEB_SERVICE_CALLERS_JSON: {exc}") from exc
+
+
+class Gateway:
     GAMES_RESOURCE_NAME = "lweb://games/profile-v1.json"
     GAMES_RESOURCE_KEY = b"games\\x00"
     ANYCAST_TEMPLATE_ID = 250
@@ -148,50 +186,53 @@ from nozzle_v2 importclass Gateway:
         self.resource_library.close()
         if self._temporary_resource_root is not None:
             self._temporary_resource_root.cleanup()
-ors: bytes, keys: dict[int, bytes],
-                 allow_unsigned_l0: bool = False, session_issuer=None, allowed_origins=()):
-        self.engine = StateEngine(anchors)
-        self.anchors = anchors
-        self.keys = keys
-        self.allow_unsigned_l0 = allow_unsigned_l0
-        self.session_issuer = session_issuer
-        self.allowed_origins = frozenset(allowed_origins)
-        self.cache = rp13_rpj.IdempotencyCache()
 
 
 def make_handler(gateway: Gateway):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "RPJ/1"
+        server_version = "LWeb/1 RPJ/1"
 
-        def _send(self, status: int, body: bytes, content_type: str):
+        def _send(self, status: int, body: bytes, content_type: str, *,
+                  identity: int | None = None, frames: int = 1,
+                  extra_headers=(), charge: bool = True):
+            raw = bytes(body)
+            if charge:
+                decision = self.server.gateway.nozzle.admit_egress(
+                    identity, frames=frames, byte_count=len(raw), now_ms=_monotonic_ms(),
+                )
+                if not decision.allowed:
+                    status, raw, content_type = 429, b"", "application/json; charset=utf-8"
             self.send_response(status)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
             origin = self.headers.get("Origin")
             if origin and origin in self.server.gateway.allowed_origins:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
+            for name, value in extra_headers:
+                self.send_header(name, value)
             self.end_headers()
-            self.wfile.write(body)
+            if raw:
+                self.wfile.write(raw)
 
-        def _json(self, status: int, value):
-            self._send(status, json.dumps(value, separators=(",", ":")).encode(),
-                       "application/json; charset=utf-8")
+        def _json(self, status: int, value, *, identity: int | None = None, frames: int = 1):
+            raw = json.dumps(value, separators=(",", ":")).encode("utf-8")
+            self._send(status, raw, "application/json; charset=utf-8",
+                       identity=identity, frames=frames)
 
         def do_OPTIONS(self):
             origin = self.headers.get("Origin")
             if not origin or origin not in self.server.gateway.allowed_origins:
                 self._json(403, {"error": "origin_not_allowed"})
                 return
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-            self.send_header("Access-Control-Max-Age", "600")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+            self._send(204, b"", "application/json", extra_headers=(
+                ("Access-Control-Allow-Origin", origin),
+                ("Vary", "Origin"),
+                ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
+                ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
+                ("Access-Control-Max-Age", "600"),
+            ))
 
         def do_GET(self):
             path = urlparse(self.path).path
@@ -199,6 +240,9 @@ def make_handler(gateway: Gateway):
                 self._json(200, {
                     "rpj": 1, "status": "ok", "unix_s": int(time.time()),
                     "anchor_crc32": f"{self.server.gateway.engine.anchor_hash:08x}",
+                    "nozzle": self.server.gateway.nozzle.snapshot(),
+                    "resource_library": "ready",
+                    "anycast_services": [f"{SERVICE_ID:04x}"] if self.server.gateway.resource_signer else [],
                 })
                 return
             prefix = "/v1/tables/"
@@ -208,8 +252,7 @@ def make_handler(gateway: Gateway):
                 if requested != actual:
                     self._json(404, {"error": "table_not_found"})
                     return
-                self._send(200, self.server.gateway.anchors,
-                           "application/octet-stream")
+                self._send(200, self.server.gateway.anchors, "application/octet-stream")
                 return
             self._json(404, {"error": "not_found"})
 
@@ -220,7 +263,13 @@ def make_handler(gateway: Gateway):
                 raise ValueError("invalid_content_length")
             if length <= 0 or length > 4096:
                 raise ValueError("body_size_limit")
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+            raw = self.rfile.read(length)
+            decision = self.server.gateway.nozzle.admit_ingress(
+                None, frames=1, byte_count=len(raw), now_ms=_monotonic_ms(),
+            )
+            if not decision.allowed:
+                raise NozzleBlocked(decision.reason)
+            return json.loads(raw.decode("utf-8"))
 
         def _issue_session(self):
             issuer = self.server.gateway.session_issuer
@@ -234,6 +283,8 @@ def make_handler(gateway: Gateway):
                 token, claims = issuer.issue(payload.get("join_code"), gateway_id=payload.get("gateway_id"))
                 self._json(201, {"token": token, "token_type": "Bearer", "expires_at": claims.expires_at,
                     "node_id": claims.node_id, "gateway_id": claims.gateway_id, "scopes": list(claims.scopes)})
+            except NozzleBlocked:
+                self._send(429, b"", "application/json", charge=False)
             except (ValueError, UnicodeError, json.JSONDecodeError, SessionError) as exc:
                 self._json(401, {"error": str(exc) or "session_issue_failed"})
 
@@ -257,13 +308,21 @@ def make_handler(gateway: Gateway):
                 frame = base64.b64decode(encoded, validate=True)
                 if len(frame) != 13:
                     raise ValueError("only canonical 13-byte RP-13 frames are accepted")
+                per_peer = self.server.gateway.nozzle.admit_ingress(
+                    claims.node_id, frames=1, byte_count=len(frame), now_ms=_monotonic_ms(),
+                )
+                if not per_peer.allowed:
+                    self._send(429, b"", "application/json", charge=False)
+                    return
                 key = self.server.gateway.keys.get(claims.node_id)
                 if not key:
                     raise ValueError("node has no RPJ signing key")
                 envelope = rp13_rpj.sign_envelope(timestamp=int(time.time()), node_id=claims.node_id,
                     frames=[frame], key=key, expires_at=int(time.time()) + 120,
                     correlation_id=payload.get("correlation_id"))
-                self._json(200, envelope)
+                self._json(200, envelope, identity=claims.node_id)
+            except NozzleBlocked:
+                self._send(429, b"", "application/json", charge=False)
             except (ValueError, UnicodeError, json.JSONDecodeError, SessionError, rp13_rpj.RPJError) as exc:
                 self._json(403, {"error": str(exc) or "signing_rejected"})
 
@@ -291,19 +350,37 @@ def make_handler(gateway: Gateway):
                 self._json(413, {"error": "body_size_limit"})
                 return
             raw = self.rfile.read(length)
+            shared = self.server.gateway.nozzle.admit_ingress(
+                None, frames=1, byte_count=len(raw), now_ms=_monotonic_ms(),
+            )
+            if not shared.allowed:
+                self._send(429, b"", "application/json", charge=False)
+                return
+            authenticated_identity = None
             try:
                 payload = json.loads(raw.decode("utf-8"))
                 env = rp13_rpj.validate_envelope(
                     payload, keyring=self.server.gateway.keys,
                     require_signature=not self.server.gateway.allow_unsigned_l0,
                 )
+                authenticated_identity = env.node_id if env.signed else None
+                if not env.signed and any(frame[0] & 0x3F == 0x22 for frame in env.frames):
+                    raise rp13_rpj.RPJError("unsigned L0 cannot invoke WEB_ACTION", 401)
+                per_peer = self.server.gateway.nozzle.admit_ingress(
+                    authenticated_identity, frames=len(env.frames),
+                    byte_count=sum(len(frame) for frame in env.frames),
+                    now_ms=_monotonic_ms(),
+                )
+                if not per_peer.allowed:
+                    self._send(429, b"", "application/json", charge=False)
+                    return
                 cache = self.server.gateway.cache
                 now = time.monotonic()
                 if cache._items.get(env.envelope_id, 0) > now:
                     self._json(409, {
                         "rpj": 1, "id": env.envelope_id,
                         "results": [{"r": "DUPLICATE"}],
-                    })
+                    }, identity=authenticated_identity)
                     return
                 results = rp13_rpj.apply_envelope(env, self.server.gateway.engine)
                 cache.seen_or_add(env.envelope_id, now=now)
@@ -323,19 +400,18 @@ def make_handler(gateway: Gateway):
                 response = {"rpj": 1, "id": env.envelope_id, "results": results}
                 if env.correlation_id is not None:
                     response["c"] = env.correlation_id
-                self._json(status, response)
+                self._json(status, response, identity=authenticated_identity,
+                           frames=max(1, len(results)))
             except UnicodeDecodeError:
                 self._json(400, {"error": "body_must_be_utf8"})
             except json.JSONDecodeError:
                 self._json(400, {"error": "invalid_json"})
             except rp13_rpj.RPJError as exc:
-                self._json(exc.status, {"error": str(exc)})
+                self._json(exc.status, {"error": str(exc)}, identity=authenticated_identity)
             except Exception:
-                # Do not expose internals or turn unexpected errors into acceptance.
-                self._json(500, {"error": "gateway_internal_error"})
+                self._json(500, {"error": "gateway_internal_error"}, identity=authenticated_identity)
 
         def log_message(self, fmt, *args):
-            # Keep default logs concise; deployments should route these to a logger.
             super().log_message(fmt, *args)
 
     return Handler
@@ -346,9 +422,13 @@ def main():
     parser.add_argument("--anchors", required=True, help="anchors.bin path")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8099)
+    parser.add_argument("--resource-root", default="./lweb-resource-store")
+    parser.add_argument("--game-profile", default=str(Path(__file__).with_name("game_profile_v1.json")))
+    parser.add_argument("--nozzle-off", action="store_true",
+                        help="master data-plane off switch; no ingress or egress is admitted")
     parser.add_argument(
         "--allow-unsigned-l0", action="store_true",
-        help="allow unsigned frames for trusted lab/LAN only; never expose publicly",
+        help="allow unsigned L0 frames for trusted lab/LAN only; WEB_ACTION remains blocked",
     )
     args = parser.parse_args()
     anchors = Path(args.anchors).read_bytes()
@@ -357,6 +437,18 @@ def main():
     keys = load_keys()
     if not args.allow_unsigned_l0 and not keys:
         raise SystemExit("production mode requires RPJ_KEYS_JSON with per-node HMAC keys")
+    seed_hex = os.environ.get("LWEB_RESOURCE_SIGNING_SEED_HEX", "")
+    if not seed_hex:
+        raise SystemExit("LWEB_RESOURCE_SIGNING_SEED_HEX is required; unsigned resources are disabled")
+    try:
+        resource_seed = bytes.fromhex(seed_hex)
+        if len(resource_seed) != 32:
+            raise ValueError("seed must be exactly 32 bytes")
+    except ValueError as exc:
+        raise SystemExit(f"invalid LWEB_RESOURCE_SIGNING_SEED_HEX: {exc}") from exc
+    service_callers = load_service_callers()
+    if not service_callers.get(SERVICE_ID):
+        raise SystemExit("LWEB_SERVICE_CALLERS_JSON must allow at least one caller for service 0xFF01")
     session_issuer = None
     session_secret_hex = os.environ.get("RPJ_SESSION_SECRET", "")
     join_codes_raw = os.environ.get("RPJ_JOIN_TOKENS_JSON", "{}")
@@ -370,16 +462,25 @@ def main():
     allowed_origins = [value.strip() for value in os.environ.get("RPJ_BROWSER_ORIGINS", "").split(",") if value.strip()]
     if session_issuer is not None and not allowed_origins:
         raise SystemExit("RPJ_BROWSER_ORIGINS must list the exact HTTPS Canoe origins when browser sessions are enabled")
-    gateway = Gateway(anchors, keys, args.allow_unsigned_l0, session_issuer, allowed_origins)
+    gateway = Gateway(
+        anchors, keys, args.allow_unsigned_l0, session_issuer, allowed_origins,
+        resource_root=args.resource_root, resource_signing_seed=resource_seed,
+        game_profile_path=args.game_profile, service_callers=service_callers,
+    )
+    if args.nozzle_off:
+        gateway.nozzle.set_enabled(False)
     server = HTTPServer((args.host, args.port), make_handler(gateway))
     server.gateway = gateway
-    print(f"RPJ/1 listening on http://{args.host}:{args.port}")
+    print(f"L-Web Server (RPJ/1) listening on http://{args.host}:{args.port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        gateway.close()
+        if session_issuer is not None:
+            session_issuer.db.close()
 
 
 if __name__ == "__main__":
