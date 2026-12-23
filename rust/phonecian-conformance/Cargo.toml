@@ -1,0 +1,8 @@
+[package]
+name = "rp13-phonecian-conformance"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+phonecian-core = { git = "https://github.com/abbotkinney/Phonecian-mirror-lab.git", rev = "3013e264767781bddd102864a50cc42febc085ee" }
