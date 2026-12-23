@@ -1,0 +1,27 @@
+name: Rust and Phonecian trust-root conformance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Format RP13 Rust workspace
+        run: cargo fmt --all -- --check
+      - name: Test Python-to-Phonecian signature interoperability
+        run: cargo test --workspace --all-targets
+      - name: Check pinned Phonecian trust-root source
+        run: |
+          git clone https://github.com/abbotkinney/Phonecian-mirror-lab.git /tmp/phonecian
+          git -C /tmp/phonecian checkout 3013e264767781bddd102864a50cc42febc085ee
+          cd /tmp/phonecian
+          cargo fmt --all -- --check
+          cargo test --workspace --all-targets
