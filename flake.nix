@@ -94,7 +94,9 @@
     {
       packages.${system}.lweb-server = lwebApp;
       nixosConfigurations.lwebServer = lwebSystem;
-      checks.${system}.nixos-system = lwebSystem.config.system.build.toplevel;
-      checks.${system}.microvm-runner = lwebSystem.config.microvm.declaredRunner;
+      checks.${system} = {
+        nixos-system = lwebSystem.config.system.build.toplevel;
+        microvm-runner = lwebSystem.config.microvm.declaredRunner;
+      };
     };
 }
