@@ -40,7 +40,7 @@ class LSI1Tests(unittest.TestCase):
         manager.register_handler(0xFF01, 1, lambda payload, context: payload)
         result = manager.dispatch(caller_id=10, service_id=0xFF01, method_id=1,
                                   payload=encode_bytes_field(b"1234567"), request_id="c")
-        self.assertEqual(result.status, "INVALID_ARGUMENT")
+        self.assertEqual(result.status, "RESOURCE_EXHAUSTED")
 
 
 if __name__ == "__main__":
