@@ -4,7 +4,7 @@
   "profiles": [
     {"byte": 0,   "id": "pad",     "kind": "pad",      "note": "End of items. Everything after it must be zero, so fixed-size radio packets can be padded."},
     {"byte": 13,  "id": "rp13-v1", "kind": "fixed",    "length": 13, "engine_profile": "rp13-v1", "route": "rp13", "note": "Canonical RP-13 v1 frame, unchanged."},
-    {"byte": 19,  "id": "rp13e",   "kind": "fixed",    "length": 19, "engine_profile": "rp13e",   "route": "rp13", "note": "RP-13E protected profile. The engine accepts it only when a protected adapter is installed."},
+    {"byte": 19,  "id": "rp13e",   "kind": "variable", "min_length": 42, "max_length": 43, "engine_profile": "rp13e", "route": "rp13", "note": "RP-13E protected envelope v0.1: 42 bytes without MNP or 43 bytes with encrypted MNP."},
     {"byte": 77,  "id": "mnp/1",   "kind": "variable", "max_length": 4096, "route": "mnp", "schema": "lweb.mnp/1", "note": "MNP semantic bundle as UTF-8 JSON, imported into the shared topology. 77 = 'M' = 0x4D."},
     {"byte": 255, "id": "reserved", "kind": "reserved"}
   ]
