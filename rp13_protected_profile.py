@@ -13,20 +13,24 @@ must never be reused for another sender/receiver pair.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import sqlite3
 import threading
 from contextlib import closing
 from pathlib import Path
 from typing import Protocol
 
-from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
 import rp13_codec as codec
+from rp13_protected_types import (
+    AuthenticatedFrame,
+    ProtectedSession,
+    PROFILE_NAME,
+    MAX_EPOCH,
+    _valid_node_id,
+)
 
 PROFILE_MAGIC = 0xE1
-PROFILE_NAME = "rp13e"
 KEY_SIZE = 32
 NONCE_SIZE = 12
 TAG_SIZE = 16
@@ -34,54 +38,12 @@ HEADER_SIZE = 13
 MIN_WIRE_SIZE = HEADER_SIZE + codec.FRAME_SIZE + TAG_SIZE
 MNP_WIRE_SIZE = HEADER_SIZE + codec.MNP_FRAME_SIZE + TAG_SIZE
 MAX_COUNTER = (1 << 64) - 1
-MAX_EPOCH = (1 << 32) - 1
 _AAD_DOMAIN = b"RP13E-CHACHA20-POLY1305-v0.1"
 _KNOWN_MNP_VERBS = {
     codec.MNP_LOCAL, codec.MNP_PRESENCE, codec.MNP_CAPABILITY,
     codec.MNP_INTENT, codec.MNP_NEGOTIATE, codec.MNP_EXECUTE,
     codec.MNP_NAT_PUNCH, codec.MNP_WG_ROTATE,
 }
-
-
-def _valid_node_id(value: int) -> bool:
-    return isinstance(value, int) and 1 <= value <= 0xFFFE
-
-
-@dataclass(frozen=True)
-class ProtectedSession:
-    """Trusted, locally provisioned directional peer session.
-
-    The key must be a unique 32-byte sender->receiver key. Do not populate this
-    object from untrusted frame fields or caller-controlled network metadata.
-    """
-    peer_id: int
-    local_id: int
-    key: bytes
-    key_epoch: int
-    minimum_profile: str = PROFILE_NAME
-    active: bool = True
-
-    def __post_init__(self) -> None:
-        if not _valid_node_id(self.peer_id) or not _valid_node_id(self.local_id):
-            raise ValueError("peer_id and local_id must be non-reserved node IDs")
-        if self.peer_id == self.local_id:
-            raise ValueError("peer_id and local_id must differ")
-        if not isinstance(self.key, bytes) or len(self.key) != KEY_SIZE:
-            raise ValueError("session key must be exactly 32 bytes")
-        if not 0 <= self.key_epoch <= MAX_EPOCH:
-            raise ValueError("key_epoch must fit u32")
-        if self.minimum_profile != PROFILE_NAME:
-            raise ValueError("protected sessions must require rp13e")
-
-
-@dataclass(frozen=True)
-class AuthenticatedFrame:
-    peer_id: int
-    local_id: int
-    key_epoch: int
-    counter: int
-    inner_frame: bytes
-    mnp: dict | None
 
 
 class ReplayStore(Protocol):
