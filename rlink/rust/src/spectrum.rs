@@ -36,8 +36,7 @@ impl LoRaAirtimeConfig {
         }
 
         let sf = self.spreading_factor as i64;
-        let symbol_us = ((1u64 << self.spreading_factor) * 1_000_000u64)
-            / self.bandwidth_hz as u64;
+        let symbol_us = ((1u64 << self.spreading_factor) * 1_000_000u64) / self.bandwidth_hz as u64;
         let low_rate_optimization = symbol_us > 16_000;
         let de = if low_rate_optimization { 1i64 } else { 0i64 };
         let implicit_header = if self.explicit_header { 0i64 } else { 1i64 };
@@ -51,8 +50,7 @@ impl LoRaAirtimeConfig {
         };
         let payload_symbols = 8u64 + blocks * self.coding_rate_denominator as u64;
         // Four quarter-symbols per full symbol plus the 4.25-symbol preamble tail.
-        let total_quarter_symbols =
-            self.preamble_symbols as u64 * 4 + 17 + payload_symbols * 4;
+        let total_quarter_symbols = self.preamble_symbols as u64 * 4 + 17 + payload_symbols * 4;
         let numerator_us = total_quarter_symbols
             .saturating_mul(1u64 << self.spreading_factor)
             .saturating_mul(1_000_000);
@@ -104,7 +102,8 @@ impl AirtimeGovernor {
             return Err(GovernorError::InvalidShares);
         }
         let capacity_us = shares_permille.map(|share| {
-            burst_window_ms.saturating_mul(1_000)
+            burst_window_ms
+                .saturating_mul(1_000)
                 .saturating_mul(duty_ppm as u64)
                 .saturating_mul(share as u64)
                 / 1_000_000
@@ -140,7 +139,10 @@ impl AirtimeGovernor {
     /// Emergency may borrow unused reserves from lower-priority classes.
     pub fn reserve(&mut self, now_ms: u64, class: TrafficClass, airtime_us: u64) -> bool {
         self.refill(now_ms);
-        if self.max_single_airtime_us.is_some_and(|limit| airtime_us > limit) {
+        if self
+            .max_single_airtime_us
+            .is_some_and(|limit| airtime_us > limit)
+        {
             return false;
         }
         let index = class as usize;
@@ -202,8 +204,14 @@ mod tests {
 
     #[test]
     fn invalid_radio_parameters_are_rejected() {
-        assert_eq!(cfg(4, 125_000).estimate_airtime_us(10), Err(AirtimeError::InvalidSpreadingFactor));
-        assert_eq!(cfg(9, 0).estimate_airtime_us(10), Err(AirtimeError::InvalidBandwidth));
+        assert_eq!(
+            cfg(4, 125_000).estimate_airtime_us(10),
+            Err(AirtimeError::InvalidSpreadingFactor)
+        );
+        assert_eq!(
+            cfg(9, 0).estimate_airtime_us(10),
+            Err(AirtimeError::InvalidBandwidth)
+        );
     }
 
     #[test]
@@ -216,7 +224,8 @@ mod tests {
 
     #[test]
     fn max_single_airtime_is_enforced() {
-        let mut g = AirtimeGovernor::new(100_000, [300, 100, 100, 500], 600_000, 0, Some(400_000)).unwrap();
+        let mut g =
+            AirtimeGovernor::new(100_000, [300, 100, 100, 500], 600_000, 0, Some(400_000)).unwrap();
         assert!(!g.reserve(0, TrafficClass::Emergency, 400_001));
     }
 }

@@ -8,8 +8,8 @@
 
 pub mod adapter;
 pub mod adapters;
-pub mod compression;
 pub mod chirp_gateway;
+pub mod compression;
 pub mod learning;
 pub mod reticulum;
 pub mod spectrum;
@@ -52,7 +52,14 @@ pub struct RouteWeights {
 
 impl Default for RouteWeights {
     fn default() -> Self {
-        Self { airtime: 300, latency: 150, loss: 250, hops: 100, energy: 100, congestion: 100 }
+        Self {
+            airtime: 300,
+            latency: 150,
+            loss: 250,
+            hops: 100,
+            energy: 100,
+            congestion: 100,
+        }
     }
 }
 
@@ -65,12 +72,18 @@ pub struct RoutePolicy {
 
 impl Default for RoutePolicy {
     fn default() -> Self {
-        Self { max_age_ms: 120_000, max_hops: 16, weights: RouteWeights::default() }
+        Self {
+            max_age_ms: 120_000,
+            max_hops: 16,
+            weights: RouteWeights::default(),
+        }
     }
 }
 
 fn normalized(value: u64, scale: u64) -> u64 {
-    if scale == 0 { return 1_000; }
+    if scale == 0 {
+        return 1_000;
+    }
     value.min(scale).saturating_mul(1_000) / scale
 }
 
@@ -83,7 +96,10 @@ pub fn route_score(metrics: RouteMetrics, weights: RouteWeights) -> u64 {
         (normalized(metrics.loss_ppm as u64, 1_000_000), weights.loss),
         (normalized(metrics.hops as u64, 16), weights.hops),
         (normalized(metrics.energy_mj, 100_000), weights.energy),
-        (normalized(metrics.congestion_ppm as u64, 1_000_000), weights.congestion),
+        (
+            normalized(metrics.congestion_ppm as u64, 1_000_000),
+            weights.congestion,
+        ),
     ];
     parts.iter().fold(0u64, |sum, (value, weight)| {
         sum.saturating_add(value.saturating_mul(*weight) / 1_000)
@@ -100,7 +116,8 @@ pub fn select_route(
     required_dictionary_id: Option<u32>,
     policy: RoutePolicy,
 ) -> Option<&RouteCandidate> {
-    candidates.iter()
+    candidates
+        .iter()
         .filter(|r| !r.destination_id.is_empty())
         .filter(|r| r.trusted && !r.revoked)
         .filter(|r| r.expires_at_ms > now_ms)
@@ -135,7 +152,8 @@ pub fn choose_encoding(
     mtu_bytes: u32,
     required_dictionary_id: Option<u32>,
 ) -> Option<&EncodingCandidate> {
-    candidates.iter()
+    candidates
+        .iter()
         .filter(|c| c.wire_eligible && c.encoded_len <= mtu_bytes)
         .filter(|c| match required_dictionary_id {
             Some(id) => c.dictionary_id == Some(id),
@@ -161,24 +179,34 @@ mod tests {
             trusted: true,
             revoked: false,
             metrics: RouteMetrics {
-                airtime_us: airtime, latency_ms: 100, loss_ppm: 10_000,
-                hops: 2, energy_mj: 10, congestion_ppm: 20_000,
+                airtime_us: airtime,
+                latency_ms: 100,
+                loss_ppm: 10_000,
+                hops: 2,
+                energy_mj: 10,
+                congestion_ppm: 20_000,
             },
         }
     }
 
     #[test]
     fn selects_lowest_cost_eligible_route() {
-        let routes = vec![route("node-b", 2, 500_000, 200), route("node-a", 1, 100_000, 200)];
+        let routes = vec![
+            route("node-b", 2, 500_000, 200),
+            route("node-a", 1, 100_000, 200),
+        ];
         let chosen = select_route(&routes, 10_000, 100, Some(7), RoutePolicy::default()).unwrap();
         assert_eq!(chosen.next_hop_id, "node-a");
     }
 
     #[test]
     fn stale_untrusted_revoked_mtu_and_dictionary_mismatch_are_excluded() {
-        let mut stale = route("stale", 1, 1, 200); stale.observed_at_ms = 1;
-        let mut untrusted = route("untrusted", 2, 1, 200); untrusted.trusted = false;
-        let mut revoked = route("revoked", 3, 1, 200); revoked.revoked = true;
+        let mut stale = route("stale", 1, 1, 200);
+        stale.observed_at_ms = 1;
+        let mut untrusted = route("untrusted", 2, 1, 200);
+        untrusted.trusted = false;
+        let mut revoked = route("revoked", 3, 1, 200);
+        revoked.revoked = true;
         let too_small = route("small-mtu", 4, 1, 32);
         let wrong_dict = route("wrong-dict", 5, 1, 200);
         let routes = vec![stale, untrusted, revoked, too_small, wrong_dict];
@@ -188,10 +216,30 @@ mod tests {
     #[test]
     fn gpu_advisory_candidate_is_never_selected_for_wire() {
         let candidates = [
-            EncodingCandidate { profile_id: 4, encoded_len: 8, dictionary_id: None, wire_eligible: false },
-            EncodingCandidate { profile_id: 1, encoded_len: 14, dictionary_id: Some(7), wire_eligible: true },
-            EncodingCandidate { profile_id: 0, encoded_len: 20, dictionary_id: None, wire_eligible: true },
+            EncodingCandidate {
+                profile_id: 4,
+                encoded_len: 8,
+                dictionary_id: None,
+                wire_eligible: false,
+            },
+            EncodingCandidate {
+                profile_id: 1,
+                encoded_len: 14,
+                dictionary_id: Some(7),
+                wire_eligible: true,
+            },
+            EncodingCandidate {
+                profile_id: 0,
+                encoded_len: 20,
+                dictionary_id: None,
+                wire_eligible: true,
+            },
         ];
-        assert_eq!(choose_encoding(&candidates, 16, Some(7)).unwrap().profile_id, 1);
+        assert_eq!(
+            choose_encoding(&candidates, 16, Some(7))
+                .unwrap()
+                .profile_id,
+            1
+        );
     }
 }

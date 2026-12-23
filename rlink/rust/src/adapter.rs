@@ -32,9 +32,7 @@ pub trait TransportAdapter {
 /// Verifies the adapter declarations before an interface is enabled.
 /// A platform/firmware stack may be the authority even when no R-LINK adapter
 /// claims ownership. At most one adapter may claim to be the authority.
-pub fn validate_adapters(
-    adapters: &[AdapterCapabilities],
-) -> Result<(), AdapterError> {
+pub fn validate_adapters(adapters: &[AdapterCapabilities]) -> Result<(), AdapterError> {
     let mut seen: Vec<(u32, String, usize)> = Vec::new();
     for caps in adapters.iter().filter(|c| c.max_payload_bytes > 0) {
         if caps.channel_access_authority.trim().is_empty() {
@@ -91,13 +89,20 @@ mod tests {
 
     #[test]
     fn multiple_adapters_can_delegate_to_meshtastic() {
-        assert!(validate_adapters(&[caps("meshtastic-firmware", false), caps("meshtastic-firmware", false)]).is_ok());
+        assert!(validate_adapters(&[
+            caps("meshtastic-firmware", false),
+            caps("meshtastic-firmware", false)
+        ])
+        .is_ok());
     }
 
     #[test]
     fn competing_macs_are_rejected() {
         assert_eq!(
-            validate_adapters(&[caps("meshtastic-firmware", false), caps("rlink-direct-mac", true)]),
+            validate_adapters(&[
+                caps("meshtastic-firmware", false),
+                caps("rlink-direct-mac", true)
+            ]),
             Err(AdapterError::CompetingAuthorities { interface_id: 9 })
         );
     }
@@ -105,7 +110,10 @@ mod tests {
     #[test]
     fn duplicate_owner_claims_are_rejected() {
         assert_eq!(
-            validate_adapters(&[caps("rlink-direct-mac", true), caps("rlink-direct-mac", true)]),
+            validate_adapters(&[
+                caps("rlink-direct-mac", true),
+                caps("rlink-direct-mac", true)
+            ]),
             Err(AdapterError::MultipleOwnerAdapters { interface_id: 9 })
         );
     }
