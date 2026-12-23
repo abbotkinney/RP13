@@ -107,9 +107,6 @@ class ProtectedProfileTests(unittest.TestCase):
 
     def test_sender_counter_refuses_retired_epoch(self):
         sender_store = SQLiteSendCounterStore(self.db_path)
-        newer = ProtectedSession(
-            peer_id=2, local_id=1, key=KEY, key_epoch=EPOCH + 1
-        )
         self.assertEqual(sender_store.next_counter(1, 2, EPOCH + 1), 1)
         with self.assertRaises(ValueError):
             sender_store.next_counter(1, 2, EPOCH)
