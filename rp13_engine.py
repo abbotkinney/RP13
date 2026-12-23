@@ -156,7 +156,8 @@ class UnifiedRP13Engine:
         )
         return EngineResult(
             profile, outcome.applied, outcome.reason.value,
-            outcome=outcome, protected_result=admitted, mnp=admitted.mnp
+            outcome=outcome, protected_result=admitted,
+            mnp=({**admitted.mnp, "authenticated": True} if admitted.mnp else None)
         )
 
     def snapshot(self) -> dict:
