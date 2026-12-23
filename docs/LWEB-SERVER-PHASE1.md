@@ -39,3 +39,7 @@ The localhost integration test starts the HTTP server, submits an authenticated 
 The server uses RPJ/1 HMAC for frame ingress authentication. Ed25519 is used for the signed resource manifest. These are distinct trust operations.
 
 Section 12 remains frozen until the Phase 2 physical-link gate passes.
+
+## NixOS microVM evaluation
+
+The repository now contains a pinned NixOS/microvm.nix flake. CI builds the NixOS system closure and the microVM runner on every push and pull request. The VM service remains stopped until `/etc/lweb/secrets.env` is provisioned; it must contain the RPJ node keyring, the Ed25519 resource-signing seed, and the explicit Anycast caller allowlist. This is an image/runner build check, not a boot or hardware test.
