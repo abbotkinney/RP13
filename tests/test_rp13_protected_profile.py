@@ -10,13 +10,13 @@ from rp13_engine import PROFILE_RP13E, PROFILE_RP13_V1, UnifiedRP13Engine
 from rp13_protected_profile import (
     MNP_WIRE_SIZE,
     MIN_WIRE_SIZE,
-    ProtectedSession,
     RP13EAdapter,
     SQLiteReplayStore,
     SQLiteSendCounterStore,
     seal_frame,
     seal_next_frame,
 )
+from rp13_protected_types import ProtectedSession
 
 
 KEY = bytes.fromhex("11" * 32)
