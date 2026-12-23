@@ -34,7 +34,7 @@ Protected-profile peer policy, key epochs, replay state, revocation and anti-dow
 
 ## Cross-component conformance
 
-The RP13 system repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher and the Phase 1 L-Web server. CI also checks pinned external components, including the vendored Phonecian Ed25519 trust-root crate and the pinned Hark Codex profile registry. R-LINK and MNP are integrated as bounded adapters; their source must be merged or pinned to an exact revision and tested through the system repository.
+The RP13 system repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher and the Phase 1 L-Web server. CI also checks pinned external components, including the vendored Phonecian Ed25519 trust-root crate and the vendored Hark Codex profile registry. R-LINK and MNP are integrated as bounded adapters; their source must be merged or pinned to an exact revision and tested through the system repository.
 
 Shared vectors must identify the exact protocol and profile. Base RP13 vectors test the unchanged 13-byte core. Protected-profile vectors test the explicit protected admission path. Cross-component tests must not merge divergent source histories or treat a passing unit test as physical-link verification.
 
