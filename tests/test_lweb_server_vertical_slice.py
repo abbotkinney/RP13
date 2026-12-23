@@ -94,6 +94,11 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
                 except subprocess.TimeoutExpired:
                     self.process.terminate()
                     self.process.wait(timeout=5)
+            try:
+                self.process.communicate(timeout=1)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.communicate()
             self.process = None
 
     def tearDown(self):
