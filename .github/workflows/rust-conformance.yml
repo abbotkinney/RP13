@@ -25,3 +25,8 @@ jobs:
           cd /tmp/phonecian
           cargo fmt --all -- --check
           cargo test --workspace --all-targets
+      - name: Check pinned Codex registry (0x4D belongs to MNP/1)
+        run: |
+          git clone https://github.com/abbotkinney/hark-lweb.git /tmp/hark-lweb
+          git -C /tmp/hark-lweb checkout 23e7ea23b120a92962b3538c2537efb5bb4cac73
+          python tools/check_codex_registry.py /tmp/hark-lweb
