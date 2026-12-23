@@ -1,0 +1,174 @@
+{
+  "schema": "rlink.adapter-capabilities.v1",
+  "capability_names": [
+    "send",
+    "receive",
+    "broadcast",
+    "unicast",
+    "ack_link",
+    "retry_link",
+    "duplicate_filter",
+    "fragmentation",
+    "route_selection",
+    "rssi_snr",
+    "airtime_estimate",
+    "store_forward",
+    "content_transfer",
+    "end_to_end_receipt"
+  ],
+  "adapters": [
+    {
+      "transport_id": 1,
+      "name": "meshtastic",
+      "channel_access_owner": "meshtastic-firmware",
+      "expected": [
+        "send",
+        "receive",
+        "broadcast",
+        "unicast",
+        "rssi_snr"
+      ],
+      "must_query_runtime": [
+        "ack_link",
+        "retry_link",
+        "duplicate_filter",
+        "fragmentation",
+        "route_selection",
+        "airtime_estimate"
+      ]
+    },
+    {
+      "transport_id": 2,
+      "name": "reticulum-rnode",
+      "channel_access_owner": "reticulum",
+      "expected": [
+        "send",
+        "receive",
+        "unicast",
+        "store_forward"
+      ],
+      "must_query_runtime": [
+        "broadcast",
+        "ack_link",
+        "retry_link",
+        "duplicate_filter",
+        "fragmentation",
+        "route_selection",
+        "rssi_snr",
+        "airtime_estimate"
+      ]
+    },
+    {
+      "transport_id": 3,
+      "name": "direct-sx126x",
+      "channel_access_owner": "rlink-direct-mac",
+      "expected": [
+        "send",
+        "receive",
+        "rssi_snr",
+        "airtime_estimate"
+      ],
+      "must_implement": [
+        "channel_access",
+        "framing",
+        "crc_policy",
+        "retry_policy",
+        "duplicate_filter",
+        "fragmentation_policy"
+      ]
+    },
+    {
+      "transport_id": 4,
+      "name": "wifi-aware",
+      "channel_access_owner": "android-os",
+      "expected": [
+        "send",
+        "receive",
+        "unicast"
+      ],
+      "must_query_runtime": [
+        "broadcast",
+        "rssi_snr"
+      ]
+    },
+    {
+      "transport_id": 5,
+      "name": "wifi-ip",
+      "channel_access_owner": "os-network-stack",
+      "expected": [
+        "send",
+        "receive",
+        "unicast"
+      ],
+      "must_query_runtime": [
+        "broadcast",
+        "route_selection"
+      ]
+    },
+    {
+      "transport_id": 6,
+      "name": "ethernet-ip",
+      "channel_access_owner": "ethernet-os-stack",
+      "expected": [
+        "send",
+        "receive",
+        "unicast"
+      ],
+      "must_query_runtime": [
+        "broadcast",
+        "route_selection"
+      ]
+    },
+    {
+      "transport_id": 10,
+      "name": "meshcore",
+      "channel_access_owner": "meshcore-firmware",
+      "expected": [
+        "send",
+        "receive",
+        "broadcast",
+        "rssi_snr"
+      ],
+      "must_query_runtime": [
+        "unicast",
+        "ack_link",
+        "retry_link",
+        "fragmentation",
+        "route_selection",
+        "airtime_estimate"
+      ]
+    },
+    {
+      "transport_id": 11,
+      "name": "ham-kiss",
+      "channel_access_owner": "tnc-and-radio-firmware",
+      "expected": [
+        "send",
+        "receive",
+        "unicast"
+      ],
+      "must_query_runtime": [
+        "ack_link",
+        "retry_link",
+        "rssi_snr",
+        "airtime_estimate"
+      ]
+    },
+    {
+      "transport_id": 12,
+      "name": "wireguard-gateway",
+      "channel_access_owner": "wireguard-and-os-network-stack",
+      "expected": [
+        "send",
+        "receive",
+        "unicast",
+        "store_forward"
+      ],
+      "must_query_runtime": [
+        "end_to_end_receipt",
+        "route_selection"
+      ]
+    }
+  ],
+  "rule": "Expected capabilities are not guarantees. The live adapter declaration is authoritative and may remove capabilities."
+}

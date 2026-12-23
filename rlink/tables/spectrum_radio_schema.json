@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rlink.spectrum-radio-capability.v1",
+  "title": "R-LINK radio capability and spectrum observation",
+  "type": "object",
+  "required": ["interface_id", "hardware_id", "supported_modes", "tx_enabled_by_policy"],
+  "properties": {
+    "interface_id": {"type": "integer", "minimum": 0},
+    "hardware_id": {"type": "string", "minLength": 1},
+    "supported_modes": {"type": "array", "items": {"type": "object", "required": ["modulation", "bandwidth_hz"], "properties": {"modulation": {"type": "string"}, "bandwidth_hz": {"type": "integer", "minimum": 1}, "spreading_factor": {"type": ["integer", "null"], "minimum": 5, "maximum": 12}, "coding_rate": {"type": ["string", "null"]}}}},
+    "permitted_channels_hz": {"type": "array", "items": {"type": "object", "required": ["center_hz", "width_hz", "source_profile"], "properties": {"center_hz": {"type": "integer", "minimum": 1}, "width_hz": {"type": "integer", "minimum": 1}, "source_profile": {"type": "string"}}}},
+    "jurisdiction_profile": {"type": ["string", "null"]},
+    "tx_enabled_by_policy": {"type": "boolean"},
+    "channel_busy": {"type": ["boolean", "null"]},
+    "rssi_dbm": {"type": ["number", "null"]},
+    "noise_floor_dbm": {"type": ["number", "null"]},
+    "snr_db": {"type": ["number", "null"]},
+    "packet_error_ratio": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "observed_at_unix_ms": {"type": ["integer", "null"], "minimum": 0},
+    "observation_confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "observation_source": {"type": ["string", "null"]},
+    "airtime_budget_remaining_us": {"type": ["integer", "null"], "minimum": 0},
+    "max_single_tx_airtime_us": {"type": ["integer", "null"], "minimum": 0}
+  },
+  "additionalProperties": false
+}

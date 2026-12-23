@@ -24,6 +24,8 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
 - `rp13_codec.py` — canonical Python codec and anchor CRC helper.
 - `rp13_rpj.py`, `rp13_rpj_server.py` — RPJ JSON envelope validation and HTTP gateway over the existing StateEngine.
+- `rlink/` — vendored R-LINK link subsystem, deterministic Rust policy core, gateway modules, Reticulum adapter, collector API, transport tables, and conformance tests. Reticulum is the first selected Phase 2 carrier; no physical-link success is claimed.
+- `mnp/` — vendored MNP overlay wire-v3 UDP transport and optional WireGuard direct NAT-punch link. MNPO v3 is opaque-frame transport, not the MNP semantic registry; both daemons are off by default. WireGuard requires a dedicated uplink NIC.
 - `docs/RPJ-RP13-INTEGRATION.md` — RPJ security profile, run instructions, and compatibility boundaries.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
 - `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.
@@ -130,7 +132,7 @@ This is an in-process frame exchange, not a physical transport test. Its transpo
 
 ## LoraBell acoustic and audio adapter
 
-`lorabell.py` adds the LoraBell host CLI for the local 2600+1850 Hz supervisory wake pattern, a voice-plus-RP13 audio-FSK telemetry demonstration, and offline frame/80x60 diagnostic preview. It reuses `rp13_codec.py` and `audio_fsk_transport.py`; it does not change the RP13 13-byte wire format or combine RP13 with RP13E. See [LORABELL.md](LORABELL.md) for the transport profile, usage, limitations, safety boundary and tests. The current decoder handles intentionally separated WAV bursts; live microphone acquisition and physical acoustic/RF validation are not yet implemented.
+`lorabell.py` adds the LoraBell host CLI for the local 2600+1850 Hz supervisory wake pattern, a voice-plus-RP13 audio-FSK telemetry demonstration, and offline frame/80x60 diagnostic preview. It reuses `rp13_codec.py` and `audio_fsk_transport.py`; it does not change the RP13 13-byte wire format or implement the RP13E protected profile. See [LORABELL.md](LORABELL.md) for the transport profile, usage, limitations, safety boundary and tests. The current decoder handles intentionally separated WAV bursts; live microphone acquisition and physical acoustic/RF validation are not yet implemented.
 
 
 ### Transactional fax-to-resource bridge
@@ -173,7 +175,7 @@ The persistent [LWeb Resource Library](LWEB-RESOURCE-LIBRARY.md) adds a local SQ
 
 ## R-LINK compatibility boundary
 
-`RLINK-COMPATIBILITY-BOUNDARY.md` records the protocol boundary: RP13 remains the unchanged 13-byte legacy frame; R-LINK may normalize and carry it but must not reinterpret or silently expand it; RP13E remains a separate security profile. Carrying raw RP13 through R-LINK does not make the frame authenticated.
+`RLINK-COMPATIBILITY-BOUNDARY.md` records the protocol boundary: RP13 remains the unchanged 13-byte legacy frame; R-LINK may normalize and carry it but must not reinterpret or silently expand it; RP13E is the protected security profile within UnifiedRP13Engine; the 13-byte RP13 core remains unchanged. Carrying raw RP13 through R-LINK does not make the frame authenticated.
 
 
 The West LA map directory also includes the public APRS-IS listing for KF6YQV-10, a 433.775 MHz LoRa APRS iGate near Chatsworth. Its last published position is 2026-10-24 and last directly-heard record is 2026-06-09 (per APRS-IS station page); it is explicitly marked stale and is not represented as a live or authorized LWeb peer. See `lweb/map/radio-directory.js`.

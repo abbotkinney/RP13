@@ -1,7 +1,6 @@
 name: RP13 and LWeb13 conformance
 on:
   push:
-    branches: [main, lweb13-v1-open-join, integration/unified-rp13-engine-v1, integration/lweb-resource-engine-v1, integration/lweb-map-v1]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -24,6 +23,12 @@ jobs:
         run: python test_conformance.py
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: R-LINK collector, gateway-agent, and Reticulum adapter tests
+        run: python -m unittest discover -s rlink/gateway -p 'test_*.py' -v
+      - name: Validate R-LINK tables and C headers
+        run: |
+          python rlink/tools/validate_tables.py
+          cc -std=c99 -Wall -Wextra -Werror -I rlink/include -fsyntax-only rlink/tools/header_smoke.c
       - name: L-Web MCP v2 security and protocol tests
         run: python -m pytest -q mcp/test_lweb_mcp_v2.py
       - name: Run two-player Game Mode protocol demo

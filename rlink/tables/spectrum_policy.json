@@ -1,0 +1,29 @@
+{
+  "schema": "rlink.spectrum-policy.v1",
+  "default_state": "receive_only_until_authorized",
+  "profiles": [],
+  "required_profile_fields": [
+    "jurisdiction",
+    "radio_hardware_id",
+    "antenna_configuration_id",
+    "tx_power_limit_dbm",
+    "permitted_frequency_ranges_hz",
+    "permitted_bandwidths_hz",
+    "modulation_constraints",
+    "duty_cycle_or_airtime_constraints",
+    "dwell_constraints",
+    "source_reference",
+    "verified_at"
+  ],
+  "observations": {
+    "must_include": ["interface_id", "observed_at_ms", "source", "confidence"],
+    "stale_after_ms": 30000,
+    "unknown_is_not_clear": true,
+    "rssi_alone_proves_channel_idle": false
+  },
+  "channel_access": {
+    "external_stack_owner": "rlink_must_not_schedule_or_reconfigure",
+    "direct_radio_owner": "require_explicit_mac_profile_and_policy_approval"
+  },
+  "important": "Empty profiles intentionally disable R-LINK-originated transmission. Band labels in UI tables do not constitute permission or hardware capability."
+}

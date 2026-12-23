@@ -11,6 +11,12 @@ V = json.loads((HERE / "codex_vectors.json").read_text())
 
 
 class CodexVectors(unittest.TestCase):
+    def test_0x4d_is_reserved_for_mnp_not_hello_echo(self):
+        self.assertEqual(codex.PROFILES[0x4D]["id"], "mnp/1")
+        self.assertNotIn("hello_echo", codex.BY_ID)
+        import rp13_codec
+        self.assertNotIn(0x4D, rp13_codec.KNOWN_OPS)
+
     def test_digest_matches_vectors(self):
         self.assertEqual(codex.digest(), V["digest"])
 

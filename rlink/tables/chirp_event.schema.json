@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rlink.chirp-event.v1",
+  "title": "Chirp application event",
+  "type": "object",
+  "required": ["event_id", "origin_identity", "kind", "scope", "created_at_ms", "expires_at_ms", "priority", "delivery_state"],
+  "properties": {
+    "event_id": {"type": "string", "minLength": 1},
+    "origin_identity": {"type": "string", "minLength": 1},
+    "destination_ref": {"type": ["string", "null"]},
+    "kind": {"enum": ["text", "status", "bulletin", "service_request", "pointer", "telemetry", "presence", "receipt", "emergency"]},
+    "scope": {"enum": ["private", "direct", "local-group", "service-anycast", "public-opt-in"]},
+    "created_at_ms": {"type": "integer", "minimum": 0},
+    "expires_at_ms": {"type": "integer", "minimum": 0},
+    "priority": {"type": "integer", "minimum": 0, "maximum": 7},
+    "dictionary_id": {"type": ["integer", "null"], "minimum": 0},
+    "compression_profile_id": {"type": ["integer", "null"], "minimum": 0},
+    "payload_ref": {"type": ["string", "null"]},
+    "inline_payload": {"type": ["string", "null"], "maxLength": 256},
+    "route_hint_ref": {"type": ["string", "null"]},
+    "delivery_state": {"enum": ["draft", "queued", "custodied", "forwarded", "delivered", "expired", "rejected"]}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["rust/phonecian-conformance", "vendor/phonecian-core", "rlink/rust"]

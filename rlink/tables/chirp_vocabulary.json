@@ -1,0 +1,18 @@
+{
+  "schema": "rlink.chirp-vocabulary.v1",
+  "terms": [
+    {"term": "chirp", "id": 1, "meaning": "A bounded typed message or event."},
+    {"term": "chirplet", "id": 2, "meaning": "A compact status or micro-event."},
+    {"term": "chirpback", "id": 3, "meaning": "A reply or acknowledgement; delivery scope must be explicit."},
+    {"term": "echo", "id": 4, "meaning": "A returned signal or receipt observation; not automatically final delivery."},
+    {"term": "perch", "id": 5, "meaning": "A relay, cache or service-capable node."},
+    {"term": "roost", "id": 6, "meaning": "A local group of cooperating nodes and services."},
+    {"term": "chorus", "id": 7, "meaning": "A bounded multi-recipient publication."},
+    {"term": "songbook", "id": 8, "meaning": "A versioned dictionary and expansion-table bundle."},
+    {"term": "trail", "id": 9, "meaning": "A learned route record."},
+    {"term": "backpointer", "id": 10, "meaning": "A compact reference to a known origin, prior state, object or return route."},
+    {"term": "trailhead", "id": 11, "meaning": "A known route origin or rendezvous service."},
+    {"term": "landed", "id": 12, "meaning": "Final destination receipt verified."}
+  ],
+  "rule": "Vocabulary IDs are UI/documentation labels only. They are not wire IDs and must not be transmitted as protocol constants without registry allocation."
+}

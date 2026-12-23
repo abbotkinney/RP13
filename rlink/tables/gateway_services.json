@@ -1,0 +1,182 @@
+{
+  "schema": "rlink.gateway-services.v1",
+  "status": "provisional-registry-requires-rp13-allocation",
+  "services": [
+    {
+      "id": 1,
+      "name": "service-discovery",
+      "operations": [
+        "discover",
+        "describe"
+      ],
+      "scope": "local-first"
+    },
+    {
+      "id": 2,
+      "name": "capability-directory",
+      "operations": [
+        "get-capabilities",
+        "advertise-capabilities"
+      ],
+      "scope": "authenticated"
+    },
+    {
+      "id": 3,
+      "name": "chirp-publish",
+      "operations": [
+        "publish",
+        "subscribe",
+        "chirpback"
+      ],
+      "scope": "policy-controlled"
+    },
+    {
+      "id": 4,
+      "name": "route-directory",
+      "operations": [
+        "resolve-trail",
+        "backpoint",
+        "route-status"
+      ],
+      "scope": "authenticated"
+    },
+    {
+      "id": 5,
+      "name": "content-store",
+      "operations": [
+        "put-manifest",
+        "get-manifest",
+        "get-chunk"
+      ],
+      "scope": "authorized"
+    },
+    {
+      "id": 6,
+      "name": "store-forward",
+      "operations": [
+        "enqueue",
+        "custody-receipt",
+        "final-receipt"
+      ],
+      "scope": "authorized"
+    },
+    {
+      "id": 7,
+      "name": "telemetry",
+      "operations": [
+        "link-metrics",
+        "queue-metrics",
+        "service-health"
+      ],
+      "scope": "privacy-filtered"
+    },
+    {
+      "id": 8,
+      "name": "map-anchor",
+      "operations": [
+        "resolve-anchor",
+        "publish-anchor"
+      ],
+      "scope": "policy-controlled"
+    },
+    {
+      "id": 9,
+      "name": "identity-lifecycle",
+      "operations": [
+        "enroll",
+        "rotate",
+        "revoke"
+      ],
+      "scope": "owner-authorized"
+    },
+    {
+      "id": 10,
+      "name": "time-status",
+      "operations": [
+        "time-hint",
+        "status-beacon"
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": 11,
+      "name": "external-egress",
+      "operations": [
+        "http-fetch",
+        "nostr-publish",
+        "webhook"
+      ],
+      "scope": "disabled-unless-owner-enabled"
+    },
+    {
+      "id": 12,
+      "name": "audio-presence",
+      "operations": [
+        "presence",
+        "call-signal"
+      ],
+      "scope": "local-or-authorized"
+    },
+    {
+      "id": 13,
+      "name": "local-directory",
+      "operations": [
+        "list-local-apps",
+        "resolve-local-app"
+      ],
+      "scope": "local-first"
+    },
+    {
+      "id": 14,
+      "name": "mesh-room-feed",
+      "operations": [
+        "subscribe",
+        "traffic-snapshot",
+        "channel-ranking"
+      ],
+      "scope": "authorized-gateway"
+    },
+    {
+      "id": 15,
+      "name": "gateway-message-submit",
+      "operations": [
+        "submit",
+        "status",
+        "cancel"
+      ],
+      "scope": "owner-authorized"
+    },
+    {
+      "id": 16,
+      "name": "wireguard-gateway-directory",
+      "operations": [
+        "advertise",
+        "discover-authorized"
+      ],
+      "scope": "authenticated"
+    }
+  ],
+  "common_envelope_fields": [
+    "request_id",
+    "origin_identity",
+    "service_id",
+    "operation",
+    "schema_id",
+    "schema_version",
+    "expiry",
+    "priority",
+    "payload_ref",
+    "authorization_context"
+  ],
+  "limits": {
+    "inline_payload_bytes": 256,
+    "max_queue_items_default": 256,
+    "max_chunks_per_object": 65535
+  },
+  "rules": [
+    "All service IDs are provisional until registered.",
+    "Authenticate and authorize before dispatch.",
+    "A custody receipt is not final delivery.",
+    "Never forward arbitrary JSON onto a constrained radio."
+  ]
+}

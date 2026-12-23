@@ -218,8 +218,26 @@ def apply_envelope(envelope: ValidatedEnvelope, engine, *,
                    if len(frame) == codec.MNP_FRAME_SIZE
                    else codec.decode(frame, strict=False))
         base_frame = frame[:codec.FRAME_SIZE] if len(frame) == codec.MNP_FRAME_SIZE else frame
-        outcome = engine.apply_frame(base_frame, now_ms, envelope.node_id)
-        item = {"i": index, "o": f"{frame[0] & 0x3F:02x}", "r": outcome.reason.value}
+        if hasattr(engine, "process_frame"):
+            result = engine.process_frame(
+                base_frame, profile="rp13-v1",
+                peer_context=envelope.node_id, now_ms=now_ms,
+            )
+            outcome = result.outcome
+            reason = result.reason
+        else:
+            result = None
+            outcome = engine.apply_frame(base_frame, now_ms, envelope.node_id)
+            reason = outcome.reason.value
+        item = {"i": index, "o": f"{frame[0] & 0x3F:02x}", "r": reason}
+        service_result = getattr(result, "service_result", None)
+        if service_result is not None:
+            item["service_result"] = {
+                "status": service_result.status,
+                "request_id": service_result.request_id,
+                "payload_b64": base64.b64encode(service_result.payload).decode("ascii"),
+                "detail": service_result.detail,
+            }
         if decoded is not None and "mnp_bridge" in decoded:
             item["mnp"] = {
                 "bridge": decoded["mnp_bridge"], "verb": decoded["mnp_verb"],

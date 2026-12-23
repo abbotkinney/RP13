@@ -37,6 +37,7 @@ class RPJHostSessionBridgeTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
+        self.gateway.close()
         self.issuer.db.close()
         self.temp.cleanup()
 

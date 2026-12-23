@@ -1,114 +1,80 @@
-# Unified RP13 Engine v1 — integration snapshot
+# Unified RP13 Engine — system integration baseline
 
-**Status:** experimental integration branch; not a ratified release.
-**Base:** `lweb13-v1-open-join`.
-**Branch:** `integration/unified-rp13-engine-v1`.
+**Status:** Phase 2 integration branch; draft for review, not a ratified release or production certification.
+**System repository:** RP13.
+**Branch:** phase2/rlink-reticulum.
 
-## Decision
+## Architecture rule
 
-This branch adds one runtime facade around the Generation-2 RP13 v1 codec and
-state engine. It does not replace the wire specification, modify opcode
-assignments, or merge divergent histories.
+RP13 is the single system repository and owns the UnifiedRP13Engine, base codec, deterministic state admission, and the Phase 1 L-Web server process. RP13E names the protected admission profile inside this same engine. It is not a second engine, runtime, or service authority. The historical rp13e repository is retained as experimental source history and a pinned source while useful security work is reviewed and ported.
 
-The implemented v1 path uses the existing canonical 13-byte codec and the
-existing deterministic StateEngine. It keeps the 13-byte big-endian contract,
-local anchors/dictionaries/templates, receiver admission, and state digest.
+The original RP13 v1 core remains 13 bytes. The MNP extension remains outside that core. No Phase 1 work changes RP13 v1 opcode assignments or silently changes frame length.
 
-## What the facade does
+## What the unified engine owns
 
-- Accepts one explicitly selected wire profile per call.
-- Routes RP13 v1 frames through the existing codec and StateEngine.
-- Exposes template, dictionary, and FAX-baseline provisioning.
-- Exposes deterministic semantic snapshots for cross-component tests.
-- Supports a separately registered protected-profile adapter boundary.
-- Allows a local per-peer minimum-profile rule to reject downgrade to v1.
-- Fails closed on unknown profiles, malformed frames, missing protected
-  adapters, and protected-profile exceptions.
+- Explicit profile dispatch; profile is not inferred from payload length.
+- RP13 v1 decoding and the existing canonical StateEngine.
+- Templates, dictionaries, leases, prerequisites, bounds, pointer resolution, and deterministic state snapshots.
+- A fail-closed protected-profile adapter slot. Missing or failed protected admission never falls back to RP13 v1.
+- Anycast WEB_ACTION admission selected by the page template's action profile, followed by dispatch to a registered service handler.
+- The MNP byte's current decode/result boundary. Authoritative MNP topology admission and routing effects are not yet connected to this Phase 1 service path.
 
-## RP13E status — intentionally not fabricated
+## RP13E protected-profile status
 
-The facade does **not** claim that RP13E is production-ready or that one of the
-experimental 19-byte proposals is canonical. The RFC0001 Generation-2 draft
-reserves version bits for a separately specified protected profile but does
-not specify its envelope, key establishment, nonce, tag, replay window,
-rotation, revocation, or downgrade behavior.
+RP13E is the protected profile name inside UnifiedRP13Engine, not a separate implementation authority. The protected-profile slot remains fail-closed until its trusted session resolution, directional key lifecycle, replay persistence/window semantics, revocation, authorization, and cross-runtime vectors are complete.
 
-A deployment may register an implementation of `ProtectedProfileAdapter`
-only after those requirements and cross-language vectors are specified and
-reviewed. The adapter must authenticate and enforce replay/epoch/revocation
-policy before applying semantics. Authentication failure must not fall back
-to RP13 v1.
+No outer protected-envelope length is normative. The 42/43-byte experiment in RP13 PR #36 is draft and parked; the older 19-byte x256 experiment is non-normative and uses a 3-byte authentication tag. Neither is the Phase 1 server ingress path. Preserve the original 13-byte core and do not create another wire format while Section 12 is frozen.
 
-This is one engine with two profile slots, not two independent runtimes. The
-v1 slot is implemented. The RP13E slot is a fail-closed extension point pending
-a defensible, ratified protected profile.
+## Phase 1 vertical slice
+
+The RP13 repository now contains one server process and an end-to-end localhost test that launches the actual lweb_server.py entrypoint as a child process and verifies it remains alive. It imports and reuses UnifiedRP13Engine, LWebResourceEngine, and LWebResourceLibrary.
+
+1. RPJ/1 receives an envelope containing a canonical 13-byte RP13 frame.
+2. The existing per-node HMAC verifies ingress and binds the frame origin to the authenticated node ID.
+3. UnifiedRP13Engine admits WEB_OPEN and template-authorized WEB_ACTION frames; the action sender must match the authenticated peer.
+4. The template selects the Anycast action profile. The local Phase 1 test service address is 0xFF01 (not a global registry assignment); its bounded argument identifies the games resource.
+5. The engine dispatches to the minimal LSI-1 service manager (one descriptor, one service, one method).
+6. The handler resolves lweb://games/profile-v1.json through LWebResourceEngine and LWebResourceLibrary.
+7. The response contains the resource body and a Phonecian Ed25519 resource-manifest signature.
+8. Nozzle v2 meters pre-authentication shared ingress, authenticated per-node ingress/egress frame and byte budgets, and all HTTP responses. Its initial budget values are local defaults, not normative quotas, and its counters reset on process restart. Its relay accounting API charges the original sender; a physical relay path is not yet connected.
+
+The current frame-authentication operation is RPJ/1 HMAC. It authenticates and integrity-protects the envelope but does not encrypt it. Duplicate suppression is an in-memory, TTL-bounded idempotency cache; it resets on process restart and is not durable replay protection. The resource-manifest signature is Phonecian Ed25519. These are distinct operations. This server path does not claim that a bare RP13 v1 frame is intrinsically authenticated.
 
 ## Component boundaries
 
-- **Wire:** `rp13_codec.py` owns the 13-byte RP-13 base frame and its 14-byte RP-13+MNP wrapper. The MNP byte is appended at offset 13; bytes 0–12 are unchanged.
-- **State/admission:** `rp13_state_engine.py` owns leases, prerequisites,
-  bounds, templates, dictionaries, pointer resolution, and deterministic state.
-- **Facade:** `rp13_engine.py` owns profile dispatch and shared runtime entry.
-- **Resource Engine (next independent build):** consumes semantic events and
-  resolved resource references; owns resource graph, forward/reverse lookup,
-  cache and fetch/defer/refuse behavior. It must not redefine RP13 bytes.
-- **R-LINK:** separate route/link intelligence; supplies a transport adapter.
-- **Chirp Bridge:** gateway/daemon adapter; its own 13-byte header is not RP13.
-- **Canoe:** browser/client; consumes Resource Engine results.
-- **GPU:** optional presentation/compute backend after CPU validation; never
-  performs identity, authorization, integrity or admission decisions.
-- **RTT-Ping / SDR / Ghost-SDR:** measurement and signal laboratory services,
-  not RP13 wire implementations.
+- **Wire and state:** rp13_codec.py and rp13_state_engine.py own the unchanged base frame and deterministic admission semantics.
+- **Unified facade:** rp13_engine.py owns profile dispatch and shared engine execution.
+- **L-Web Resource Engine:** a distinct subsystem in the same RP13 system repository/process; owns canonical lweb:// names, RID/CID identity, manifests, revisions, and resource resolution.
+- **Resource Library:** persistent content-addressed object storage and revision history; it is not the resolver or service dispatcher.
+- **Service Manager:** minimal LSI-1 parser/dispatcher in this Phase 1 slice; service directory and general adapters remain later work.
+- **Nozzle v2:** ingress/egress accounting and master off switch. Relayed-origin accounting is implemented as an API; real relay integration remains later work.
+- **MNP:** the semantic/topology adapter remains distinct from transport. MNPO wire-v3 UDP source and the optional WireGuard direct NAT-punch link are vendored under mnp/. MNPO carries opaque frames and does not parse or modify RP13; it is not yet connected to UnifiedRP13Engine or the live topology map. Wire v3 only; v4 is parked. Both daemons are disabled by default.
+- **R-LINK:** vendored under rlink/ and built/tested by RP13 CI. Its Rust crate owns deterministic link policy; the Reticulum adapter is the single selected Phase 2 physical-link candidate. The collector API is mounted inside the existing lweb_server.py process through Nozzle v2. The four Reticulum adapter tests use a fake RNS runtime, not physical hardware.
+- **Canoe / phone launcher:** human-facing entry paths; not part of this Phase 1 server test.
 
-## Test gates
+## Test gates and evidence
 
-Run:
+The Phase 1 localhost integration test exercises:
 
-```sh
-python test_conformance.py
-python -m unittest discover -s tests -v
-python -m compileall -q .
-```
+- authenticated 13-byte WEB_OPEN;
+- authenticated 13-byte Anycast WEB_ACTION;
+- explicit LSI caller allowlist;
+- resource resolution and content digest;
+- Phonecian Ed25519 manifest verification;
+- Nozzle ingress and egress counters;
+- master off switch.
 
-The new tests exercise:
-- HELLO → WEB_OPEN → WEB_PATCH_EX through one shared state instance;
-- TABLE_PTR resolution against the advertised canonical anchor-table hash;
-- rejection of mismatched anchor tables;
-- strict 13-byte length and version handling;
-- protected-profile absence/failure with no v1 fallback;
-- peer minimum-profile anti-downgrade behavior.
-
-Existing Generation-2 tests continue to cover golden vectors, fuzzing,
-cross-runtime invariants, atom payloads, C dispatch, JavaScript parity, and
-firmware compilation.
+The RP13 CI workflows are expected to run the Python conformance suite, Rust/Phonecian trust-root tests, firmware build, Android build, and NixOS microVM evaluation on each commit. A green software build is not a physical-link test. The Phase 2 gate remains two physical devices exchanging unchanged RP13 frames over a real Reticulum/RNode link and resolving an lweb:// resource from each other.
 
 ## Known limitations
 
-- RP13 v1 is plaintext and unauthenticated.
-- The RP13E adapter is an interface, not a cryptographic implementation.
-- The Python facade does not load or execute WebGPU. GPU remains a separate
-  browser-side backend requiring CPU/GPU equivalence tests on actual browsers.
-- No end-to-end Canoe ↔ Resource Engine ↔ RP13 integration is claimed.
-- No SDR or over-the-air validation is claimed.
-- The RFC is still marked experimental draft; this branch is an engineering
-  snapshot for independent review, not a standard release.
+- A raw RP13 v1 frame remains plaintext and unauthenticated; the Phase 1 server uses RPJ/1 HMAC ingress. RPJ/1 is not encryption, and its duplicate cache is memory-only rather than durable replay protection.
+- Phonecian Ed25519 resource signing is implemented; the cross-language conformance test against the vendored Rust trust-root crate passes in CI. The Rust trust-root crate rejects weak Ed25519 public keys and uses strict verification; the all-zero key/signature regression passes. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
+- The RP13E protected-profile adapter is not the Phase 1 server's authentication path and is not yet production-ready.
+- R-LINK source, collector routes, Rust policy crate, and software tests are integrated; the Reticulum adapter has not been connected to physical devices. The MNPO daemon is packaged and tested but its received-frame callback is not yet connected to UnifiedRP13Engine. MNP topology effects, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
+- No emergency/life-safety certification or production readiness is claimed.
 
-## Why this branch exists
+## Section 12 execution freeze
 
-This is the first Edison-style candidate. It is deliberately based on the
-Generation-2 branch with the most complete conformance evidence, while
-preserving main and all historic branch heads. A second implementation should
-be built independently from this contract, then compared through shared
-vectors and semantic resource tests rather than copied code.
+Section 12 remains frozen until Phase 2 passes with two physical devices exchanging frames over one real link. No new [DECISION] entries or wire/protocol expansions before that gate. Parked work includes capability borrowing, lweb://map, password pages, and scan-first.
 
-## Second independent component: LWeb Resource Engine
-
-The next independently built component should implement the LWeb Resource Resolution v0.1 and Resource Tables proposal v0.2 contracts. It owns canonical resource names, RID/CID identity, manifests, schemas, table generations, local object storage, cache freshness, locator hints, bounded peer/gateway fallback, and typed OK/DEFER/REFUSE results. It consumes semantic outputs from RP13; it does not add wire opcodes or reinterpret TABLE_PTR (which remains a geographic anchor pointer).
-
-The existing `abbotkinney/oscar-resolve` repository is a useful starting point for the bounded local resolver behavior: verified binary tables, content digests, read capabilities, budgets, and explicit OK/DEFER/REFUSE outcomes. It should be integrated through a narrow adapter, not copied into RP13. Its current OSCTABLE v1 header and row representation are little-endian and are not the RP13 big-endian wire format or a ratified LWeb table bundle. Keep those formats separate until the LWeb table bundle is specified with canonical vectors.
-
-Canoe Browser is the client/presentation layer. It should call the Resource Engine and render its result; it should not become the resolver or absorb Oscar's policy authority.
-
-## Additional experimental evidence not adopted as protocol
-
-The RP13E branch `experiment/two-machine-conformance-v0.1` contains a separate-process receiver and two-machine tests for an experimental 19-byte x256 telemetry envelope (13-byte inner payload plus 6-byte tag). This is useful as a test-method reference for independent implementations, but it is not a ratified RP13E profile and is not merged into this RP13 Engine. The experiment branch is substantially diverged from RP13E main and must remain isolated until its security profile is reviewed.

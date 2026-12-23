@@ -58,6 +58,7 @@ class Template:
     actions: set[int]
     slot_encodings: dict[int, str] = field(default_factory=dict)
     dictionary_id: str | None = None
+    action_profiles: dict[int, str] = field(default_factory=dict)
 
 
 class StateEngine:
@@ -84,6 +85,7 @@ class StateEngine:
         self.templates: dict[int, Template] = {}
         self.dictionaries: dict[str, Any] = {}
         self.bundle_expansions: dict[tuple[int, int], tuple[int, dict]] = {}
+        self.anycast_services: set[int] = set()
         self.fax: dict[int, bytearray] = {}
         self.gps: dict[int, tuple[int, int, int]] = {}
         self.counters: dict[str, int] = {}
@@ -94,13 +96,19 @@ class StateEngine:
     def _valid_node(node: int) -> bool:
         return 1 <= node <= 0xFFFE
 
+    def register_anycast_service(self, service_id: int) -> None:
+        if isinstance(service_id, bool) or not isinstance(service_id, int) or not 0xFF00 <= service_id <= 0xFFFE:
+            raise ValueError("Anycast service ID must be in 0xFF00..0xFFFE")
+        self.anycast_services.add(service_id)
+
     def register_dictionary(self, dictionary_id: str, dictionary) -> None:
         if not isinstance(dictionary_id, str) or not dictionary_id:
             raise ValueError("dictionary_id must be a non-empty deployment-local string")
         self.dictionaries[dictionary_id] = dictionary
 
     def register_template(self, template_id: int, slots=(), actions=(),
-                          slot_encodings=None, dictionary_id: str | None = None) -> None:
+                          slot_encodings=None, dictionary_id: str | None = None,
+                          action_profiles=None) -> None:
         if not 0 <= int(template_id) <= 255:
             raise ValueError("template_id must fit u8")
         slot_set, action_set = set(map(int, slots)), set(map(int, actions))
@@ -113,7 +121,12 @@ class StateEngine:
             raise ValueError("unsupported slot encoding")
         if any(value in ("atom-sentinel-v1", "atom-bundle-64x-v1") for value in encodings.values()) and not dictionary_id:
             raise ValueError("atom-encoded slots require a dictionary_id")
-        self.templates[int(template_id)] = Template(slot_set, action_set, encodings, dictionary_id)
+        profiles = {int(k): str(v) for k, v in (action_profiles or {}).items()}
+        if not set(profiles).issubset(action_set):
+            raise ValueError("action_profiles may only name registered actions")
+        if any(value not in ("opaque-arg-v1", "anycast-action-v1") for value in profiles.values()):
+            raise ValueError("unsupported action profile")
+        self.templates[int(template_id)] = Template(slot_set, action_set, encodings, dictionary_id, profiles)
 
     def register_bundle_expansion(self, template_id: int, slot_id: int,
                                   expansion_table: dict, min_dict_version: int = 2) -> None:
@@ -229,6 +242,10 @@ class StateEngine:
         if op == codec.OP_WEB_ACTION and decoded["sender_id"] in (0, 0xFFFF):
             return self._result(ApplyResult.DROP_BAD_ID, op,
                                 node_id=decoded["sender_id"], page_id=decoded["page_id"])
+        if op == codec.OP_WEB_ACTION and peer_id is not None and int(peer_id) != decoded["sender_id"]:
+            return self._result(ApplyResult.DROP_BAD_ID, op,
+                                node_id=decoded["sender_id"], page_id=decoded["page_id"],
+                                detail="WEB_ACTION sender does not match authenticated peer")
 
         if op in (codec.OP_WEB_OPEN, codec.OP_WEB_PATCH, codec.OP_WEB_ACTION,
                   codec.OP_WEB_PATCH_EX):
@@ -317,6 +334,22 @@ class StateEngine:
                 return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
                                     node_id=page_entry.node_id, page_id=page,
                                     detail="action not registered by template")
+            else:
+                action_profile = template.action_profiles.get(decoded["btn_id"], "opaque-arg-v1")
+                if action_profile == "anycast-action-v1":
+                    if not 1 <= decoded["sender_id"] <= 0xFEFF:
+                        return self._result(ApplyResult.DROP_BAD_ID, op,
+                                            node_id=decoded["sender_id"], page_id=page,
+                                            detail="Anycast sender must be a unicast node ID")
+                    anycast_dst = int.from_bytes(decoded["arg_bytes"][:2], "big")
+                    if not 0xFF00 <= anycast_dst <= 0xFFFE:
+                        return self._result(ApplyResult.DROP_BAD_ID, op,
+                                            node_id=decoded["sender_id"], page_id=page,
+                                            detail="Anycast destination is outside the service-ID range")
+                    if anycast_dst not in self.anycast_services:
+                        return self._result(ApplyResult.DROP_PREREQ_MISMATCH, op,
+                                            node_id=decoded["sender_id"], page_id=page,
+                                            detail="no local Anycast service handler is registered")
 
         # Gate 3 — Lease validation and mutation. Only establishment frames renew.
         if op == codec.OP_HELLO:
@@ -457,10 +490,24 @@ class StateEngine:
                                 page_id=page, slot_id=decoded["slot_id"], value=value)
 
         if op == codec.OP_WEB_ACTION:
+            template = self.templates[page_entry.template_id]
+            action_profile = template.action_profiles.get(decoded["btn_id"], "opaque-arg-v1")
+            if action_profile == "anycast-action-v1":
+                value = {
+                    "action_profile": action_profile,
+                    "action_id": decoded["btn_id"],
+                    "sender_id": decoded["sender_id"],
+                    "anycast_dst_id": int.from_bytes(decoded["arg_bytes"][:2], "big"),
+                    "sub_arg": decoded["arg_bytes"][2:8],
+                }
+            else:
+                value = {
+                    "action_profile": "opaque-arg-v1",
+                    "action_id": decoded["btn_id"],
+                    "sender_id": decoded["sender_id"],
+                    "args": decoded["arg_bytes"],
+                }
             return self._result(ApplyResult.APPLIED, op, node_id=page_entry.node_id,
-                                page_id=page,
-                                value={"action_id": decoded["btn_id"],
-                                       "sender_id": decoded["sender_id"],
-                                       "args": decoded["arg_bytes"]})
+                                page_id=page, value=value)
 
         return self._result(ApplyResult.DROP_MALFORMED, op)

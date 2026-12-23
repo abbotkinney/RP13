@@ -1,0 +1,98 @@
+{
+  "schema": "rlink.transport-registry.v1",
+  "status": "initial-proposal",
+  "transports": [
+    {
+      "id": 1,
+      "name": "meshtastic",
+      "adapter": "meshtastic",
+      "medium": "lora-radio-via-meshtastic-node",
+      "status": "adapter-contract"
+    },
+    {
+      "id": 2,
+      "name": "reticulum-rnode",
+      "adapter": "reticulum_rnode",
+      "medium": "lora-radio-via-rnode",
+      "status": "adapter-contract"
+    },
+    {
+      "id": 3,
+      "name": "direct-sx126x",
+      "adapter": "direct_sx126x",
+      "medium": "lora-radio-direct",
+      "status": "future-adapter"
+    },
+    {
+      "id": 4,
+      "name": "wifi-aware",
+      "adapter": "wifi_aware",
+      "medium": "wifi-direct",
+      "status": "planned"
+    },
+    {
+      "id": 5,
+      "name": "wifi-ip",
+      "adapter": "wifi_ip",
+      "medium": "wifi",
+      "status": "planned"
+    },
+    {
+      "id": 6,
+      "name": "ethernet-ip",
+      "adapter": "ethernet_ip",
+      "medium": "ethernet",
+      "status": "planned"
+    },
+    {
+      "id": 7,
+      "name": "chirp-bridge-local",
+      "adapter": "chirp_local",
+      "medium": "local-ipc-or-loopback",
+      "status": "reference-integration"
+    },
+    {
+      "id": 8,
+      "name": "websocket-ip",
+      "adapter": "websocket",
+      "medium": "ip",
+      "status": "planned"
+    },
+    {
+      "id": 9,
+      "name": "store-forward",
+      "adapter": "custody_queue",
+      "medium": "logical-overlay",
+      "status": "planned"
+    },
+    {
+      "id": 10,
+      "name": "meshcore",
+      "adapter": "venice_meshcore_ble",
+      "medium": "lora-radio-via-meshcore-node",
+      "status": "venice-state-machine-integrated"
+    },
+    {
+      "id": 11,
+      "name": "ham-kiss",
+      "adapter": "ham_kiss",
+      "medium": "amateur-radio-via-kiss-tnc",
+      "status": "optional-authorized-gateway"
+    },
+    {
+      "id": 12,
+      "name": "wireguard-gateway",
+      "adapter": "wireguard_gateway",
+      "medium": "authenticated-ip-overlay",
+      "status": "gateway-overlay"
+    }
+  ],
+  "rules": [
+    "IDs are provisional and must be reconciled with the RP13 registry before wire use.",
+    "Transport IDs identify adapter families, not radio bands or node identities.",
+    "A transport may be disabled by policy even when the adapter is compiled in.",
+    "MeshCore channel datagrams are channel-flooded by the native stack; node-unicast capability must be queried, never assumed.",
+    "Ham/KISS is a distinct plaintext amateur-radio domain and is not bridged to private encrypted networks.",
+    "WireGuard is a gateway overlay, not a LoRa PHY or second radio MAC."
+  ]
+}

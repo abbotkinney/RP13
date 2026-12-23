@@ -2,9 +2,7 @@ name: RP-13 Conformance & Firmware CI
 
 on:
   push:
-    branches: [main, lweb13-v1-open-join]
   pull_request:
-
 permissions:
   contents: read
 

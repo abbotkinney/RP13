@@ -1,16 +1,16 @@
 # RP13 Compatibility Boundary with RP13E and R-LINK
 
-**Status:** documentation-only integration boundary. No RP13 wire changes.
+**Status:** documentation-only integration boundary. No RP13 v1 wire changes.
 
 ## RP13 remains the smallest legacy format
 
-RP13 remains exactly the existing 13-byte Reverse-Pointer frame. Its current opcode/mode meanings, byte offsets, anchor tables, dictionary semantics and generated assets remain owned by this repository and its SPEC.md.
+RP13 remains exactly the existing 13-byte Reverse-Pointer frame. Its current opcode/mode meanings, byte offsets, anchor tables, dictionary semantics and generated assets remain owned by the RP13 system repository.
 
-RP13 v1 does not provide native authentication, encryption, integrity protection, replay defense, acknowledgement or retransmission. A node ID in the frame is not cryptographic identity. Do not use raw RP13 over an untrusted/shared network for privileged or sensitive operations.
+RP13 v1 does not provide native authentication, encryption, integrity protection, replay defense, acknowledgement or retransmission. A node ID in the frame is not cryptographic identity. Do not use a raw RP13 frame over an untrusted/shared network for privileged or sensitive operations.
 
 ## R-LINK integration
 
-R-LINK consumes RP13 frames through a compatibility adapter. It may:
+R-LINK is vendored under rlink/ in the RP13 system repository. It consumes RP13 frames through a compatibility adapter; Reticulum is the first selected Phase 2 carrier. It may:
 - validate the exact 13-byte length and existing mode-specific constraints;
 - resolve pointers using the matching local RP13 tables;
 - preserve the original 13 bytes as an opaque application frame when relaying;
@@ -22,18 +22,22 @@ It must not:
 - repurpose a mode/opcode;
 - treat a node ID as proof of identity;
 - silently truncate or reinterpret pointer fields;
-- claim RP13 v1 is authenticated because it is carried by an R-LINK process.
+- claim RP13 v1 is authenticated merely because it is carried by an R-LINK process.
 
-## RP13E boundary
+## RP13E protected-profile boundary
 
-RP13E is a separate repository/profile. RP13E may wrap an unchanged RP13-format inner frame with a separately versioned security envelope. RP13E peer policy, key tables, replay state and anti-downgrade rules do not become RP13 v1 requirements.
+RP13E names the protected admission profile inside the single UnifiedRP13Engine. It is not a second engine, runtime, or service authority. The historical rp13e repository is retained as experimental source history and a pinned source while useful security code is reviewed and ported into the RP13 system repository.
 
-A peer explicitly provisioned to require RP13E must reject a raw legacy frame from that peer at the RP13E admission boundary. This policy must not be implemented by changing the RP13 v1 frame itself.
+The protected profile may wrap an unchanged 13-byte RP13 core with a separately versioned security envelope. That envelope is not currently a ratified wire format. The 42/43-byte experiment in RP13 PR #36 is draft, non-normative, and parked; the older 19-byte x256 experiment is also non-normative and uses a 3-byte authentication tag. Neither is the Phase 1 server ingress path.
 
-## Cross-repository conformance
+Protected-profile peer policy, key epochs, replay state, revocation and anti-downgrade checks are enforced at the protected admission boundary. They do not alter the semantics or byte layout of bare RP13 v1. A peer explicitly provisioned to require the protected profile must reject a raw legacy frame from that peer; there is no silent fallback to v1. Profile selection must be explicit and must not be inferred from payload length.
 
-Shared vectors must identify the exact protocol and profile. RP13 CI remains responsible for its own 13-byte codec and receiver tests. RP13E CI owns RP13E wrapper, authentication, replay, policy and adapter tests. An umbrella check may compare explicitly shared vectors but must not merge protocol source trees or generated headers.
+## Cross-component conformance
+
+The RP13 system repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher and the Phase 1 L-Web server. CI checks the vendored Phonecian Ed25519 trust-root crate and vendored Hark Codex profile registry. R-LINK source is now vendored and built/tested in this system repository. Its collector routes still need to be mounted into the single L-Web server. MNP remains a Phase 2 integration target; its daemon must be merged or pinned to an exact revision and tested through system-repository CI.
+
+Shared vectors must identify the exact protocol and profile. Base RP13 vectors test the unchanged 13-byte core. Protected-profile vectors test the explicit protected admission path. Cross-component tests must not merge divergent source histories or treat a passing unit test as physical-link verification.
 
 ## Security posture
 
-RP13 remains useful for compact pointer-based exchange in trusted labs or when protected by an independently authenticated transport. Semi-public enrollment, untrusted relay and privileged worker execution require a stronger authenticated profile outside this 13-byte legacy frame.
+A bare RP13 v1 frame remains plaintext and unauthenticated. The Phase 1 server currently authenticates the RP13 frame through the existing RPJ/1 per-node HMAC envelope; the Phonecian Ed25519 signature protects the returned resource manifest. These are distinct operations and do not make the bare RP13 frame intrinsically authenticated. Physical-link and field validation remain outstanding.

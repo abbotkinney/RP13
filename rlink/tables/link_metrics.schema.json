@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rlink.link-metrics.v1",
+  "title": "R-LINK link observation",
+  "type": "object",
+  "required": ["interface_id", "observed_at_ms", "measurement_source"],
+  "properties": {
+    "interface_id": {"type": "integer", "minimum": 0},
+    "observed_at_ms": {"type": "integer", "minimum": 0},
+    "measurement_source": {"type": "string", "minLength": 1},
+    "rssi_dbm": {"type": ["number", "null"]},
+    "snr_db": {"type": ["number", "null"]},
+    "latency_ms": {"type": ["integer", "null"], "minimum": 0},
+    "delivery_success_ppm": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000},
+    "loss_ppm": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000},
+    "airtime_us": {"type": ["integer", "null"], "minimum": 0},
+    "queue_depth_packets": {"type": ["integer", "null"], "minimum": 0},
+    "congestion_ppm": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000},
+    "energy_cost_mj": {"type": ["integer", "null"], "minimum": 0},
+    "sample_count": {"type": ["integer", "null"], "minimum": 1},
+    "confidence_permille": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000}
+  },
+  "additionalProperties": false
+}

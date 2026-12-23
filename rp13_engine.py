@@ -1,8 +1,10 @@
 """Unified RP13 runtime facade.
 
-Generation-2 RP13 v1 is the implemented wire profile. RP13E is a separate,
-explicitly selected protected-profile extension point. No speculative 19-byte
-format is accepted by default and no failed protected frame falls back to v1.
+Generation-2 RP13 v1 is the implemented wire profile. RP13E names the
+protected-profile slot inside this same UnifiedRP13Engine; it is not a second
+engine or runtime. The slot remains fail-closed until a reviewed implementation
+is registered. No speculative 19-byte format is accepted by default and no
+failed protected frame falls back to v1.
 """
 from __future__ import annotations
 
@@ -38,6 +40,7 @@ class EngineResult:
     outcome: ApplyOutcome | None = None
     protected_result: Any = None
     mnp: dict | None = None
+    service_result: Any = None
 
 
 class UnifiedRP13Engine:
@@ -59,17 +62,26 @@ class UnifiedRP13Engine:
         )
         self._protected: dict[str, ProtectedProfileAdapter] = {}
         self._minimum_profile: dict[int, str] = {}
+        self._anycast_handlers: dict[int, Any] = {}
 
     @property
     def anchor_hash(self) -> int:
         return self.state.anchor_hash
 
     def register_template(self, template_id: int, slots=(), actions=(),
-                          slot_encodings=None, dictionary_id: str | None = None) -> None:
+                          slot_encodings=None, dictionary_id: str | None = None,
+                          action_profiles=None) -> None:
         self.state.register_template(
             template_id, slots=slots, actions=actions,
             slot_encodings=slot_encodings, dictionary_id=dictionary_id,
+            action_profiles=action_profiles,
         )
+
+    def register_anycast_service(self, service_id: int, handler) -> None:
+        if not callable(handler):
+            raise TypeError("Anycast service handler must be callable")
+        self.state.register_anycast_service(service_id)
+        self._anycast_handlers[service_id] = handler
 
     def register_dictionary(self, dictionary_id: str, dictionary: Any) -> None:
         self.state.register_dictionary(dictionary_id, dictionary)
@@ -144,6 +156,29 @@ class UnifiedRP13Engine:
             if (raw[0] >> 6) != codec.VERSION_V1:
                 return EngineResult(profile, False, "unsupported_v1_version")
             outcome = self.state.apply_frame(raw, now_ms, peer_context)
+            if (outcome.applied and outcome.opcode == codec.OP_WEB_ACTION
+                    and isinstance(outcome.value, dict)
+                    and outcome.value.get("action_profile") == "anycast-action-v1"):
+                service_id = outcome.value["anycast_dst_id"]
+                handler = self._anycast_handlers.get(service_id)
+                if handler is None:
+                    return EngineResult(profile, False, "service_handler_not_installed",
+                                        outcome=outcome, mnp=mnp)
+                try:
+                    service_result = handler(
+                        sender_id=outcome.value["sender_id"],
+                        service_id=service_id,
+                        sub_arg=outcome.value["sub_arg"],
+                        page_id=outcome.page_id,
+                        action_id=outcome.value["action_id"],
+                        frame=raw,
+                    )
+                except Exception:
+                    return EngineResult(profile, False, "service_dispatch_failed",
+                                        outcome=outcome, mnp=mnp)
+                return EngineResult(profile, True, outcome.reason.value,
+                                    outcome=outcome, mnp=mnp,
+                                    service_result=service_result)
             return EngineResult(
                 profile, outcome.applied, outcome.reason.value,
                 outcome=outcome, mnp=mnp
