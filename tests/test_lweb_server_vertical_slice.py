@@ -2,20 +2,21 @@ import base64
 import hashlib
 import http.client
 import json
+import os
+import signal
+import socket
+import subprocess
+import sys
 import tempfile
-import threading
 import time
 import unittest
-from http.server import HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
 import rp13_codec as codec
 import rp13_rpj
 from lsi1 import decode_bytes_field
-from nozzle_v2 import NozzleV2
 from phonecian_resource_signing import PhonecianResourceSigner
-from rp13_rpj_server import Gateway, make_handler
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,54 +25,114 @@ ROOT = Path(__file__).resolve().parents[1]
 class LWebServerVerticalSliceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
         self.keys = {100: b"h" * 32, 10: b"p" * 32, 11: b"q" * 32}
-        self.gateway = Gateway(
-            codec.pack_anchor(340000000, -1184000000),
-            self.keys,
-            resource_root=Path(self.temp.name) / "resources",
-            resource_signing_seed=b"r" * 32,
-            game_profile_path=ROOT / "game_profile_v1.json",
-            service_callers={0xFF01: {10}},
-            nozzle=NozzleV2(),
+        self.seed = b"r" * 32
+        self.anchors_path = self.root / "anchors.bin"
+        self.anchors_path.write_bytes(codec.pack_anchor(340000000, -1184000000))
+        self.resource_root = self.root / "resources"
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        self.process = None
+        self.conn = None
+        self.start_server()
+
+    def start_server(self, nozzle_off=False):
+        env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["RPJ_KEYS_JSON"] = json.dumps(
+            {str(node): key.hex() for node, key in self.keys.items()}
         )
-        self.server = HTTPServer(("127.0.0.1", 0), make_handler(self.gateway))
-        self.server.gateway = self.gateway
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        self.conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        env["LWEB_RESOURCE_SIGNING_SEED_HEX"] = self.seed.hex()
+        env["LWEB_SERVICE_CALLERS_JSON"] = json.dumps({"0xFF01": [10]})
+        args = [
+            sys.executable,
+            str(ROOT / "lweb_server.py"),
+            "--anchors", str(self.anchors_path),
+            "--host", "127.0.0.1",
+            "--port", str(self.port),
+            "--resource-root", str(self.resource_root),
+            "--game-profile", str(ROOT / "game_profile_v1.json"),
+        ]
+        if nozzle_off:
+            args.append("--nozzle-off")
+        self.process = subprocess.Popen(
+            args,
+            cwd=ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                _, stderr = self.process.communicate(timeout=1)
+                self.fail(f"L-Web server exited during startup: {stderr}")
+            try:
+                with socket.create_connection(("127.0.0.1", self.port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            self.stop_server()
+            self.fail("L-Web server did not begin listening within 10 seconds")
+        self.conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+
+    def stop_server(self):
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+        if self.process is not None:
+            if self.process.poll() is None:
+                self.process.send_signal(signal.SIGINT)
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.terminate()
+                    self.process.wait(timeout=5)
+            self.process = None
 
     def tearDown(self):
-        self.conn.close()
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-        self.gateway.close()
+        self.stop_server()
         self.temp.cleanup()
 
     def post_frame(self, frame, node_id):
         now = int(time.time())
         envelope = rp13_rpj.sign_envelope(
-            timestamp=now, node_id=node_id, frames=[frame],
-            key=self.keys[node_id], expires_at=now + 120,
+            timestamp=now,
+            node_id=node_id,
+            frames=[frame],
+            key=self.keys[node_id],
+            expires_at=now + 120,
         )
         self.conn.request(
-            "POST", "/v1/frames", body=json.dumps(envelope),
+            "POST",
+            "/v1/frames",
+            body=json.dumps(envelope),
             headers={"Content-Type": "application/json"},
         )
         response = self.conn.getresponse()
         raw = response.read()
         return response.status, json.loads(raw) if raw else {}
 
-    def test_authenticated_13_byte_anycast_returns_signed_games_resource_through_nozzle(self):
+    def get_health(self):
+        self.conn.request("GET", "/v1/health")
+        response = self.conn.getresponse()
+        raw = response.read()
+        self.assertEqual(response.status, 200)
+        return json.loads(raw)
+
+    def test_server_process_authenticates_anycast_and_returns_signed_resource_through_nozzle(self):
         open_frame = codec.pack_web_open(1, 250, 100, 0, 0, "gateway")
         self.assertEqual(len(open_frame), 13)
         status, opened = self.post_frame(open_frame, 100)
         self.assertEqual(status, 202)
         self.assertEqual(opened["results"][0]["r"], "APPLIED")
 
-        action_frame = codec.pack_web_action(
-            1, 1, 10, arg=b"\xff\x01games\x00",
-        )
+        action_frame = codec.pack_web_action(1, 1, 10, arg=b"\xff\x01games\x00")
         self.assertEqual(len(action_frame), 13)
         status, response = self.post_frame(action_frame, 10)
         self.assertEqual(status, 202)
@@ -101,15 +162,20 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
             signature=signature,
         )
         self.assertTrue(PhonecianResourceSigner.verify_manifest(manifest))
-        self.assertEqual(resource_json["signature_profile"],
-                         "PHONECIAN-OSCAR-RESOURCE-MANIFEST-V1")
+        self.assertEqual(
+            resource_json["signature_profile"],
+            "PHONECIAN-OSCAR-RESOURCE-MANIFEST-V1",
+        )
 
-        nozzle = self.gateway.nozzle.snapshot()["identities"]
+        health = self.get_health()
+        nozzle = health["nozzle"]["identities"]
         self.assertEqual(nozzle["10"]["ingress_frames"], 1)
         self.assertEqual(nozzle["10"]["egress_frames"], 1)
         self.assertEqual(nozzle["100"]["ingress_frames"], 1)
         self.assertEqual(nozzle["100"]["egress_frames"], 1)
-        self.assertEqual(self.gateway.nozzle.snapshot()["enabled"], True)
+        self.assertTrue(health["nozzle"]["enabled"])
+        self.assertEqual(health["resource_library"], "ready")
+        self.assertIsNone(self.process.poll(), "server process must remain alive after the exchange")
 
     def test_service_dispatch_denies_unlisted_authenticated_caller(self):
         open_frame = codec.pack_web_open(1, 250, 100, 0, 0, "gateway")
@@ -117,14 +183,19 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
         action_frame = codec.pack_web_action(1, 1, 11, arg=b"\xff\x01games\x00")
         status, response = self.post_frame(action_frame, 11)
         self.assertEqual(status, 202)
-        self.assertEqual(response["results"][0]["service_result"]["status"], "PERMISSION_DENIED")
+        self.assertEqual(
+            response["results"][0]["service_result"]["status"],
+            "PERMISSION_DENIED",
+        )
 
-    def test_nozzle_master_off_switch_blocks_ingress(self):
-        self.gateway.nozzle.set_enabled(False)
+    def test_nozzle_master_off_switch_blocks_ingress_in_running_server_process(self):
+        self.stop_server()
+        self.start_server(nozzle_off=True)
         frame = codec.pack_hello(100, codec.CAP_WEB, 0, 1)
         status, response = self.post_frame(frame, 100)
         self.assertEqual(status, 429)
         self.assertEqual(response, {})
+        self.assertIsNone(self.process.poll())
 
 
 if __name__ == "__main__":
