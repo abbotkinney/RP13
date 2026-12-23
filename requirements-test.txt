@@ -1,2 +1,3 @@
 -r requirements-fax.txt
 pytest>=8
+cryptography>=42.0.0
