@@ -43,3 +43,7 @@ Section 12 remains frozen until the Phase 2 physical-link gate passes.
 ## NixOS microVM evaluation
 
 The repository now contains a pinned NixOS/microvm.nix flake. CI builds the NixOS system closure and the microVM runner on every push and pull request. The VM service remains stopped until `/etc/lweb/secrets.env` is provisioned; it must contain the RPJ node keyring, the Ed25519 resource-signing seed, and the explicit Anycast caller allowlist. This is an image/runner build check, not a boot or hardware test.
+
+## HELLO_ECHO / Codex boundary
+
+Codex byte `0x4D` is assigned exclusively to `mnp/1` semantic import. No signed `HELLO_ECHO` opcode or Codex profile is assigned; HELLO_ECHO remains held for RFC-owner review. The Phase 1 server does not implement it. CI checks the pinned Codex registry so this value cannot be reused accidentally.
