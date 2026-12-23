@@ -163,6 +163,23 @@ class UnifiedRP13Engine:
         ):
             return EngineResult(profile, False, "protected_identity_binding_failed")
 
+        decoded = codec.decode(admitted.inner_frame, strict=False)
+        if decoded is None:
+            return EngineResult(profile, False, "protected_inner_frame_invalid")
+        claimed_node = decoded.get("node_id")
+        if claimed_node is not None and claimed_node != admitted.peer_id:
+            return EngineResult(profile, False, "protected_sender_identity_mismatch")
+        if decoded["opcode"] == codec.OP_WEB_ACTION:
+            if decoded["sender_id"] != admitted.peer_id:
+                return EngineResult(profile, False, "protected_sender_identity_mismatch")
+        if decoded["opcode"] in (codec.OP_WEB_PATCH, codec.OP_WEB_ACTION):
+            owners = [
+                page for page in self.state.pages.values()
+                if page.page_id == decoded["page_id"]
+            ]
+            if len(owners) != 1 or owners[0].node_id != admitted.peer_id:
+                return EngineResult(profile, False, "protected_page_owner_mismatch")
+
         # Authentication and replay admission precede the one canonical
         # semantic state machine. MNP remains metadata, not a second decoder.
         outcome = self.state.apply_frame(
