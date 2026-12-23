@@ -32,11 +32,11 @@ The RP13 repository now contains one server process and one end-to-end localhost
 1. RPJ/1 receives an envelope containing a canonical 13-byte RP13 frame.
 2. The existing per-node HMAC verifies ingress and binds the frame origin to the authenticated node ID.
 3. UnifiedRP13Engine admits WEB_OPEN and template-authorized WEB_ACTION frames; the action sender must match the authenticated peer.
-4. The template selects the Anycast action profile. The service address is 0xFF01; its bounded argument identifies the games resource.
+4. The template selects the Anycast action profile. The local Phase 1 test service address is 0xFF01 (not a global registry assignment); its bounded argument identifies the games resource.
 5. The engine dispatches to the minimal LSI-1 service manager (one descriptor, one service, one method).
 6. The handler resolves lweb://games/profile-v1.json through LWebResourceEngine and LWebResourceLibrary.
 7. The response contains the resource body and a Phonecian Ed25519 resource-manifest signature.
-8. Nozzle v2 meters pre-authentication shared ingress, authenticated per-node ingress/egress frame and byte budgets, and all HTTP responses. Its relay accounting API charges the original sender; a physical relay path is not yet connected.
+8. Nozzle v2 meters pre-authentication shared ingress, authenticated per-node ingress/egress frame and byte budgets, and all HTTP responses. Its initial budget values are local defaults, not normative quotas. Its relay accounting API charges the original sender; a physical relay path is not yet connected.
 
 The current frame-authentication operation is RPJ/1 HMAC. The resource-manifest signature is Phonecian Ed25519. These are distinct operations. This server path does not claim that a bare RP13 v1 frame is intrinsically authenticated.
 
