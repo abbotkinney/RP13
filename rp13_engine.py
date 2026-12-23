@@ -7,37 +7,28 @@ format is accepted by default and no failed protected frame falls back to v1.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 import rp13_codec as codec
 from rp13_state_engine import ApplyOutcome, StateEngine
+from rp13_protected_profile import (
+    AuthenticatedFrame,
+    ProtectedSession,
+    RP13EAdapter,
+)
 
 
 PROFILE_RP13_V1 = "rp13-v1"
 PROFILE_RP13E = "rp13e"
 
 
-class ProtectedProfileAdapter(Protocol):
-    """Deployment-supplied authenticated profile implementation.
-
-    Implementations MUST authenticate, enforce replay/epoch/revocation policy,
-    and only then apply the decoded semantic operation. This repository does
-    not pretend the experimental RP13E envelope drafts meet that contract.
-    """
-
-    def verify_and_process(self, frame: bytes, peer_context: Any) -> Any:
-        """Return a result only after successful authentication and admission."""
-        ...
-
-
-@dataclass(frozen=True)
+ @dataclass(frozen=True)
 class EngineResult:
     profile: str
     accepted: bool
     reason: str
     outcome: ApplyOutcome | None = None
-    protected_result: Any = None
-    mnp: dict | None = None
+    protected_result: AuthenticatedFrame | None = None
 
 
 class UnifiedRP13Engine:
@@ -57,7 +48,7 @@ class UnifiedRP13Engine:
             peer_lease_ms=peer_lease_ms,
             page_lease_ms=page_lease_ms,
         )
-        self._protected: dict[str, ProtectedProfileAdapter] = {}
+        self._protected: dict[str, RP13EAdapter] = {}
         self._minimum_profile: dict[int, str] = {}
 
     @property
@@ -78,10 +69,12 @@ class UnifiedRP13Engine:
         self.state.install_fax_baseline(peer_id, baseline)
 
     def register_protected_profile(
-        self, profile_id: str, adapter: ProtectedProfileAdapter
+        self, profile_id: str, adapter: RP13EAdapter
     ) -> None:
         if profile_id != PROFILE_RP13E:
             raise ValueError("only the reserved rp13e extension point is supported")
+        if not callable(getattr(adapter, "verify_and_admit", None)):
+            raise TypeError("protected adapter must implement verify_and_admit")
         self._protected[profile_id] = adapter
 
     def require_profile(self, peer_id: int, minimum_profile: str) -> None:
@@ -119,47 +112,52 @@ class UnifiedRP13Engine:
         if not isinstance(frame, (bytes, bytearray, memoryview)):
             return EngineResult(profile, False, "malformed_frame")
         raw = bytes(frame)
-        peer_id = self._peer_id(peer_context)
-        minimum = self._minimum_profile.get(peer_id, PROFILE_RP13_V1)
+        if isinstance(peer_context, ProtectedSession):
+            peer_id = peer_context.peer_id
+            minimum = peer_context.minimum_profile
+            if not peer_context.active:
+                return EngineResult(profile, False, "protected_session_inactive")
+        else:
+            peer_id = self._peer_id(peer_context)
+            minimum = self._minimum_profile.get(peer_id, PROFILE_RP13_V1)
         if profile not in self._PROFILE_RANK:
             return EngineResult(profile, False, "unknown_profile")
         if self._PROFILE_RANK[profile] < self._PROFILE_RANK[minimum]:
             return EngineResult(profile, False, "profile_below_peer_minimum")
 
         if profile == PROFILE_RP13_V1:
-            mnp = None
-            if len(raw) == codec.MNP_FRAME_SIZE:
-                decoded = codec.decode_mnp(raw, strict=False)
-                if decoded is None:
-                    return EngineResult(profile, False, "malformed_rp13_mnp_frame")
-                mnp = {
-                    "bridge": decoded["mnp_bridge"],
-                    "verb": decoded["mnp_verb"],
-                    "polarity": decoded["mnp_polarity"],
-                    "context": decoded["mnp_context"],
-                }
-                raw = raw[:codec.FRAME_SIZE]
-            elif len(raw) != codec.FRAME_SIZE:
+            if len(raw) != codec.FRAME_SIZE:
                 return EngineResult(profile, False, "invalid_v1_frame_length")
             if (raw[0] >> 6) != codec.VERSION_V1:
                 return EngineResult(profile, False, "unsupported_v1_version")
             outcome = self.state.apply_frame(raw, now_ms, peer_context)
             return EngineResult(
-                profile, outcome.applied, outcome.reason.value,
-                outcome=outcome, mnp=mnp
+                profile, outcome.applied, outcome.reason.value, outcome=outcome
             )
 
+        if not isinstance(peer_context, ProtectedSession):
+            return EngineResult(profile, False, "protected_session_required")
         adapter = self._protected.get(profile)
         if adapter is None:
             return EngineResult(profile, False, "protected_profile_not_installed")
         try:
-            result = adapter.verify_and_process(raw, peer_context)
+            admitted = adapter.verify_and_admit(raw, peer_context)
         except Exception:
             # Fail closed. Do not leak parser/authentication internals to callers.
             return EngineResult(profile, False, "protected_profile_rejected")
-        if result is None or result is False:
+        if not isinstance(admitted, AuthenticatedFrame):
             return EngineResult(profile, False, "protected_profile_rejected")
-        return EngineResult(profile, True, "accepted", protected_result=result)
+        if (admitted.peer_id != peer_context.peer_id
+                or admitted.local_id != peer_context.local_id
+                or admitted.key_epoch != peer_context.key_epoch):
+            return EngineResult(profile, False, "protected_identity_binding_failed")
+        outcome = self.state.apply_frame(
+            admitted.inner_frame, now_ms, {"node_id": admitted.peer_id}
+        )
+        return EngineResult(
+            profile, outcome.applied, outcome.reason.value,
+            outcome=outcome, protected_result=admitted, mnp=admitted.mnp
+        )
 
     def snapshot(self) -> dict:
         """Return the deterministic semantic state owned by the CPU reference."""
