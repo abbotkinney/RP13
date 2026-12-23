@@ -2,32 +2,7 @@ name: LWeb Android Node
 
 on:
   push:
-    branches: [main]
-    paths:
-      - "android/**"
-      - "lweb_resource_engine.py"
-      - "lweb_resource_library.py"
-      - "rp13_codec.py"
-      - "rp13_engine.py"
-      - "rp13_state_engine.py"
-      - "lweb_map_runtime.py"
-      - "gen_anchors.py"
-      - "tests/test_android_map_host.py"
-      - ".github/workflows/android.yml"
   pull_request:
-    paths:
-      - "android/**"
-      - "lweb_resource_engine.py"
-      - "lweb_resource_library.py"
-      - "rp13_codec.py"
-      - "rp13_engine.py"
-      - "rp13_state_engine.py"
-      - "lweb_map_runtime.py"
-      - "gen_anchors.py"
-      - "tests/test_android_map_host.py"
-      - ".github/workflows/android.yml"
-  workflow_dispatch:
-
 permissions:
   contents: read
 
