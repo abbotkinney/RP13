@@ -67,8 +67,9 @@ class UnifiedRP13Engine:
     def register_protected_profile(self, profile_id: str, adapter: Any) -> None:
         if profile_id != PROFILE_RP13E:
             raise ValueError("only the reserved rp13e profile is supported")
-        if not callable(getattr(adapter, "verify_and_admit", None)):
-            raise TypeError("protected adapter must implement verify_and_admit")
+        from rp13_protected_profile import RP13EAdapter
+        if not isinstance(adapter, RP13EAdapter):
+            raise TypeError("rp13e requires the concrete authenticated RP13EAdapter")
         self._protected[profile_id] = adapter
 
     def require_profile(self, peer_id: int, minimum_profile: str) -> None:
