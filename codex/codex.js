@@ -13,7 +13,7 @@ export function makeCodex(table) {
       if (!p || p.kind === "pad" || p.kind === "reserved") throw Error(`not an item profile: ${id}`);
       out.push(p.byte);
       if (p.kind === "fixed") { if (payload.length !== p.length) throw Error(`${id} payload must be ${p.length} bytes`); }
-      else { if (!(payload.length > 0 && payload.length <= p.max_length)) throw Error(`${id} payload must be 1..${p.max_length} bytes`); out.push(payload.length >> 8, payload.length & 255); }
+      else { const min = p.min_length ?? 1; if (!(payload.length >= min && payload.length <= p.max_length)) throw Error(`${id} payload must be ${min}..${p.max_length} bytes`); out.push(payload.length >> 8, payload.length & 255); }
       out.push(...payload);
     }
     if (padTo !== null) { if (out.length > padTo) throw Error("batch is larger than padTo"); while (out.length < padTo) out.push(0); }
@@ -35,7 +35,8 @@ export function makeCodex(table) {
       else {
         if (i + 3 > b.length) return Object.assign(d, { error: "TRUNCATED", offset: i });
         n = (b[i + 1] << 8) | b[i + 2]; start = i + 3;
-        if (!(n > 0 && n <= p.max_length)) return Object.assign(d, { error: "BAD_LENGTH", offset: i });
+        const min = p.min_length ?? 1;
+        if (!(n >= min && n <= p.max_length)) return Object.assign(d, { error: "BAD_LENGTH", offset: i });
       }
       if (start + n > b.length) return Object.assign(d, { error: "TRUNCATED", offset: i });
       d.items.push({ profile: p.id, payload: b.slice(start, start + n) });
