@@ -11,7 +11,7 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
-      pythonEnv = pkgs.python3.withPackages (ps: [ ps.pynacl ]);
+      pythonEnv = pkgs.python3.withPackages (ps: [ ps.pynacl ps.cryptography ]);
 
       lwebApp = pkgs.stdenvNoCC.mkDerivation {
         pname = "lweb-server";
@@ -28,6 +28,7 @@
           mkdir -p $out/lib/lweb $out/bin
           cp *.py game_profile_v1.json anchors.bin $out/lib/lweb/
           cp -r rlink $out/lib/lweb/
+          cp -r mnp $out/lib/lweb/
           makeWrapper ${pythonEnv}/bin/python $out/bin/lweb-server \
             --set PYTHONPATH "$out/lib/lweb" \
             --add-flags "$out/lib/lweb/lweb_server.py"
@@ -37,8 +38,10 @@
 
       lwebSystem = nixpkgs.lib.nixosSystem {
         inherit system;
+        specialArgs = { mnpSrc = ./mnp; };
         modules = [
           microvm.nixosModules.microvm
+          ./nix/mnp.nix
           ({ ... }: {
             networking.hostName = "lweb-server";
             networking.firewall.allowedTCPPorts = [ 8099 ];
@@ -91,13 +94,23 @@
           })
         ];
       };
+      lwebSystemMnpo = lwebSystem.extendModules {
+        modules = [ ({ ... }: { lweb.mnpo.enable = true; }) ];
+      };
+      lwebSystemWg = lwebSystem.extendModules {
+        modules = [ ({ ... }: { lweb.wireguard.enable = true; }) ];
+      };
     in
     {
       packages.${system}.lweb-server = lwebApp;
       nixosConfigurations.lwebServer = lwebSystem;
+      nixosConfigurations.lwebServerMnpo = lwebSystemMnpo;
+      nixosConfigurations.lwebServerWg = lwebSystemWg;
       checks.${system} = {
         nixos-system = lwebSystem.config.system.build.toplevel;
         microvm-runner = lwebSystem.config.microvm.declaredRunner;
+        nixos-mnpo-system = lwebSystemMnpo.config.system.build.toplevel;
+        nixos-wg-system = lwebSystemWg.config.system.build.toplevel;
       };
     };
 }

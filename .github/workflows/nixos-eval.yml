@@ -17,4 +17,4 @@ jobs:
       - name: Resolve pinned flake inputs
         run: nix flake lock
       - name: Evaluate and build the L-Web NixOS system and microVM runner
-        run: nix build --accept-flake-config .#checks.x86_64-linux.nixos-system .#checks.x86_64-linux.microvm-runner --no-link
+        run: nix build --accept-flake-config .#checks.x86_64-linux.nixos-system .#checks.x86_64-linux.microvm-runner .#checks.x86_64-linux.nixos-mnpo-system .#checks.x86_64-linux.nixos-wg-system --no-link

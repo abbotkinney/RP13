@@ -35,3 +35,8 @@ The next MNP/Sentinel/Crawlway code change requires the ratified source material
 5. The exact 36-symbol base alphabet, 72-symbol orientation/compound-bit construction, and canonical encoding vectors.
 
 Once those artifacts are available, implement them as adapters to the existing node lifecycle and RP-13/RPJ carriers. Do not add a new frame format or a parallel identity registry.
+
+
+## Transport boundary clarification
+
+The RP13 system repository now vendors the separate MNPO wire-v3 UDP transport under `mnp/`. It carries opaque 13- or 19-byte frames and does not implement MNP semantic records, group hydration, Sentinel membership, Crawlway policy, or the topology registry. Its v3-only transport must not be treated as ratification of those still-missing semantic contracts. The existing WireGuard NAT-punch link is also preserved as a separate, opt-in carrier; it is not the MNPO wire protocol. Neither daemon is enabled by default.
