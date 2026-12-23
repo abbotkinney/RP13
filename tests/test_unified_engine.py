@@ -119,6 +119,21 @@ class UnifiedEngineTests(unittest.TestCase):
         self.assertFalse(result.accepted)
         self.assertEqual(result.reason, "profile_below_peer_minimum")
 
+    def test_v1_downgrade_floor_uses_claimed_identity_when_context_missing(self):
+        self.engine.require_profile(7, PROFILE_RP13E)
+        hello = codec.pack_hello(7, 0, self.engine.anchor_hash, 1)
+        result = self.engine.process_frame(hello, now_ms=1000)
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.reason, "profile_below_peer_minimum")
+
+    def test_v1_claimed_identity_must_match_transport_context(self):
+        hello = codec.pack_hello(7, 0, self.engine.anchor_hash, 1)
+        result = self.engine.process_frame(
+            hello, now_ms=1000, peer_context={"node_id": 8}
+        )
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.reason, "v1_sender_identity_mismatch")
+
     def test_unknown_profile_is_rejected(self):
         result = self.engine.process_frame(
             bytes(13), now_ms=1000, profile="rp13-experimental"
