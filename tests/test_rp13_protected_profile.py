@@ -91,6 +91,15 @@ class ProtectedProfileTests(unittest.TestCase):
         with self.assertRaises(Exception):
             reopened.verify_and_admit(wire, self.receiver)
 
+    def test_unsigned_64_bit_counter_persists_without_sqlite_overflow(self):
+        from rp13_protected_profile import MAX_COUNTER
+        wire = seal_frame(self.hello, self.sender, MAX_COUNTER)
+        admitted = self.adapter.verify_and_admit(wire, self.receiver)
+        self.assertEqual(admitted.counter, MAX_COUNTER)
+        reopened = RP13EAdapter(SQLiteReplayStore(self.db_path))
+        with self.assertRaises(Exception):
+            reopened.verify_and_admit(wire, self.receiver)
+
     def test_out_of_order_counter_rejected(self):
         wire2 = seal_frame(self.hello, self.sender, 2)
         wire1 = seal_frame(self.hello, self.sender, 1)
