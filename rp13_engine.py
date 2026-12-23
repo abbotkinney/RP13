@@ -1,8 +1,10 @@
 """Unified RP13 runtime facade.
 
-Generation-2 RP13 v1 is the implemented wire profile. RP13E is a separate,
-explicitly selected protected-profile extension point. No speculative 19-byte
-format is accepted by default and no failed protected frame falls back to v1.
+Generation-2 RP13 v1 is the implemented wire profile. RP13E names the
+protected-profile slot inside this same UnifiedRP13Engine; it is not a second
+engine or runtime. The slot remains fail-closed until a reviewed implementation
+is registered. No speculative 19-byte format is accepted by default and no
+failed protected frame falls back to v1.
 """
 from __future__ import annotations
 
