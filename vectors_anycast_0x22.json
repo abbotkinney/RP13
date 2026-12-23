@@ -1,0 +1,38 @@
+{
+  "rfc_section": "12.5",
+  "profile": "anycast-action-v1",
+  "frame_length": 13,
+  "vectors": [
+    {
+      "name": "anycast_0x22_valid_gateway_ff01",
+      "action_profile": "anycast-action-v1",
+      "registered_services": ["ff01"],
+      "frame_hex": "220101000aff01776561746800",
+      "expected_result": "APPLIED",
+      "expected_anycast_dst": "ff01",
+      "expected_sender_id": 10,
+      "expected_sub_arg_hex": "776561746800"
+    },
+    {
+      "name": "anycast_0x22_reject_unicast_id_in_anycast_dst_slot",
+      "action_profile": "anycast-action-v1",
+      "registered_services": ["ff01"],
+      "frame_hex": "220101000a000b776561746800",
+      "expected_result": "DROP_BAD_ID"
+    },
+    {
+      "name": "anycast_0x22_reject_unregistered_service_ff03",
+      "action_profile": "anycast-action-v1",
+      "registered_services": ["ff01"],
+      "frame_hex": "220101000aff03776561746800",
+      "expected_result": "DROP_PREREQ_MISMATCH"
+    },
+    {
+      "name": "unicast_0x22_opaque_arg_unchanged_with_ff01_prefix",
+      "action_profile": "opaque-arg-v1",
+      "frame_hex": "220101000aff01776561746800",
+      "expected_result": "APPLIED",
+      "expected_opaque_arg_hex": "ff01776561746800"
+    }
+  ]
+}
