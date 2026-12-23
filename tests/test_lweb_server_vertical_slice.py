@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LWebServerVerticalSliceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.keys = {100: b"h" * 32, 10: b"p" * 32}
+        self.keys = {100: b"h" * 32, 10: b"p" * 32, 11: b"q" * 32}
         self.gateway = Gateway(
             codec.pack_anchor(340000000, -1184000000),
             self.keys,
