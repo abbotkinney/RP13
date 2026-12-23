@@ -20,7 +20,7 @@ local anchors/dictionaries/templates, receiver admission, and state digest.
 - Routes RP13 v1 frames through the existing codec and StateEngine.
 - Exposes template, dictionary, and FAX-baseline provisioning.
 - Exposes deterministic semantic snapshots for cross-component tests.
-- Supports a separately registered protected-profile adapter boundary.
+- Supports a registered protected-profile adapter boundary within the same engine.
 - Allows a local per-peer minimum-profile rule to reject downgrade to v1.
 - Fails closed on unknown profiles, malformed frames, missing protected
   adapters, and protected-profile exceptions.
@@ -29,7 +29,7 @@ local anchors/dictionaries/templates, receiver admission, and state digest.
 
 The facade does **not** claim that RP13E is production-ready or that one of the
 experimental 19-byte proposals is canonical. The RFC0001 Generation-2 draft
-reserves version bits for a separately specified protected profile but does
+reserves version bits for a protected profile within this same engine, but does
 not specify its envelope, key establishment, nonce, tag, replay window,
 rotation, revocation, or downgrade behavior.
 
@@ -111,4 +111,4 @@ Canoe Browser is the client/presentation layer. It should call the Resource Engi
 
 ## Additional experimental evidence not adopted as protocol
 
-The RP13E branch `experiment/two-machine-conformance-v0.1` contains a separate-process receiver and two-machine tests for an experimental 19-byte x256 telemetry envelope (13-byte inner payload plus 6-byte tag). This is useful as a test-method reference for independent implementations, but it is not a ratified RP13E profile and is not merged into this RP13 Engine. The experiment branch is substantially diverged from RP13E main and must remain isolated until its security profile is reviewed.
+The RP13E branch `experiment/two-machine-conformance-v0.1` contains an independent-process receiver and two-machine tests for an experimental 19-byte x256 telemetry envelope (13-byte inner payload plus 6-byte tag). This is useful as a test-method reference for independent implementations, but it is not a ratified RP13E profile and is not merged into this RP13 Engine. The experiment branch is substantially diverged from RP13E main and must remain isolated until its security profile is reviewed.
