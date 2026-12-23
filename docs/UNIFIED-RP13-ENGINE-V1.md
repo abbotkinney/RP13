@@ -27,7 +27,7 @@ No outer protected-envelope length is normative. The 42/43-byte experiment in RP
 
 ## Phase 1 vertical slice
 
-The RP13 repository now contains one server process and one end-to-end localhost test path. It imports and reuses UnifiedRP13Engine, LWebResourceEngine, and LWebResourceLibrary.
+The RP13 repository now contains one server process and an end-to-end localhost test that launches the actual lweb_server.py entrypoint as a child process and verifies it remains alive. It imports and reuses UnifiedRP13Engine, LWebResourceEngine, and LWebResourceLibrary.
 
 1. RPJ/1 receives an envelope containing a canonical 13-byte RP13 frame.
 2. The existing per-node HMAC verifies ingress and binds the frame origin to the authenticated node ID.
