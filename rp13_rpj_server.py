@@ -24,6 +24,7 @@ from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatu
 from lweb_resource_library import LWebResourceLibrary
 from lsi1 import LSIServiceManager, build_phase1_descriptor, SERVICE_ID, METHOD_ID
 from nozzle_v2 import NozzleV2
+from rlink.gateway.collector_adapter import RLinkCollectorAdapter
 from phonecian_resource_signing import PhonecianResourceSigner, MAX_LEASE_TICKS
 
 
@@ -83,8 +84,10 @@ class Gateway:
         if resource_root is None:
             self._temporary_resource_root = tempfile.TemporaryDirectory(prefix="lweb-resource-library-")
             resource_root = self._temporary_resource_root.name
+        self.resource_root = Path(resource_root)
         self.resource_library = LWebResourceLibrary(resource_root)
         self.resource_engine = LWebResourceEngine(library=self.resource_library)
+        self.rlink_collector = RLinkCollectorAdapter(self)
         self.resource_signer = None
         self.service_manager = LSIServiceManager(
             build_phase1_descriptor(),
@@ -234,6 +237,9 @@ def make_handler(gateway: Gateway):
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if path == "/health" or path == "/" or path.startswith("/api/v1/"):
+                self.server.gateway.rlink_collector.dispatch(self, "GET")
+                return
             if path == "/v1/health":
                 self._json(200, {
                     "rpj": 1, "status": "ok", "unix_s": int(time.time()),
@@ -330,6 +336,9 @@ def make_handler(gateway: Gateway):
                 self._json(403, {"error": "origin_not_allowed"})
                 return
             path = urlparse(self.path).path
+            if path.startswith("/api/v1/"):
+                self.server.gateway.rlink_collector.dispatch(self, "POST")
+                return
             if path == "/v1/session":
                 self._issue_session()
                 return

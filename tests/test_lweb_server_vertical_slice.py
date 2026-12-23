@@ -47,6 +47,11 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
         )
         env["LWEB_RESOURCE_SIGNING_SEED_HEX"] = self.seed.hex()
         env["LWEB_SERVICE_CALLERS_JSON"] = json.dumps({"0xFF01": [10]})
+        env["RLINK_GATEWAY_NODE_IDS_JSON"] = json.dumps({"gw1": 100})
+        env["RLINK_GATEWAY_TOKEN_SHA256"] = json.dumps({
+            "gw1": hashlib.sha256(b"test-token").hexdigest()
+        })
+        env["RLINK_DB_PATH"] = str(self.root / "rlink.sqlite3")
         args = [
             sys.executable,
             str(ROOT / "lweb_server.py"),
@@ -182,6 +187,47 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
         self.assertTrue(health["nozzle"]["enabled"])
         self.assertEqual(health["resource_library"], "ready")
         self.assertIsNone(self.process.poll(), "server process must remain alive after the exchange")
+
+    def test_rlink_collector_is_mounted_in_same_server_and_charges_verified_node(self):
+        payload = {
+            "gateway": {
+                "gateway_id": "gw1",
+                "transport": "reticulum-rnode",
+                "label": "test-reticulum-gateway",
+            },
+            "nodes": [],
+            "channels": [],
+            "events": [],
+            "observations": [],
+        }
+        raw = json.dumps(payload).encode("utf-8")
+        self.conn.request(
+            "POST",
+            "/api/v1/gateways/gw1/events",
+            body=raw,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer test-token",
+            },
+        )
+        response = self.conn.getresponse()
+        result = json.loads(response.read())
+        self.assertEqual(response.status, 202)
+        self.assertEqual(result["gateway_id"], "gw1")
+
+        self.conn.request("GET", "/api/v1/snapshot")
+        snapshot_response = self.conn.getresponse()
+        snapshot = json.loads(snapshot_response.read())
+        self.assertEqual(snapshot_response.status, 200)
+        self.assertEqual(snapshot["gateways_online"], 1)
+
+        health = self.get_health()
+        nozzle = health["nozzle"]["identities"]
+        self.assertEqual(nozzle["100"]["ingress_frames"], 1)
+        self.assertEqual(nozzle["100"]["ingress_bytes"], len(raw))
+        self.assertEqual(nozzle["100"]["egress_frames"], 1)
+        self.assertIn("unauthenticated", nozzle)
+        self.assertIsNone(self.process.poll())
 
     def test_service_dispatch_denies_unlisted_authenticated_caller(self):
         open_frame = codec.pack_web_open(1, 250, 100, 0, 0, "gateway")
