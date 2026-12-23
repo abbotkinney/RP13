@@ -1,3 +1,4 @@
 websockets>=12
 pyserial>=3.5
 # Optional webcam input: opencv-python>=4.8
+cryptography>=42.0.0
