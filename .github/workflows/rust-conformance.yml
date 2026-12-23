@@ -21,7 +21,7 @@ jobs:
       - name: Check pinned Phonecian trust-root source
         run: |
           git clone https://github.com/abbotkinney/Phonecian-mirror-lab.git /tmp/phonecian
-          git -C /tmp/phonecian checkout 3013e264767781bddd102864a50cc42febc085ee
+          git -C /tmp/phonecian checkout 111da205587cc2b56a098622527c8ee958c4f9ef
           cd /tmp/phonecian
           cargo fmt --all -- --check
           cargo test --workspace --all-targets
