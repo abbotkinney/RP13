@@ -11,7 +11,7 @@ from typing import Any
 
 import rp13_codec as codec
 from rp13_state_engine import ApplyOutcome, StateEngine
-from rp13_protected_profile import AuthenticatedFrame, ProtectedSession, RP13EAdapter
+from rp13_protected_types import AuthenticatedFrame, ProtectedSession
 
 PROFILE_RP13_V1 = "rp13-v1"
 PROFILE_RP13E = "rp13e"
@@ -64,7 +64,7 @@ class UnifiedRP13Engine:
     def install_fax_baseline(self, peer_id: int, baseline: bytes) -> None:
         self.state.install_fax_baseline(peer_id, baseline)
 
-    def register_protected_profile(self, profile_id: str, adapter: RP13EAdapter) -> None:
+    def register_protected_profile(self, profile_id: str, adapter: Any) -> None:
         if profile_id != PROFILE_RP13E:
             raise ValueError("only the reserved rp13e profile is supported")
         if not callable(getattr(adapter, "verify_and_admit", None)):
