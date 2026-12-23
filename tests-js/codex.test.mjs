@@ -24,4 +24,10 @@ for (const c of V.cases.filter(c => c.error === null)) test(`re-encode: ${c.name
 test("encode refuses wrong lengths", () => {
   assert.throws(() => C.encode([["rp13-v1", new Uint8Array(12)]]));
   assert.throws(() => C.encode([["pad", new Uint8Array(0)]]));
+  assert.throws(() => C.encode([["rp13e", new Uint8Array(41)]]));
+  assert.throws(() => C.encode([["rp13e", new Uint8Array(44)]]));
+  for (const n of [42, 43]) {
+    const batch = C.encode([["rp13e", new Uint8Array(n)]]);
+    assert.equal(C.decode(batch).items[0].payload.length, n);
+  }
 });
