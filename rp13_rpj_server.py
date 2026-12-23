@@ -1,7 +1,8 @@
-"""Small RPJ HTTP gateway for the existing RP-13 StateEngine.
+"""L-Web server process: authenticated RPJ ingress, unified RP13, resources and LSI.
 
-Production mode requires per-node HMAC keys via RPJ_KEYS_JSON. Unsigned L0
-traffic is available only when explicitly enabled for a trusted lab/LAN.
+Production mode requires per-node RPJ HMAC keys and an Ed25519 resource signing
+seed. Unsigned L0 is restricted to trusted lab/LAN traffic and cannot invoke
+Anycast services.
 """
 from __future__ import annotations
 
@@ -9,27 +10,145 @@ import argparse
 import base64
 import json
 import os
+import tempfile
 import time
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 import rp13_rpj
 from rp13_rpj_sessions import RPJSessionIssuer, SessionError
-from rp13_state_engine import StateEngine
+from rp13_engine import UnifiedRP13Engine
+from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatus
+from lweb_resource_library import LWebResourceLibrary
+from lsi1 import LSIServiceManager, build_phase1_descriptor, SERVICE_ID, METHOD_ID
+from nozzle_v2 importclass Gateway:
+    GAMES_RESOURCE_NAME = "lweb://games/profile-v1.json"
+    GAMES_RESOURCE_KEY = b"games\\x00"
+    ANYCAST_TEMPLATE_ID = 250
 
-
-def load_keys() -> dict[int, bytes]:
-    raw = os.environ.get("RPJ_KEYS_JSON", "{}")
-    try:
-        values = json.loads(raw)
-        return {int(node): bytes.fromhex(value) for node, value in values.items()}
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise SystemExit(f"invalid RPJ_KEYS_JSON: {exc}") from exc
-
-
-class Gateway:
     def __init__(self, anchors: bytes, keys: dict[int, bytes],
+                 allow_unsigned_l0: bool = False, session_issuer=None, allowed_origins=(),
+                 *, resource_root=None, resource_signing_seed: bytes | None = None,
+                 game_profile_path=None, service_callers=None, nozzle=None):
+        self.engine = UnifiedRP13Engine(anchors)
+        self.state = self.engine.state
+        self.anchors = anchors
+        self.keys = keys
+        self.allow_unsigned_l0 = allow_unsigned_l0
+        self.session_issuer = session_issuer
+        self.allowed_origins = frozenset(allowed_origins)
+        self.cache = rp13_rpj.IdempotencyCache()
+        self.nozzle = nozzle or NozzleV2()
+        self._temporary_resource_root = None
+        if resource_root is None:
+            self._temporary_resource_root = tempfile.TemporaryDirectory(prefix="lweb-resource-library-")
+            resource_root = self._temporary_resource_root.name
+        self.resource_library = LWebResourceLibrary(resource_root)
+        self.resource_engine = LWebResourceEngine(library=self.resource_library)
+        self.resource_signer = None
+        self.service_manager = LSIServiceManager(
+            build_phase1_descriptor(),
+            allowed_callers=service_callers or {},
+        )
+        if resource_signing_seed is not None:
+            self.resource_signer = PhonecianResourceSigner(resource_signing_seed)
+            self.resource_engine.register_namespace(
+                "games", allow_unsigned=False,
+                verifier=PhonecianResourceSigner.verify_manifest,
+            )
+            self._publish_game_profile(game_profile_path)
+            self.service_manager.register_handler(
+                SERVICE_ID, METHOD_ID, self._fetch_game_profile,
+            )
+            self.engine.register_template(
+                self.ANYCAST_TEMPLATE_ID, actions={1},
+                action_profiles={1: "anycast-action-v1"},
+            )
+            self.engine.register_anycast_service(
+                SERVICE_ID, self.service_manager.dispatch_anycast,
+            )
+
+    def _publish_game_profile(self, game_profile_path=None) -> None:
+        path = Path(game_profile_path) if game_profile_path else Path(__file__).with_name("game_profile_v1.json")
+        body = path.read_bytes()
+        name = self.GAMES_RESOURCE_NAME
+        rid = LWebResourceEngine.rid_for(name)
+        cid = LWebResourceEngine.cid_for(body)
+        versions = self.resource_engine.manifests.get(rid, [])
+        now_s = int(time.time())
+        if versions:
+            latest = versions[-1]
+            if (latest.cid == cid and latest.expires_at is not None
+                    and latest.expires_at > now_s + 60
+                    and PhonecianResourceSigner.verify_manifest(latest)):
+                return
+            revision = max(item.revision for item in versions) + 1
+        else:
+            revision = 1
+        issued_at = now_s
+        expires_at = issued_at + MAX_LEASE_TICKS
+        unsigned = SimpleNamespace(
+            rid=rid, cid=cid, size=len(body), revision=revision,
+            issued_at=issued_at, expires_at=expires_at,
+        )
+        signature = self.resource_signer.sign_manifest(unsigned)
+        self.resource_engine.publish_local(
+            name=name, body=body, revision=revision,
+            media_type="application/json", issued_at=issued_at,
+            expires_at=expires_at, publisher=self.resource_signer.publisher,
+            signature=signature,
+        )
+
+    def _fetch_game_profile(self, argument: bytes, context) -> bytes:
+        if argument != self.GAMES_RESOURCE_KEY:
+            raise ValueError("unknown resource key for service 0xFF01")
+        resolved = self.resource_engine.resolve(
+            self.GAMES_RESOURCE_NAME, now_s=int(time.time()),
+            policy=ResolvePolicy(allowed_authorities=frozenset({"games"})),
+        )
+        if resolved.status is not ResolveStatus.FOUND_LOCAL_CURRENT:
+            raise ValueError("signed games resource is not currently available: " + resolved.status.value)
+        manifest = self.resource_engine.manifests[resolved.rid][-1]
+        if not PhonecianResourceSigner.verify_manifest(manifest):
+            raise ValueError("signed games resource failed publisher verification")
+        signature = manifest.signature
+        lease_ticks = (MAX_LEASE_TICKS if manifest.expires_at is None
+                       else manifest.expires_at - manifest.issued_at)
+        response = {
+            "canonical_name": resolved.canonical_name,
+            "rid": resolved.rid,
+            "cid": resolved.cid,
+            "revision": resolved.revision,
+            "size": len(resolved.body),
+            "media_type_hint": resolved.media_type,
+            "publisher": resolved.publisher,
+            "signature_profile": "PHONECIAN-OSCAR-RESOURCE-MANIFEST-V1",
+            "public_key_b64": base64.b64encode(signature[:32]).decode("ascii"),
+            "signature_b64": base64.b64encode(signature[32:]).decode("ascii"),
+            "manifest_signature_b64": base64.b64encode(signature).decode("ascii"),
+            "lease_ticks": lease_ticks,
+            "object_id": resolved.rid,
+            "visibility": "public",
+            "content_digest": resolved.cid,
+            "locator_id": resolved.cid,
+            "storage_provider": 1,
+            "point_class": 0,
+            "body_b64": base64.b64encode(resolved.body).decode("ascii"),
+            "signed_fields": [
+                "rid", "cid", "size", "revision", "lease_ticks",
+                "object_id", "visibility", "content_digest", "locator_id",
+                "storage_provider", "point_class",
+            ],
+        }
+        return json.dumps(response, separators=(",", ":")).encode("utf-8")
+
+    def close(self):
+        self.resource_library.close()
+        if self._temporary_resource_root is not None:
+            self._temporary_resource_root.cleanup()
+ors: bytes, keys: dict[int, bytes],
                  allow_unsigned_l0: bool = False, session_issuer=None, allowed_origins=()):
         self.engine = StateEngine(anchors)
         self.anchors = anchors
