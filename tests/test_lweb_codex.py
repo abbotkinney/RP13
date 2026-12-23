@@ -34,6 +34,13 @@ class CodexVectors(unittest.TestCase):
             codex.encode([("rp13-v1", bytes(12))])
         with self.assertRaises(ValueError):
             codex.encode([("pad", b"")])
+        with self.assertRaises(ValueError):
+            codex.encode([("rp13e", bytes(41))])
+        with self.assertRaises(ValueError):
+            codex.encode([("rp13e", bytes(44))])
+        for size in (42, 43):
+            batch = codex.encode([("rp13e", bytes(size))])
+            self.assertEqual(len(codex.decode(batch).items[0].payload), size)
 
 
 try:
