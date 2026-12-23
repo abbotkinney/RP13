@@ -36,6 +36,11 @@ MNP_WIRE_SIZE = HEADER_SIZE + codec.MNP_FRAME_SIZE + TAG_SIZE
 MAX_COUNTER = (1 << 64) - 1
 MAX_EPOCH = (1 << 32) - 1
 _AAD_DOMAIN = b"RP13E-CHACHA20-POLY1305-v0.1"
+_KNOWN_MNP_VERBS = {
+    codec.MNP_LOCAL, codec.MNP_PRESENCE, codec.MNP_CAPABILITY,
+    codec.MNP_INTENT, codec.MNP_NEGOTIATE, codec.MNP_EXECUTE,
+    codec.MNP_NAT_PUNCH, codec.MNP_WG_ROTATE,
+}
 
 
 def _valid_node_id(value: int) -> bool:
@@ -174,6 +179,8 @@ def seal_frame(inner_frame: bytes, session: ProtectedSession, counter: int,
     if mnp_bridge is not None:
         if not isinstance(mnp_bridge, int) or not 0 <= mnp_bridge <= 0xFF:
             raise ValueError("mnp_bridge must be one byte")
+        if codec.unpack_mnp_bridge(mnp_bridge)["mnp_verb"] not in _KNOWN_MNP_VERBS:
+            raise ValueError("unknown or reserved MNP verb")
         plaintext = raw + bytes((mnp_bridge,))
     else:
         plaintext = raw
@@ -225,6 +232,8 @@ class RP13EAdapter:
             decoded = codec.decode_mnp(plaintext, strict=False)
             if decoded is None:
                 raise ValueError("invalid authenticated MNP bridge")
+            if decoded["mnp_verb"] not in _KNOWN_MNP_VERBS:
+                raise ValueError("unknown or reserved authenticated MNP verb")
             mnp = {
                 "bridge": decoded["mnp_bridge"],
                 "verb": decoded["mnp_verb"],
