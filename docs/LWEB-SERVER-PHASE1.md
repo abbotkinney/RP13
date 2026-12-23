@@ -28,7 +28,7 @@ Optional:
 5. The engine dispatches the admitted action to the LSI-1 service manager. The Phase 1 descriptor contains one service and one method.
 6. The service resolves `lweb://games/profile-v1.json` through `LWebResourceEngine` and `LWebResourceLibrary`.
 7. The response carries the resource body and a Phonecian Ed25519 resource-manifest signature. The existing Phonecian signature profile binds RID, CID, size, revision, lease duration, and the local-object-store locator. The LWeb media-type hint and other LWeb-only display metadata are not claimed to be signed.
-8. Nozzle v2 accounts pre-authentication shared ingress, authenticated per-node ingress/egress frames and bytes, and all HTTP responses. Its initial budgets are local Phase 1 defaults, not normative protocol quotas. Relay accounting accepts the original sender identity so relayed bytes are charged to that sender.
+8. Nozzle v2 accounts pre-authentication shared ingress, authenticated per-node ingress/egress frames and bytes, and all HTTP responses. Its initial budgets are local Phase 1 defaults, not normative protocol quotas; counters are process-local and reset on restart. Relay accounting accepts the original sender identity so relayed bytes are charged to that sender.
 
 The Anycast action profile is implemented against the vendored RP13E `ANYCAST-ACTION-V1` specification and `vectors_anycast_0x22.json`. No RP13 frame length or opcode assignment changes.
 
