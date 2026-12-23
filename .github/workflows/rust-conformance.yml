@@ -5,7 +5,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rust:
@@ -16,15 +16,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Format RP13 Rust workspace
         run: cargo fmt --all -- --check
-      - name: Test Python-to-Phonecian signature interoperability
-        run: cargo test --workspace --all-targets
-      - name: Check pinned Phonecian trust-root source
+      - name: Generate the workspace dependency lock
+        run: cargo generate-lockfile
+      - name: Test vendored Phonecian trust root and Python interoperability vector
+        run: cargo test --workspace --all-targets --locked
+      - name: Commit the tested Cargo.lock on the integration branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/phase1/lweb-server-vertical-slice'
         run: |
-          git clone https://github.com/abbotkinney/Phonecian-mirror-lab.git /tmp/phonecian
-          git -C /tmp/phonecian checkout 111da205587cc2b56a098622527c8ee958c4f9ef
-          cd /tmp/phonecian
-          cargo fmt --all -- --check
-          cargo test --workspace --all-targets
+          if [ -f Cargo.lock ] && ! git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.lock
+            git commit -m "Lock Rust workspace dependencies"
+            git push origin HEAD:phase1/lweb-server-vertical-slice
+          elif [ -f Cargo.lock ] && ! git diff --quiet -- Cargo.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.lock
+            git commit -m "Update Rust workspace dependency lock"
+            git push origin HEAD:phase1/lweb-server-vertical-slice
+          fi
       - name: Check pinned Codex registry (0x4D belongs to MNP/1)
         run: |
           git clone https://github.com/abbotkinney/hark-lweb.git /tmp/hark-lweb

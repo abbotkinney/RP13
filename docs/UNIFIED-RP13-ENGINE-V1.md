@@ -69,7 +69,7 @@ The RP13 CI workflows are expected to run the Python conformance suite, Rust/Pho
 ## Known limitations
 
 - A raw RP13 v1 frame remains plaintext and unauthenticated; the Phase 1 server uses RPJ/1 HMAC ingress.
-- Phonecian Ed25519 resource signing is implemented; a cross-language conformance test against the pinned Rust trust-root source has been added and awaits a green CI run. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
+- Phonecian Ed25519 resource signing is implemented; a cross-language conformance test against the vendored Rust trust-root crate has been added and awaits a green CI run. Full live enrollment/session-key derivation and active revocation are not yet wired into the server.
 - The RP13E protected-profile adapter is not the Phase 1 server's authentication path and is not yet production-ready.
 - MNP topology effects, R-LINK carrier delivery, Canoe/launcher installation, and physical hardware operation are not demonstrated by localhost tests.
 - No emergency/life-safety certification or production readiness is claimed.

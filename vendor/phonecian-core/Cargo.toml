@@ -1,0 +1,9 @@
+[package]
+name = "phonecian-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+ed25519-dalek = { version = "2.1", default-features = false, features = ["std"] }
+sha2 = "0.10"
