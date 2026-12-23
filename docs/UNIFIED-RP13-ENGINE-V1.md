@@ -112,3 +112,8 @@ Canoe Browser is the client/presentation layer. It should call the Resource Engi
 ## Additional experimental evidence not adopted as protocol
 
 The RP13E branch `experiment/two-machine-conformance-v0.1` contains an independent-process receiver and two-machine tests for an experimental 19-byte x256 telemetry envelope (13-byte inner payload plus 6-byte tag). This is useful as a test-method reference for independent implementations, but it is not a ratified RP13E profile and is not merged into this RP13 Engine. The experiment branch is substantially diverged from RP13E main and must remain isolated until its security profile is reviewed.
+
+
+## Execution gate — 2026-12-23
+
+Section 12 is frozen until Phase 2 passes with two physical devices exchanging frames over one real link. Until that gate passes, no new `[DECISION]` entries or wire/protocol expansions are to be added. Parked Section 12 work: capability borrowing, `lweb://map`, password pages, and scan-first. This is an execution freeze, not a new protocol decision.
