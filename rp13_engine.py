@@ -1,8 +1,8 @@
-"""Unified RP13 runtime facade.
+"""Unified RP13 runtime facade with authenticated RP13E admission.
 
-Generation-2 RP13 v1 is the implemented wire profile. RP13E is a separate,
-explicitly selected protected-profile extension point. No speculative 19-byte
-format is accepted by default and no failed protected frame falls back to v1.
+RP13 v1 remains the original 13-byte semantic frame. RP13E is an outer
+authenticated profile that admits the unchanged inner frame to this same
+StateEngine. No failed protected frame falls back to RP13 v1.
 """
 from __future__ import annotations
 
@@ -11,28 +11,24 @@ from typing import Any
 
 import rp13_codec as codec
 from rp13_state_engine import ApplyOutcome, StateEngine
-from rp13_protected_profile import (
-    AuthenticatedFrame,
-    ProtectedSession,
-    RP13EAdapter,
-)
-
+from rp13_protected_profile import AuthenticatedFrame, ProtectedSession, RP13EAdapter
 
 PROFILE_RP13_V1 = "rp13-v1"
 PROFILE_RP13E = "rp13e"
 
 
- @dataclass(frozen=True)
+@dataclass(frozen=True)
 class EngineResult:
     profile: str
     accepted: bool
     reason: str
     outcome: ApplyOutcome | None = None
     protected_result: AuthenticatedFrame | None = None
+    mnp: dict | None = None
 
 
 class UnifiedRP13Engine:
-    """One runtime with strict, explicitly selected wire-profile boundaries."""
+    """One semantic engine with explicit v1 and authenticated RP13E admission."""
 
     _PROFILE_RANK = {PROFILE_RP13_V1: 1, PROFILE_RP13E: 2}
 
@@ -68,11 +64,9 @@ class UnifiedRP13Engine:
     def install_fax_baseline(self, peer_id: int, baseline: bytes) -> None:
         self.state.install_fax_baseline(peer_id, baseline)
 
-    def register_protected_profile(
-        self, profile_id: str, adapter: RP13EAdapter
-    ) -> None:
+    def register_protected_profile(self, profile_id: str, adapter: RP13EAdapter) -> None:
         if profile_id != PROFILE_RP13E:
-            raise ValueError("only the reserved rp13e extension point is supported")
+            raise ValueError("only the reserved rp13e profile is supported")
         if not callable(getattr(adapter, "verify_and_admit", None)):
             raise TypeError("protected adapter must implement verify_and_admit")
         self._protected[profile_id] = adapter
@@ -103,15 +97,15 @@ class UnifiedRP13Engine:
         peer_context: Any = None,
         profile: str = PROFILE_RP13_V1,
     ) -> EngineResult:
-        """Process one frame. Profile selection comes from trusted session context.
+        """Admit one frame; protected profile selection requires a trusted session.
 
-        The engine deliberately does not guess the profile from frame length or
-        marker bytes. A v1 frame cannot enter the protected path and a protected
-        frame can never fall back to v1 after verification failure.
+        The engine never infers a profile from frame length. A protected frame
+        cannot fall back to v1 after an authentication or replay failure.
         """
         if not isinstance(frame, (bytes, bytearray, memoryview)):
             return EngineResult(profile, False, "malformed_frame")
         raw = bytes(frame)
+
         if isinstance(peer_context, ProtectedSession):
             peer_id = peer_context.peer_id
             minimum = peer_context.minimum_profile
@@ -120,19 +114,34 @@ class UnifiedRP13Engine:
         else:
             peer_id = self._peer_id(peer_context)
             minimum = self._minimum_profile.get(peer_id, PROFILE_RP13_V1)
+
         if profile not in self._PROFILE_RANK:
             return EngineResult(profile, False, "unknown_profile")
         if self._PROFILE_RANK[profile] < self._PROFILE_RANK[minimum]:
             return EngineResult(profile, False, "profile_below_peer_minimum")
 
         if profile == PROFILE_RP13_V1:
-            if len(raw) != codec.FRAME_SIZE:
+            mnp = None
+            if len(raw) == codec.MNP_FRAME_SIZE:
+                decoded = codec.decode_mnp(raw, strict=False)
+                if decoded is None:
+                    return EngineResult(profile, False, "malformed_rp13_mnp_frame")
+                mnp = {
+                    "bridge": decoded["mnp_bridge"],
+                    "verb": decoded["mnp_verb"],
+                    "polarity": decoded["mnp_polarity"],
+                    "context": decoded["mnp_context"],
+                    "authenticated": False,
+                }
+                raw = raw[:codec.FRAME_SIZE]
+            elif len(raw) != codec.FRAME_SIZE:
                 return EngineResult(profile, False, "invalid_v1_frame_length")
             if (raw[0] >> 6) != codec.VERSION_V1:
                 return EngineResult(profile, False, "unsupported_v1_version")
             outcome = self.state.apply_frame(raw, now_ms, peer_context)
             return EngineResult(
-                profile, outcome.applied, outcome.reason.value, outcome=outcome
+                profile, outcome.applied, outcome.reason.value,
+                outcome=outcome, mnp=mnp,
             )
 
         if not isinstance(peer_context, ProtectedSession):
@@ -143,21 +152,28 @@ class UnifiedRP13Engine:
         try:
             admitted = adapter.verify_and_admit(raw, peer_context)
         except Exception:
-            # Fail closed. Do not leak parser/authentication internals to callers.
+            # Fail closed without leaking parser or authentication internals.
             return EngineResult(profile, False, "protected_profile_rejected")
         if not isinstance(admitted, AuthenticatedFrame):
             return EngineResult(profile, False, "protected_profile_rejected")
-        if (admitted.peer_id != peer_context.peer_id
-                or admitted.local_id != peer_context.local_id
-                or admitted.key_epoch != peer_context.key_epoch):
+        if (
+            admitted.peer_id != peer_context.peer_id
+            or admitted.local_id != peer_context.local_id
+            or admitted.key_epoch != peer_context.key_epoch
+        ):
             return EngineResult(profile, False, "protected_identity_binding_failed")
+
+        # Authentication and replay admission precede the one canonical
+        # semantic state machine. MNP remains metadata, not a second decoder.
         outcome = self.state.apply_frame(
             admitted.inner_frame, now_ms, {"node_id": admitted.peer_id}
         )
+        protected_mnp = (
+            {**admitted.mnp, "authenticated": True} if admitted.mnp else None
+        )
         return EngineResult(
             profile, outcome.applied, outcome.reason.value,
-            outcome=outcome, protected_result=admitted,
-            mnp=({**admitted.mnp, "authenticated": True} if admitted.mnp else None)
+            outcome=outcome, protected_result=admitted, mnp=protected_mnp,
         )
 
     def snapshot(self) -> dict:
