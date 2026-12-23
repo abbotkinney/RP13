@@ -34,6 +34,6 @@ jobs:
             git rebase origin/phase1/lweb-server-vertical-slice
             git push origin HEAD:phase1/lweb-server-vertical-slice
           fi
-      - name: Check pinned Codex registry (0x4D belongs to MNP/1)
+      - name: Check vendored Codex registry (0x4D belongs to MNP/1)
         run: |
           python tools/check_codex_registry.py vendor/codex-registry
