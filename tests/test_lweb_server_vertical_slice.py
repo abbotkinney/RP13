@@ -31,14 +31,15 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
         self.anchors_path = self.root / "anchors.bin"
         self.anchors_path.write_bytes(codec.pack_anchor(340000000, -1184000000))
         self.resource_root = self.root / "resources"
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            self.port = sock.getsockname()[1]
+        self.port = None
         self.process = None
         self.conn = None
         self.start_server()
 
     def start_server(self, nozzle_off=False):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
         env["RPJ_KEYS_JSON"] = json.dumps(
