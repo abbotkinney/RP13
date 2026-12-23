@@ -46,4 +46,4 @@ The repository now contains a pinned NixOS/microvm.nix flake. CI builds the NixO
 
 ## HELLO_ECHO / Codex boundary
 
-Codex byte `0x4D` is assigned exclusively to `mnp/1` semantic import. No signed `HELLO_ECHO` opcode or Codex profile is assigned; HELLO_ECHO remains held for RFC-owner review. The Phase 1 server does not implement it. CI checks the pinned Codex registry so this value cannot be reused accidentally.
+Codex byte `0x4D` is assigned exclusively to `mnp/1` semantic import. No signed `HELLO_ECHO` opcode or Codex profile is assigned; HELLO_ECHO remains held for RFC-owner review. The Phase 1 server does not implement it. CI checks the vendored Codex registry so this value cannot be reused accidentally.
