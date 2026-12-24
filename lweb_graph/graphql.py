@@ -127,7 +127,9 @@ def build_graphql_schema(runtime: LWebGraphRuntime):
     async def close_subscription(_root, info, subscriptionId):
         return {"closed": await runtime.close_subscription(subscriptionId)}
 
-    async def subscribe_events(_root, info, subscriptionId) -> AsyncIterator[dict[str, Any]]:
+    async def subscribe_events(_root, info, subscriptionId, after=None) -> AsyncIterator[dict[str, Any]]:
+        if after is not None:
+            await runtime.replay_subscription(subscriptionId, after=after)
         while True:
             delivery = await runtime.next_delivery(subscriptionId)
             yield _delivery_view(delivery)
