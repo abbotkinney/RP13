@@ -30,7 +30,7 @@ class GraphEvent:
     publisher_pid: str
     proof: dict[str, str]
     digest: str
-    sequence: int
+    sequence: int = 0
 
 
 @dataclass(frozen=True)
