@@ -13,7 +13,7 @@ from nacl.signing import SigningKey
 
 from lweb_graph.identity import ChallengeStore, IssuerAuthority, PublisherProofVerifier
 from lweb_graph.identity_profile_v1 import (
-    PROFILE_ID, Ed25519LWebIdentityProfileV1, create_proof, issue_credential,
+    PROFILE_ID, Ed25519LWebIdentityProfileV1, create_proof, issue_credential, sign_graph_event,
 )
 from lweb_graph.identity_transport import (
     build_mtls_server_context, make_identity_ws_handler,
@@ -151,15 +151,16 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
         if pid is not None:
             proof["participantPid"] = pid
         now = datetime.now(timezone.utc).replace(microsecond=0)
-        return {
-            "type": "publish",
-            "event": {
-                "topic": {"namespace": "test", "name": "events"},
-                "kind": "note", "payload": "aGk", "contentType": "text/plain",
-                "createdAt": now.isoformat().replace("+00:00", "Z"),
-            },
-            "proof": proof,
+        event = {
+            "topic": {"namespace": "test", "name": "events"},
+            "kind": "note", "payload": "aGk", "contentType": "text/plain",
+            "createdAt": now.isoformat().replace("+00:00", "Z"),
+            "publisherPid": pid or "participant:alice",
         }
+        event["eventSignature"] = sign_graph_event(
+            participant_seed=self.participant_seed, event=event, proof=proof,
+        )
+        return {"type": "publish", "event": event, "proof": proof}
 
     async def test_real_mtls_ed25519_challenge_proof_and_publish(self):
         handler = self.make_stack()
