@@ -258,7 +258,7 @@ class LWebGraphRuntime:
         if kinds:
             eligible = [item for item in eligible if item.kind in kinds]
         page = eligible[:limit]
-        next_cursor = self._cursor(page[-1].sequence) if len(eligible) > len(page) and page else None
+        next_cursor = self._cursor(page[-1].sequence, key) if len(eligible) > len(page) and page else None
         partial_reasons = [] if history_complete else ["cursor-precedes-retained-history"]
         return {"events": page, "nextCursor": next_cursor,
                 "historyComplete": history_complete, "partialReasons": partial_reasons}
