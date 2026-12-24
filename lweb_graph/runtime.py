@@ -168,10 +168,23 @@ class LWebGraphRuntime:
             queue.put_nowait(GraphDelivery("CLOSED", detail="subscription lease expired"))
 
     async def publish(self, event: dict[str, Any], *, peer_id: Any = None) -> dict[str, Any]:
+        return await self._publish(event, peer_id=peer_id,
+                                   validator=self.validate_event, propagate=True)
+
+    async def publish_remote(self, event: dict[str, Any], *, peer_id: Any,
+                             validator: Callable[[dict[str, Any], bytes, Any], bool]) -> dict[str, Any]:
+        """Admit a peer-delivered event without rebroadcasting it."""
+        if peer_id is None or not callable(validator):
+            raise GraphAdmissionError("remote publication requires an authenticated peer and validator")
+        return await self._publish(event, peer_id=peer_id,
+                                   validator=validator, propagate=False)
+
+    async def _publish(self, event: dict[str, Any], *, peer_id: Any,
+                       validator: Callable[[dict[str, Any], bytes, Any], bool] | None,
+                       propagate: bool) -> dict[str, Any]:
         if not isinstance(event, dict):
             raise GraphAdmissionError("event must be an object")
-        if self.validate_event is None:
-            raise GraphAdmissionError("no approved publisher-proof verifier configured")
+        if validator is None:\n            raise GraphAdmissionError("no approved publisher-proof verifier configured")
         topic = self._topic(event.get("topic"))
         payload = event.get("payload")
         if not isinstance(payload, (bytes, bytearray, memoryview)):
@@ -198,7 +211,7 @@ class LWebGraphRuntime:
         normalized = dict(event)
         normalized["topic"] = {"namespace": topic[0], "name": topic[1]}
         try:
-            admitted = self.validate_event(normalized, raw, peer_id) is True
+            admitted = validator(normalized, raw, peer_id) is True
         except Exception:
             admitted = False
         if not admitted:
@@ -215,8 +228,7 @@ class LWebGraphRuntime:
                 "createdAt": created,
                 "expiresAt": expires,
                 "publisherPid": publisher,
-                "proof": proof_view,
-            },
+                "proof": proof_view,\n                "eventSignature": event.get("eventSignature"),\n            },
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
@@ -253,8 +265,27 @@ class LWebGraphRuntime:
                         queue.put_nowait(GraphDelivery("LIVE", stored, cursor))
                     except asyncio.QueueFull:
                         pass
-        if self.transport is not None:
-            await self.transport.publish({"namespace": topic[0], "name": topic[1]}, raw)
+        if propagate and self.transport is not None:
+            publisher_proof = event.get("publisherProof")
+            event_signature = event.get("eventSignature")
+            if not isinstance(publisher_proof, dict) or not isinstance(event_signature, str):
+                raise GraphAdmissionError("federated publication requires inline proof and participant event signature")
+            wire_event = {
+                "topic": {"namespace": topic[0], "name": topic[1]},
+                "kind": kind,
+                "payload": base64.urlsafe_b64encode(raw).decode("ascii").rstrip("="),
+                "contentType": content_type,
+                "createdAt": created,
+                "expiresAt": expires,
+                "publisherPid": publisher,
+                "proof": proof_view,
+                "eventSignature": event_signature,
+            }
+            envelope = json.dumps(
+                {"version": 1, "event": wire_event, "publisherProof": publisher_proof},
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            ).encode("utf-8")
+            await self.transport.publish({"namespace": topic[0], "name": topic[1]}, envelope)
         return {"status": "ACCEPTED_LOCAL", "peerReceiptCount": 0,
                 "duplicate": False, "cursor": cursor}
 
