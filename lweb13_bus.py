@@ -641,7 +641,7 @@ async def main(args):
                         await stack.enter_async_context(websockets.serve(
                             identity_ws, args.graph_identity_host,
                             args.graph_identity_port, ssl=identity_tls,
-                            max_size=1_100_000,
+                            max_size=1_500_000,
                         ))
                     if RUNTIME is not None:
                         await stack.enter_async_context(websockets.serve(
