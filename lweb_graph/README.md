@@ -115,12 +115,18 @@ Install the optional dependency set with:
 python -m pip install -r requirements-graph.txt
 ```
 
-The RP13 host supervisor still owns process and libp2p host lifecycle. The next
-integration step is to attach this adapter to that supervisor and bind its
-admitted events to Graph retention/subscription state, peer discovery, and the
-existing directional topology runtime. Until that binding and two-peer tests are
-complete, this is an executable GossipSub transport component, not a complete
-decentralized Graph service.
+The RP13 host supervisor still owns process and libp2p host lifecycle. The read-only topology projection is now implemented in topology.py. It consumes
+the existing LWebMapRuntime snapshot, projects only explicitly recognized transport
+observations, preserves one-way versus verified bidirectional reachability, and
+uses map node references rather than pretending they are libp2p peer IDs or
+participant PIDs.
+
+The remaining integration work is to attach the GossipSub adapter to the RP13 host
+supervisor, bind admitted events to Graph retention/subscription state, source
+discovery from authenticated live peers, and expose the schema through real
+GraphQL resolvers and HTTP/WebSocket endpoints. Until those bindings and two-peer
+tests are complete, this is an executable GossipSub transport component plus a
+tested-shape topology projection—not a complete decentralized Graph service.
 
 ## Identity contract alignment
 
