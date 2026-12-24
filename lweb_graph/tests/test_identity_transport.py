@@ -141,7 +141,7 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["type"], "challenge")
         return result["challenge"]
 
-    def make_publish(self, challenge, *, signature_ok=True, pid=None):
+    def make_publish(self, challenge, *, signature_ok=True, event_signature_ok=True, pid=None):
         proof = create_proof(
             participant_seed=self.participant_seed,
             credential=self.credential, challenge=challenge,
@@ -157,10 +157,7 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
             "createdAt": now.isoformat().replace("+00:00", "Z"),
             "publisherPid": pid or "participant:alice",
         }
-        event["eventSignature"] = sign_graph_event(
-            participant_seed=self.participant_seed, event=event, proof=proof,
-        )
-        return {"type": "publish", "event": event, "proof": proof}
+        event["eventSignature"] = sign_graph_event(\n            participant_seed=self.participant_seed, event=event, proof=proof,\n        )\n        if not event_signature_ok:\n            event["eventSignature"] = "A" * 86\n        return {"type": "publish", "event": event, "proof": proof}
 
     async def test_real_mtls_ed25519_challenge_proof_and_publish(self):
         handler = self.make_stack()
@@ -197,6 +194,19 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
                 await ws.send(json.dumps(self.make_publish(challenge)))
                 self.assertEqual(json.loads(await ws.recv())["type"], "publish_result")
+        await self.runtime.close()
+
+    async def test_event_signature_binds_published_payload(self):
+        handler = self.make_stack()
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as ws:
+                await ws.recv()
+                challenge = await self.issue_challenge(ws)
+                await ws.send(json.dumps(
+                    self.make_publish(challenge, event_signature_ok=False)))
+                self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
+                query = await self.runtime.query({"namespace": "test", "name": "events"})
+                self.assertEqual(query["events"], [])
         await self.runtime.close()
 
     async def test_pid_substitution_and_replay_are_rejected(self):
