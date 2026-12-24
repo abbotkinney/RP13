@@ -11,14 +11,13 @@
       "import": "./dist/index.js"
     }
   },
-  "files": [
-    "dist"
-  ],
+  "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test"
+    "test": "npm run build && node --test test/*.test.js"
   },
   "dependencies": {
+    "graphql": "^16.10.0",
     "graphql-ws": "^6.0.6"
   },
   "devDependencies": {
