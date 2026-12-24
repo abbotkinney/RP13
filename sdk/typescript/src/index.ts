@@ -162,7 +162,7 @@ const EVENTS = `subscription LWebGraphEvents($subscriptionId: ID!, $after: Graph
   graphEvents(subscriptionId: $subscriptionId, after: $after) {
     phase cursor detail
     event { topic { namespace name } kind payload contentType createdAt expiresAt publisher
-      proof { participant credentialRef keyId signature } }
+      proof { participantPid credentialRef proofRef proofProfile } }
   }
 }`;
 
