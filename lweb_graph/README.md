@@ -30,7 +30,7 @@ There is no public message ID. Duplicate suppression is internal and uses a boun
 
 A subscription is registered and its retained-history snapshot is taken under the same runtime lock used when new events are committed. This closes the gap between "read history" and "start listening": events committed after the snapshot are queued for live delivery.
 
-Set `SubscriptionInput.history` to `AVAILABLE` to request replay. The optional `after` cursor resumes strictly after that topic-scoped cursor. The default `NONE` starts with live events only; an `after` cursor without `AVAILABLE` is rejected.
+Set `SubscriptionInput.history` to `AVAILABLE` to request replay. The optional `after` cursor on `openSubscription` resumes strictly after that topic-scoped cursor. The default `NONE` starts with live events only; an `after` cursor without `AVAILABLE` is rejected. The `after` argument on the `graphEvents` subscription can also select/restart the replay cursor; it atomically replaces any pending replay snapshot before streaming begins.
 
 Delivery order for an `AVAILABLE` subscription is:
 
