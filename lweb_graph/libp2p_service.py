@@ -117,7 +117,8 @@ class Libp2pGossipSubService:
                         self._token = trio.lowlevel.current_trio_token()
                         self._adapter = LWebGraphGossipSub(
                             pubsub, topic_name=graph_topic_name,
-                            validate_event=self.validate_event,
+                            validate_event=self._validate_remote,
+                            validate_local_event=self.validate_event,
                         )
                         self.peer_id = host.get_id().to_string()
                         self.listen_addresses = tuple(
@@ -140,6 +141,16 @@ class Libp2pGossipSubService:
                         await self._stop_event.wait()
                 nursery.cancel_scope.cancel()
         self._nursery = None
+
+    def _validate_remote(self, topic_ref, event_bytes, peer_id):
+        # A remote GossipSub message must always have a concrete authenticated
+        # libp2p peer identity. Only local preflight uses the None sentinel.
+        if peer_id is None:
+            return False
+        try:
+            return self.validate_event(topic_ref, event_bytes, peer_id) is True
+        except Exception:
+            return False
 
     async def _subscribe(self, topic_ref):
         key = graph_topic_name(topic_ref)
