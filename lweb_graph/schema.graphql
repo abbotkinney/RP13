@@ -93,7 +93,7 @@ type GraphEvent {
   contentType: String!
   createdAt: DateTime!
   expiresAt: DateTime
-  publisher: String!
+  publisherPid: String!
   proof: PublisherProof!
 }
 
