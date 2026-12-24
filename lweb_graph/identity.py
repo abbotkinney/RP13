@@ -172,7 +172,8 @@ class PublisherProofVerifier:
         except Exception:
             return False
 
-    def verify(self, event: Mapping[str, Any], *,\n               proof_override: Mapping[str, Any] | None = None,\n               consume_challenge: bool = True) -> None:
+    def verify(self, event: Mapping[str, Any], *,
+               proof_override: Mapping[str, Any] | None = None,\n               consume_challenge: bool = True) -> None:
         publisher_pid = event.get("publisherPid")
         proof_refs = event.get("proof")
         if not isinstance(publisher_pid, str) or not isinstance(proof_refs, Mapping):
