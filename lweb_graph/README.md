@@ -1,6 +1,6 @@
 # LWeb Graph API
 
-Status: API contract draft for implementation and conformance review.
+Status: In-process runtime implemented and attached to the RP13 host; GraphQL and authenticated peer transport integration remain incomplete.
 
 This API exposes LWeb Graph's decentralized pub/sub, peer discovery, and topology capabilities to applications. GossipSub is an internal LWeb Graph mechanism; it is not exposed as a separate daemon or wire protocol.
 
@@ -115,7 +115,7 @@ Install the optional dependency set with:
 python -m pip install -r requirements-graph.txt
 ```
 
-The RP13 host supervisor still owns process and libp2p host lifecycle. The read-only topology projection is now implemented in topology.py. It consumes
+The RP13 host supervisor owns process lifecycle. The read-only topology projection is implemented in topology.py. It consumes
 the existing LWebMapRuntime snapshot, projects only explicitly recognized transport
 observations, preserves one-way versus verified bidirectional reachability, and
 uses map node references rather than pretending they are libp2p peer IDs or
