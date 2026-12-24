@@ -87,8 +87,6 @@ def build_graphql_schema(runtime: LWebGraphRuntime):
     scalar_string("DateTime", serialize=lambda value: value, parse_value=lambda value: value)
     scalar_string("GraphCursor", serialize=str, parse_value=str)
 
-    subscriptions: dict[str, tuple[str, ...] | None] = {}
-
     async def graph_query(_root, info, input):
         result = await runtime.query(
             input["topic"], after=input.get("after"), limit=input.get("limit", 100),
@@ -114,28 +112,27 @@ def build_graphql_schema(runtime: LWebGraphRuntime):
         )
 
     async def open_subscription(_root, info, input):
-        if input.get("history", "NONE") != "NONE" or input.get("after") is not None:
-            raise GraphAdmissionError("subscription history replay is not implemented")
-        sid = await runtime.open_subscription(input["topic"])
-        subscriptions[sid] = tuple(input["kinds"]) if input.get("kinds") else None
-        return {"subscriptionId": sid, "initialCursor": None, "historyRequested": False}
+        history = input.get("history", "NONE") == "AVAILABLE"
+        sid = await runtime.open_subscription(
+            input["topic"], history=history, after=input.get("after"),
+            kinds=input.get("kinds"),
+        )
+        initial_cursor = await runtime.subscription_initial_cursor(sid)
+        return {
+            "subscriptionId": sid,
+            "initialCursor": initial_cursor,
+            "historyRequested": history,
+        }
 
     async def close_subscription(_root, info, subscriptionId):
-        subscriptions.pop(subscriptionId, None)
         return {"closed": await runtime.close_subscription(subscriptionId)}
 
-    async def subscribe_events(_root, info, subscriptionId, after=None) -> AsyncIterator[dict[str, Any]]:
-        if after is not None:
-            raise GraphAdmissionError("subscription history replay is not implemented")
-        kinds = subscriptions.get(subscriptionId)
+    async def subscribe_events(_root, info, subscriptionId) -> AsyncIterator[dict[str, Any]]:
         while True:
             delivery = await runtime.next_delivery(subscriptionId)
-            if delivery.phase == "CLOSED":
-                yield _delivery_view(delivery)
-                return
-            if delivery.event is not None and kinds and delivery.event.kind not in kinds:
-                continue
             yield _delivery_view(delivery)
+            if delivery.phase == "CLOSED":
+                return
 
     schema.type_map["Query"].fields["graphQuery"].resolve = graph_query
     schema.type_map["Query"].fields["discover"].resolve = discover
