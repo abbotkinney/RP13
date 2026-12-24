@@ -123,9 +123,10 @@ router. It runs in a dedicated Trio thread because py-libp2p's service lifecycle
 is Trio-based while the RP13 host and Graph runtime are asyncio-based. It is
 attached to the existing host; it does not create a second RP13 process.
 
-Enable it only with an owner-provisioned persistent 32-byte secp256k1 seed file
-(mode 0600), an identity trust configuration, at least one subscribed topic,
-and an explicit trusted-peer allowlist:
+Enable it only with the authenticated mTLS publisher ingress configured above,
+an owner-provisioned persistent 32-byte secp256k1 seed file (mode 0600), an
+identity trust configuration, at least one subscribed topic, and an explicit
+trusted-peer allowlist:
 
 - `--graph-gossip-key /secure/path/graph-peer.seed`
 - `--graph-gossip-host 0.0.0.0` (use a reachable interface for remote nodes)
