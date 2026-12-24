@@ -1,0 +1,250 @@
+"""In-process LWeb Graph runtime, owned by the RP13 host.
+
+The runtime deliberately accepts an injected event validator and optional
+GossipSub adapter. It does not invent publisher cryptography, topic grammar,
+or a second peer/topology database.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import time
+import uuid
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from .topology import LWebGraphTopologyProjection
+
+
+@dataclass(frozen=True)
+class GraphEvent:
+    topic: tuple[str, str]
+    kind: str
+    payload: bytes
+    content_type: str
+    created_at: str
+    expires_at: str | None
+    publisher_pid: str
+    proof: dict[str, str]
+    digest: str
+
+
+@dataclass(frozen=True)
+class GraphDelivery:
+    phase: str
+    event: GraphEvent | None = None
+    cursor: str | None = None
+    detail: str | None = None
+
+
+class GraphAdmissionError(ValueError):
+    pass
+
+
+class LWebGraphRuntime:
+    """Bounded event history and live subscriptions over the host's map runtime.
+
+    Publisher proof verification is fail-closed: callers must supply a verifier.
+    The optional transport is an already-started LWebGraphGossipSub adapter
+    owned by the host supervisor.
+    """
+
+    def __init__(
+        self,
+        map_runtime: Any,
+        *,
+        validate_event: Callable[[dict[str, Any], bytes, Any], bool] | None = None,
+        transport: Any = None,
+        history_limit: int = 10000,
+        dedup_limit: int = 50000,
+        event_ttl_seconds: int = 86400,
+    ) -> None:
+        if history_limit < 1 or dedup_limit < 1 or event_ttl_seconds < 1:
+            raise ValueError("graph limits must be positive")
+        self.topology = LWebGraphTopologyProjection(map_runtime)
+        self.map_runtime = map_runtime
+        self.validate_event = validate_event
+        self.transport = transport
+        self.history_limit = history_limit
+        self.dedup_limit = dedup_limit
+        self.event_ttl_seconds = event_ttl_seconds
+        self._history: dict[tuple[str, str], deque[GraphEvent]] = defaultdict(
+            lambda: deque(maxlen=self.history_limit)
+        )
+        self._seen: dict[str, float] = {}
+        self._subscriptions: dict[str, tuple[tuple[str, str], asyncio.Queue]] = {}
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _topic(topic: dict[str, Any]) -> tuple[str, str]:
+        if not isinstance(topic, dict):
+            raise GraphAdmissionError("topic must be an object")
+        namespace, name = topic.get("namespace"), topic.get("name")
+        if not all(isinstance(v, str) and v and len(v.encode("utf-8")) <= 256
+                   for v in (namespace, name)):
+            raise GraphAdmissionError("invalid topic namespace or name")
+        return namespace, name
+
+    @staticmethod
+    def _timestamp(value: str | None, field: str) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise GraphAdmissionError(f"{field} must be RFC3339 text")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise GraphAdmissionError(f"invalid {field}") from exc
+        if parsed.tzinfo is None:
+            raise GraphAdmissionError(f"{field} must include a timezone")
+        return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    @staticmethod
+    def _cursor(index: int) -> str:
+        return base64.urlsafe_b64encode(str(index).encode()).decode().rstrip("=")
+
+    @staticmethod
+    def _cursor_index(cursor: str | None) -> int:
+        if cursor is None:
+            return 0
+        try:
+            raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+            value = int(raw.decode())
+            if value < 0:
+                raise ValueError
+            return value
+        except (ValueError, UnicodeError):
+            raise GraphAdmissionError("invalid graph cursor") from None
+
+    def topology_snapshot(self, *, include_expired: bool = False) -> dict[str, Any]:
+        return self.topology.snapshot(include_expired=include_expired)
+
+    def discover(self, *, limit: int = 100) -> dict[str, Any]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise GraphAdmissionError("discovery limit must be between 1 and 500")
+        snapshot = self.topology_snapshot()
+        peers = [{
+            "peerId": node["nodeRef"],
+            "transports": node["transports"],
+            "capabilities": [],
+            "reachability": [{
+                "targetPeerId": link["toNodeRef"],
+                "direction": link["direction"],
+                "transport": link["transport"],
+                "observedAt": link["observedAt"],
+                "expiresAt": link["expiresAt"],
+            } for link in snapshot["links"] if link["fromNodeRef"] == node["nodeRef"]],
+            "lastSeen": node["lastSeen"],
+            "verification": node["verification"],
+            "authorization": node["authorization"],
+        } for node in snapshot["nodes"]]
+        return {"peers": peers[:limit], "complete": snapshot["complete"],
+                "partialReasons": snapshot["partialReasons"]}
+
+    async def publish(self, event: dict[str, Any], *, peer_id: Any = None) -> dict[str, Any]:
+        if self.validate_event is None:
+            raise GraphAdmissionError("no approved publisher-proof verifier configured")
+        topic = self._topic(event.get("topic"))
+        payload = event.get("payload")
+        if not isinstance(payload, (bytes, bytearray, memoryview)):
+            raise GraphAdmissionError("payload must be bytes")
+        raw = bytes(payload)
+        if not raw or len(raw) > 1_048_576:
+            raise GraphAdmissionError("payload size is outside the permitted range")
+        kind, content_type = event.get("kind"), event.get("contentType")
+        publisher = event.get("publisherPid")
+        proof = event.get("proof")
+        if not isinstance(kind, str) or not kind or not isinstance(content_type, str) or not content_type:
+            raise GraphAdmissionError("kind and contentType are required")
+        if not isinstance(publisher, str) or not publisher or not isinstance(proof, dict):
+            raise GraphAdmissionError("publisher identity and proof references are required")
+        created = self._timestamp(event.get("createdAt"), "createdAt")
+        expires = self._timestamp(event.get("expiresAt"), "expiresAt")
+        if expires and datetime.fromisoformat(expires.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+            raise GraphAdmissionError("event is expired")
+        normalized = dict(event)
+        normalized["topic"] = {"namespace": topic[0], "name": topic[1]}
+        try:
+            admitted = self.validate_event(normalized, raw, peer_id) is True
+        except Exception:
+            admitted = False
+        if not admitted:
+            raise GraphAdmissionError("publisher proof or topic policy rejected the event")
+        digest = hashlib.sha256(
+            topic[0].encode() + b"\0" + topic[1].encode() + b"\0" + raw
+        ).hexdigest()
+        now = time.monotonic()
+        async with self._lock:
+            self._seen = {key: expiry for key, expiry in self._seen.items() if expiry > now}
+            if digest in self._seen:
+                return {"status": "ACCEPTED_LOCAL", "peerReceiptCount": 0, "duplicate": True}
+            self._seen[digest] = now + self.event_ttl_seconds
+            while len(self._seen) > self.dedup_limit:
+                self._seen.pop(next(iter(self._seen)))
+            proof_view = {key: str(proof[key]) for key in
+                          ("participantPid", "credentialRef", "proofRef", "proofProfile")
+                          if key in proof}
+            stored = GraphEvent(topic, kind, raw, content_type, created, expires,
+                                publisher, proof_view, digest)
+            history = self._history[topic]
+            history.append(stored)
+            cursor = self._cursor(len(history))
+            for subscribed_topic, queue in tuple(self._subscriptions.values()):
+                if subscribed_topic == topic:
+                    if queue.full():
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            pass
+                    try:
+                        queue.put_nowait(GraphDelivery("LIVE", stored, cursor))
+                    except asyncio.QueueFull:
+                        pass
+        if self.transport is not None:
+            await self.transport.publish({"namespace": topic[0], "name": topic[1]}, raw)
+        return {"status": "ACCEPTED_LOCAL", "peerReceiptCount": 0,
+                "duplicate": False, "cursor": cursor}
+
+    async def query(self, topic: dict[str, Any], *, after: str | None = None,
+                    limit: int = 100, kinds: list[str] | None = None) -> dict[str, Any]:
+        key = self._topic(topic)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise GraphAdmissionError("query limit must be between 1 and 500")
+        offset = self._cursor_index(after)
+        async with self._lock:
+            events = list(self._history.get(key, ()))
+        if kinds:
+            events = [item for item in events if item.kind in kinds]
+        page = events[offset:offset + limit]
+        end = offset + len(page)
+        return {"events": page, "nextCursor": self._cursor(end) if end < len(events) else None,
+                "historyComplete": True, "partialReasons": []}
+
+    async def open_subscription(self, topic: dict[str, Any], *, queue_size: int = 256) -> str:
+        key = self._topic(topic)
+        if not 1 <= queue_size <= 4096:
+            raise GraphAdmissionError("invalid subscription queue size")
+        subscription_id = str(uuid.uuid4())
+        async with self._lock:
+            self._subscriptions[subscription_id] = (key, asyncio.Queue(maxsize=queue_size))
+        return subscription_id
+
+    async def next_delivery(self, subscription_id: str, *, timeout: float | None = None) -> GraphDelivery:
+        entry = self._subscriptions.get(subscription_id)
+        if entry is None:
+            return GraphDelivery("CLOSED", detail="unknown or closed subscription")
+        queue = entry[1]
+        return await asyncio.wait_for(queue.get(), timeout) if timeout is not None else await queue.get()
+
+    async def close_subscription(self, subscription_id: str) -> bool:
+        async with self._lock:
+            return self._subscriptions.pop(subscription_id, None) is not None
+
+    async def close(self) -> None:
+        async with self._lock:
+            self._subscriptions.clear()
+        if self.transport is not None:
+            await self.transport.close()
