@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from nacl.signing import SigningKey
 from lweb_graph.identity_profile_v1 import (
     PROFILE_ID, Ed25519LWebIdentityProfileV1, ProfileFormatError,
-    canonical_credential, canonical_proof, create_proof, issue_credential,
+    canonical_credential, canonical_proof, create_proof, issue_credential,\n    sign_graph_event, verify_graph_event_signature,
 )
 
 
@@ -42,6 +42,23 @@ class IdentityProfileV1Tests(unittest.TestCase):
 
     def test_tampered_proof_rejected(self):
         self.assertFalse(self.profile.verify_proof(dict(self.proof, audience="other"), self.credential))
+
+    def test_graph_event_signature_binds_payload_and_proof(self):
+        event = {
+            "topic": {"namespace": "demo", "name": "updates"},
+            "kind": "note", "payload": b"original",
+            "contentType": "text/plain", "createdAt": "2026-12-24T12:00:00Z",
+            "expiresAt": None, "publisherPid": "pid:alice",
+        }
+        signature = sign_graph_event(
+            participant_seed=self.subject_seed, event=event, proof=self.proof
+        )
+        signed = dict(event, eventSignature=signature)
+        self.assertTrue(verify_graph_event_signature(signed, self.proof, self.credential))
+        tampered = dict(signed, payload=b"replaced")
+        self.assertFalse(verify_graph_event_signature(tampered, self.proof, self.credential))
+        changed_proof = dict(self.proof, audience="other")
+        self.assertFalse(verify_graph_event_signature(signed, changed_proof, self.credential))
 
     def test_wrong_subject_key_cannot_sign(self):
         with self.assertRaises(ProfileFormatError):
