@@ -21,6 +21,7 @@ TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
 RUNTIME = None
 GRAPH_RUNTIME = None
+GRAPHQL_SCHEMA = None
 RESOURCE_LIBRARY = None
 PEER_IDS = {}
 AMBIGUOUS_PEERS = set()
@@ -425,7 +426,7 @@ def create_runtime(args):
     from lweb_resource_library import LWebResourceLibrary
     from lweb_map_runtime import LWebMapRuntime
 
-    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR, CDF_BRIDGE, GRAPH_RUNTIME
+    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR, CDF_BRIDGE, GRAPH_RUNTIME, GRAPHQL_SCHEMA
     anchors = Path(args.anchors).read_bytes()
     rp13 = UnifiedRP13Engine(anchors)
     RESOURCE_LIBRARY = LWebResourceLibrary(args.resource_store)
@@ -455,6 +456,13 @@ def create_runtime(args):
     # No second RP13 engine, topology store, or daemon is created.
     from lweb_graph.runtime import LWebGraphRuntime
     GRAPH_RUNTIME = LWebGraphRuntime(runtime)
+    try:
+        from lweb_graph.graphql import build_graphql_schema
+        GRAPHQL_SCHEMA = build_graphql_schema(GRAPH_RUNTIME)
+        print("LWeb GraphQL schema attached to RP13 host runtime.")
+    except RuntimeError as exc:
+        GRAPHQL_SCHEMA = None
+        print("LWeb GraphQL executor disabled:", exc)
     from stateless_fax_bridge import StatelessFaxResourceBridge, FaxTransferCollector
     FAX_BRIDGE = StatelessFaxResourceBridge(runtime, namespace_authority="system", publisher_id="rp13-host")
     FAX_COLLECTOR = FaxTransferCollector()

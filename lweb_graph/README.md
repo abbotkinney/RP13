@@ -85,7 +85,7 @@ Graph events may announce resource changes or carry resource references, but the
 
 ## Implementation status
 
-`graphql.py` builds an executable `graphql-core` schema from `schema.graphql` and binds Query, Mutation, and Subscription resolvers to an existing `LWebGraphRuntime`. It is an in-process GraphQL executor binding, not an HTTP or WebSocket server; the embedding gateway remains responsible for network serving and authentication. Unsupported discovery/topology filters and subscription history replay fail explicitly rather than silently returning misleading data. No new RP13 opcode or frame field is introduced by this API.
+`graphql.py` builds an executable `graphql-core` schema from `schema.graphql` and binds Query, Mutation, and Subscription resolvers to an existing `LWebGraphRuntime`. When the optional Graph dependencies are installed and the host starts with `--anchors`, `lweb13_bus.py` attaches that schema as `GRAPHQL_SCHEMA` in the host process. It is an in-process GraphQL executor binding, not an HTTP or WebSocket server; the embedding gateway remains responsible for network serving and authentication. Unsupported discovery/topology filters and subscription history replay fail explicitly rather than silently returning misleading data. No new RP13 opcode or frame field is introduced by this API.
 
 ## Internal GossipSub adapter
 
