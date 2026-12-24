@@ -81,7 +81,9 @@ the referenced active credential, then sends:
     "kind": "note",
     "payload": "<unpadded base64url payload>",
     "contentType": "text/plain",
-    "createdAt": "2026-12-24T12:00:00Z"
+    "createdAt": "2026-12-24T12:00:00Z",
+    "publisherPid": "<mapped PID>",
+    "eventSignature": "<participant signature over the complete event and proof>"
   },
   "proof": {
     "challengeId": "<server challenge ID>",
@@ -98,16 +100,66 @@ the referenced active credential, then sends:
 }
 ```
 
-The host assigns `publisherPid` and an opaque proof reference itself. The client
-cannot choose either. The challenge must have been issued on the same live
+The host verifies that the signed `publisherPid` equals the PID mapped from the
+authenticated certificate, then assigns its opaque proof reference. The client
+cannot choose that reference. The challenge must have been issued on the same live
 connection; the global ChallengeStore additionally enforces exact field
 matching, expiry, and one-time use. A disconnected session's challenge cannot
-be used on a later connection. The proof resolver entry exists only while that
-publish operation is being verified.
+be used on a later connection. The proof resolver entry exists only while that publish operation is being
+verified. Event timestamps are normalized to UTC before the event is stored or
+federated.
 
 Success returns `publish_result` with the local receipt. Rejections return a
 bounded `rejected` reason. A client certificate not in the owner map is closed
 with policy code 1008.
+
+
+## Distributed GossipSub
+
+The optional distributed transport uses the real py-libp2p GossipSub v1.2
+router. It runs in a dedicated Trio thread because py-libp2p's service lifecycle
+is Trio-based while the RP13 host and Graph runtime are asyncio-based. It is
+attached to the existing host; it does not create a second RP13 process.
+
+Enable it only with an owner-provisioned persistent 32-byte secp256k1 seed file
+(mode 0600), an identity trust configuration, at least one subscribed topic,
+and an explicit trusted-peer allowlist:
+
+- `--graph-gossip-key /secure/path/graph-peer.seed`
+- `--graph-gossip-host 0.0.0.0` (use a reachable interface for remote nodes)
+- `--graph-gossip-port 4001`
+- `--graph-gossip-topic example/events` (repeat for each topic)
+- `--graph-gossip-peer /ip4/192.0.2.10/tcp/4001/p2p/<peer-id>` (repeatable)
+- `--graph-gossip-trusted-peer <peer-id>` (repeatable; must include each bootstrap peer)
+
+A peer's libp2p identity authenticates the transport node and is checked against
+the explicit trusted-peer list. It is not treated as the participant PID.
+Publisher credentials, proof-of-possession, revocation, and a separate
+participant event signature are verified independently at each receiving node.
+The participant event signature covers the complete event body and proof, so a
+relay cannot substitute payload, topic, timestamps, or publisher identity.
+
+Federation envelopes carry the full proof and signed event. Receiving nodes
+validate before GossipSub forwarding and again before inserting the event into
+their own bounded history. Remote proof verification checks credential issuer,
+participant key, proof validity window, audience/purpose, revocation, and event
+signature. The origin node's one-use local challenge is not incorrectly assumed
+to exist in another node's challenge store; the signed, time-bounded participant
+proof and event signature are independently checked at each peer. Event digests
+exclude the host-local opaque proof reference and include the participant event
+signature, so changing that reference cannot bypass duplicate suppression.
+
+Topics are mapped to stable SHA-256-derived GossipSub names to avoid delimiter
+ambiguity. Nodes must subscribe to the same `namespace/name` topics. Bootstrap
+multiaddrs must include `/p2p/<peer-id>` and every bootstrap peer must also be
+explicitly trusted. Missing identity trust, persistent peer key, topics, or
+trusted peer configuration leaves the GossipSub service disabled or fails
+startup closed.
+
+The real two-node integration test starts two libp2p hosts on loopback, connects
+them over TCP, establishes a GossipSub mesh, publishes a participant-signed
+event on node A, and asserts that node B independently verifies and stores it.
+No in-memory PubSub substitute is used in that integration test.
 
 ## GraphQL
 
