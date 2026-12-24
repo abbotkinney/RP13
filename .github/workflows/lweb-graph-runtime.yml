@@ -1,0 +1,24 @@
+name: LWeb Graph GossipSub adapter
+
+on:
+  push:
+    paths:
+      - "lweb_graph/**"
+      - "requirements-graph.txt"
+      - ".github/workflows/lweb-graph-runtime.yml"
+  pull_request:
+    paths:
+      - "lweb_graph/**"
+      - "requirements-graph.txt"
+      - ".github/workflows/lweb-graph-runtime.yml"
+
+jobs:
+  python-adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-graph.txt
+      - run: python -m unittest discover -s lweb_graph/tests -v
