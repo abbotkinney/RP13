@@ -248,7 +248,7 @@ export class LWebGraph {
       });
       let disposed = false;
       const dispose = socket.subscribe(
-        { query: EVENTS, variables: { subscriptionId, after: after ?? opened.openSubscription.initialCursor ?? null } },
+        { query: EVENTS, variables: { subscriptionId, after: after ?? input.after ?? opened.openSubscription.initialCursor ?? null } },
         {
           next: (result) => {
             const payload = result.data as { graphEvents?: GraphEventDelivery } | undefined;
