@@ -181,6 +181,13 @@ class Libp2pGossipSubService:
             trio.from_thread.run, async_fn, *args, trio_token=self._token
         )
 
+    def validate_local(self, topic_ref: dict[str, str], event_bytes: bytes) -> bool:
+        """Preflight a local envelope before the Graph runtime commits it."""
+        try:
+            return self.validate_event(topic_ref, event_bytes, None) is True
+        except Exception:
+            return False
+
     async def publish(self, topic_ref: dict[str, str], event_bytes: bytes):
         if not isinstance(event_bytes, bytes) or not event_bytes:
             raise TypeError("Graph federation payload must be non-empty bytes")
