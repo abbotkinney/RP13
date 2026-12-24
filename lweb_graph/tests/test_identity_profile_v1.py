@@ -46,7 +46,7 @@ class IdentityProfileV1Tests(unittest.TestCase):
     def test_wrong_subject_key_cannot_sign(self):
         with self.assertRaises(ProfileFormatError):
             create_proof(participant_seed=bytes([44])*32, credential=self.credential,
-                challenge=self.challenge, expires_at="2026-12-24T12:02:00Z")
+                challenge=self.challenge)
 
     def test_proof_lifetime_bounded(self):
         with self.assertRaises(ProfileFormatError):
