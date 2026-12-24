@@ -69,7 +69,7 @@ class Libp2pGossipSubService:
         self._adapter = None
         self._subscriptions = {}
 
-    async def start(self, *, timeout: float = 30.0):
+    async def start(self, *, timeout: float = 60.0):
         if self._thread is not None:
             raise RuntimeError("GossipSub service has already been started")
         self._async_loop = asyncio.get_running_loop()
@@ -78,6 +78,13 @@ class Libp2pGossipSubService:
         self._thread.start()
         ready = await asyncio.to_thread(self._ready.wait, timeout)
         if not ready:
+            if self._token is not None and self._stop_event is not None and not self._stopped.is_set():
+                import trio
+                await asyncio.to_thread(
+                    trio.from_thread.run_sync, self._stop_event.set,
+                    trio_token=self._token,
+                )
+                await asyncio.to_thread(self._thread.join, 15)
             raise TimeoutError("libp2p GossipSub service did not become ready")
         if self._failure is not None:
             raise RuntimeError("libp2p GossipSub startup failed") from self._failure
@@ -119,6 +126,7 @@ class Libp2pGossipSubService:
                     async with background_trio_service(router):
                         await pubsub.wait_until_ready()
                         self._token = trio.lowlevel.current_trio_token()
+                        self._stop_event = trio.Event()
                         self._adapter = LWebGraphGossipSub(
                             pubsub, topic_name=graph_topic_name,
                             validate_event=self._validate_remote,
@@ -141,7 +149,6 @@ class Libp2pGossipSubService:
                                     graph_topic_name(dict(topic_items)),
                                     timeout=15.0,
                                 )
-                        self._stop_event = trio.Event()
                         self._ready.set()
                         await self._stop_event.wait()
                 nursery.cancel_scope.cancel()
