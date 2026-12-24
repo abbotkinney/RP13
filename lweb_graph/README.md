@@ -53,6 +53,17 @@ A server may have no history, partial history, or no history capability. It must
 - `GraphCursor` is opaque and server-issued. Clients must not parse it or treat it as an event ID.
 - Topic namespace and name are separate fields. Their canonical syntax and authorization rules are implementation-profile requirements and must be consistent across peers.
 
+## Directional reachability
+
+For a `GraphPeer.reachability` entry, the enclosing `GraphPeer.peerId` is the observer and `targetPeerId` is the target:
+
+- `FORWARD`: the observer can reach the target.
+- `REVERSE`: the target can reach the observer, but the observer has not established forward reachability.
+- `BIDIRECTIONAL`: both directions have been verified.
+- `UNKNOWN`: an edge or relationship is known, but direction is not established.
+
+For `TopologyLink`, `fromPeerId` and `toPeerId` use the same convention. A reverse-only link must never be selected as a forward route.
+
 ## Security requirements
 
 1. Verify publisher proof and topic policy before forwarding an event.
