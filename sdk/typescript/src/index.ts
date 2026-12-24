@@ -246,7 +246,6 @@ export class LWebGraph {
         lazy: true,
         retryAttempts: 5,
       });
-      this.socket = socket;
       let disposed = false;
       const dispose = socket.subscribe(
         { query: EVENTS, variables: { subscriptionId, after: after ?? opened.openSubscription.initialCursor ?? null } },
@@ -265,7 +264,6 @@ export class LWebGraph {
         disposed = true;
         dispose();
         socket?.dispose();
-        if (this.socket === socket) this.socket = undefined;
         this.subscriptions.delete(subscriptionId);
         await this.request<{ closeSubscription: { closed: boolean } }>(
           CLOSE_SUBSCRIPTION, { subscriptionId });
@@ -283,8 +281,6 @@ export class LWebGraph {
   async close(): Promise<void> {
     const active = [...this.subscriptions.values()];
     const results = await Promise.allSettled(active.map((closeSubscription) => closeSubscription()));
-    this.socket?.dispose();
-    this.socket = undefined;
     const failure = results.find((result) => result.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
   }
