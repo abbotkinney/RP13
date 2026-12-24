@@ -38,16 +38,12 @@ class TopologyProjectionTests(unittest.TestCase):
         )
         self.assertTrue(all(row["observedAt"].endswith("Z") for row in result["links"]))
 
-    def test_does_not_turn_one_way_heard_into_reverse_reachability(self):
-        result = self.projection.discover()
-        peer_one = next(row for row in result["peers"] if row["peerId"] == "rp13:1")
-        peer_two = next(row for row in result["peers"] if row["peerId"] == "rp13:2")
-        self.assertIn("rp13:2", [row["targetPeerId"] for row in peer_one["reachability"]])
-        heard_reverse = [
-            row for row in peer_two["reachability"]
-            if row["targetPeerId"] == "rp13:1" and row["transport"] == "lora"
-        ]
-        self.assertEqual(heard_reverse, [])
+    def test_one_way_heard_remains_one_way(self):
+        result = self.projection.snapshot()
+        heard = next(row for row in result["links"] if row["transport"] == "lora")
+        self.assertEqual(heard["fromNodeRef"], "rp13:1")
+        self.assertEqual(heard["toNodeRef"], "rp13:2")
+        self.assertEqual(heard["direction"], "FORWARD")
 
     def test_ignores_non_transport_relationships(self):
         result = self.projection.snapshot()
