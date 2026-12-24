@@ -115,7 +115,7 @@ def issue_credential(*, issuer_seed: bytes, issuer_pid: str, namespace: str,
 
 
 def create_proof(*, participant_seed: bytes, credential: Mapping[str, Any],
-                 challenge: Mapping[str, Any], expires_at: str) -> dict[str, Any]:
+                 challenge: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(participant_seed, bytes) or len(participant_seed) != 32:
         raise ProfileFormatError("participant seed must be exactly 32 bytes")
     if bytes(SigningKey(participant_seed).verify_key) != credential.get("subjectPublicKey"):
@@ -124,7 +124,7 @@ def create_proof(*, participant_seed: bytes, credential: Mapping[str, Any],
         "challengeId": challenge.get("challengeId"), "participantPid": challenge.get("participantPid"),
         "credentialRef": credential.get("credentialRef"), "audience": challenge.get("audience"),
         "purpose": challenge.get("purpose"), "nonce": challenge.get("nonce"),
-        "issuedAt": challenge.get("issuedAt"), "expiresAt": expires_at, "proofProfile": PROFILE_ID,
+        "issuedAt": challenge.get("issuedAt"), "expiresAt": challenge.get("expiresAt"), "proofProfile": PROFILE_ID,
     }
     proof["participantSignature"] = _b64(SigningKey(participant_seed).sign(canonical_proof(proof)).signature)
     return proof

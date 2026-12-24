@@ -19,7 +19,7 @@ class PublisherProofVerifierTests(unittest.TestCase):
             expires_at="2027-12-24T11:59:00Z")
         self.credential["status"] = "ACTIVE"
         self.proof = create_proof(participant_seed=self.subject_seed, credential=self.credential,
-            challenge=self.challenge, expires_at="2026-12-24T12:02:00Z")
+            challenge=self.challenge)
         self.event = {"publisherPid":"pid:alice","proof":{"participantPid":"pid:alice",
             "credentialRef":self.credential["credentialRef"],"proofRef":"proof:alice","proofProfile":PROFILE_ID}}
         self.verifier = PublisherProofVerifier(authorities={"pid:root":IssuerAuthority(

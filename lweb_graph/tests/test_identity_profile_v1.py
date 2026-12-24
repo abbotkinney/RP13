@@ -19,9 +19,9 @@ class IdentityProfileV1Tests(unittest.TestCase):
             not_before="2026-12-24T11:59:00Z", expires_at="2027-12-24T11:59:00Z")
         self.challenge = {"challengeId":"c1","participantPid":"pid:alice",
             "audience":"graph-1","purpose":"lweb.graph.publish","nonce":"server-random-nonce",
-            "issuedAt":"2026-12-24T12:00:00Z"}
+            "issuedAt":"2026-12-24T12:00:00Z","expiresAt":"2026-12-24T12:02:00+00:00"}
         self.proof = create_proof(participant_seed=self.subject_seed, credential=self.credential,
-            challenge=self.challenge, expires_at="2026-12-24T12:02:00Z")
+            challenge=self.challenge)
 
     def test_real_credential_signature(self):
         self.assertTrue(self.profile.verify_credential(self.credential, bytes(self.issuer_key.verify_key)))
