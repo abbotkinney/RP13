@@ -86,10 +86,10 @@ class RealLibp2pGraphFederationTests(unittest.IsolatedAsyncioTestCase):
         received = asyncio.Event()
 
         async def receive_a(event, peer_id):
-            await runtime_a.publish_remote(event, peer_id=peer_id, validator=validator_a)
+            await runtime_a.publish_remote(event, peer_id=peer_id, validator=validator_a.validate_runtime_event)
 
         async def receive_b(event, peer_id):
-            await runtime_b.publish_remote(event, peer_id=peer_id, validator=validator_b)
+            await runtime_b.publish_remote(event, peer_id=peer_id, validator=validator_b.validate_runtime_event)
             received.set()
 
         service_a = Libp2pGossipSubService(
