@@ -35,6 +35,7 @@ class LWebGraphGossipSub:
         *,
         topic_name: TopicName,
         validate_event: EventValidator,
+        validate_local_event: EventValidator | None = None,
     ) -> None:
         if pubsub is None:
             raise TypeError("a started libp2p Pubsub instance is required")
@@ -43,6 +44,7 @@ class LWebGraphGossipSub:
         self.pubsub = pubsub
         self.topic_name = topic_name
         self.validate_event = validate_event
+        self.validate_local_event = validate_local_event or validate_event
         self._registered: dict[str, TopicRef] = {}
         self._subscriptions: dict[str, Any] = {}
 
@@ -93,7 +95,7 @@ class LWebGraphGossipSub:
         topic = self.register_topic(topic_ref)
         raw = bytes(event_bytes)
         try:
-            admitted = self.validate_event(topic_ref, raw, None) is True
+            admitted = self.validate_local_event(topic_ref, raw, None) is True
         except Exception:
             admitted = False
         if not raw or not admitted:
