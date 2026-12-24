@@ -106,7 +106,11 @@ class Libp2pGossipSubService:
         key_pair = create_new_key_pair(self.seed)
         host = new_host(key_pair=key_pair)
         router = create_gossipsub_router()
-        pubsub = Pubsub(\n            host, router,\n            msg_id_constructor=ContentAddressedMessageIDGenerator(),\n            max_inbound_rpc_size=1_500_000,\n        )
+        pubsub = Pubsub(
+            host, router,
+            msg_id_constructor=ContentAddressedMessageIDGenerator(),
+            max_inbound_rpc_size=1_500_000,
+        )
         listen = Multiaddr(f"/ip4/{self.listen_host}/tcp/{self.listen_port}")
         async with host.run(listen_addrs=[listen]):
             async with trio.open_nursery() as nursery:
