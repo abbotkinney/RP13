@@ -66,8 +66,7 @@ class LWebGraphGossipSubTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_receive_rejects_message_from_another_topic(self):
-        subscription = await self.transport.subscribe(self.topic)
-        subscription = SimpleNamespace(get=lambda: None)
+        await self.transport.subscribe(self.topic)
         class MessageSubscription:
             async def get(self):
                 return SimpleNamespace(topicIDs=["sensors/humidity"], data=b"valid:event", from_id="peer-a")
