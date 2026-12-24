@@ -35,6 +35,17 @@ Credential signing transcript, in exact order:
 
 The issuer signs this transcript. credentialRef is lweb-cred-v1: plus lowercase hexadecimal SHA-256 of transcript concatenated with the 64-byte signature. Credential validity is at most 366 days. Renewal creates a new credential ID and reference.
 
+### Owner registry JSON representation
+
+When credentials are stored in the host's JSON identity snapshot,
+`subjectPublicKey` is represented as exactly 64 lowercase hexadecimal
+characters (32 bytes). `issuerSignature` remains canonical unpadded base64url,
+and the registry's `status` field must be `ACTIVE`. The in-memory verifier
+decodes `subjectPublicKey` to the 32-byte value used by the signing transcript.
+The JSON registry key must exactly equal the credential's `credentialRef`.
+Proof snapshot values use the exact string fields listed in the proof contract;
+participant signatures remain canonical unpadded base64url.
+
 ## Proof of possession
 
 The Graph issues a random challenge ID and nonce, bound to participant PID, Graph audience, purpose (lweb.graph.publish for publishing), issuedAt and expiresAt. Default challenge lifetime is 120 seconds. The participant signs a transcript containing, in order:
