@@ -50,9 +50,6 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
         )
         cls.alice_tls = cls._client_context("alice")
         cls.unlisted_tls = cls._client_context("unlisted")
-        cls.alice_fingerprint = hashlib.sha256(
-            (cls.root / "alice.crt").read_bytes()
-        ).hexdigest()
         # Fingerprint is over DER, not PEM. Convert with OpenSSL.
         der = subprocess.run(
             ["openssl", "x509", "-in", str(cls.root / "alice.crt"),
@@ -134,7 +131,7 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
     def open_connection(self, server, context=None):
         port = server.sockets[0].getsockname()[1]
         return websockets.connect(
-            f"wss://localhost:{port}", ssl=context or self.alice_tls,
+            f"wss://127.0.0.1:{port}", ssl=context or self.alice_tls,
             max_size=1_100_000,
         )
 
