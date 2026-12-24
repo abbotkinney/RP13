@@ -537,6 +537,7 @@ async def start_graph_gossipsub(args, loop):
         listen_host=args.graph_gossip_host,
         listen_port=args.graph_gossip_port,
         peer_addresses=args.graph_gossip_peer,
+        announce_addresses=args.graph_gossip_advertise,
         topics=topics,
         validate_event=validator,
         on_event=receive_remote,
@@ -758,6 +759,7 @@ if __name__ == "__main__":
     parser.add_argument("--graph-gossip-host", default="127.0.0.1")
     parser.add_argument("--graph-gossip-port", type=int, default=4001)
     parser.add_argument("--graph-gossip-peer", action="append", default=[], help="bootstrap libp2p multiaddr including /p2p/<peer-id>; repeatable")
+    parser.add_argument("--graph-gossip-advertise", action="append", default=[], help="externally reachable listen multiaddr without /p2p; repeatable")
     parser.add_argument("--graph-gossip-trusted-peer", action="append", default=[], help="owner-approved libp2p peer ID; repeatable")
     parser.add_argument("--graph-gossip-topic", dest="graph_gossip_topics", action="append", default=[], help="subscribed Graph topic namespace/name; repeatable")
     parser.add_argument("--resource-store", default=".lweb-resource-store",
