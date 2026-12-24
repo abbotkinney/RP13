@@ -84,3 +84,40 @@ Graph events may announce resource changes or carry resource references, but the
 ## Implementation status
 
 This directory defines the schema and intended semantics. It is not, by itself, a running GraphQL server. A server adapter must bind these operations to the existing LWeb Graph implementation, topology projection, and Resource Engine. No new RP13 opcode or frame field is introduced by this API.
+
+## Internal GossipSub adapter
+
+`gossipsub.py` now provides the first executable transport adapter over py-libp2p
+GossipSub v1.2. It installs a per-topic validator before subscribing, rejects a
+locally submitted event before publish, and exposes received admitted bytes to the
+Graph event handler. The adapter is owned by LWeb Graph; it does not define a
+separate wire protocol or launch a second daemon.
+
+The adapter intentionally requires two profile callbacks:
+
+- `topic_name(topic_ref)` maps the API's namespace/name pair to the GossipSub topic
+  string. The canonical topic grammar is not frozen in this repository.
+- `validate_event(topic_ref, bytes, peer_id)` performs the Graph event's complete
+  admission policy. It must verify the event encoding, publisher proof, topic
+  authorization, expiry, size and replay/deduplication policy before returning
+  true. A missing or failing validator rejects the message.
+
+This separation is deliberate: the Graph API schema does not yet freeze a
+canonical signed-event encoding or publisher credential trust source. The adapter
+must not invent either. py-libp2p topic validators run before GossipSub forwards a
+received message; the adapter also applies the same admission callback to local
+publishes. See the official
+[py-libp2p PubSub API](https://py-libp2p.readthedocs.io/en/stable/libp2p.pubsub.html).
+
+Install the optional dependency set with:
+
+```sh
+python -m pip install -r requirements-graph.txt
+```
+
+The RP13 host supervisor still owns process and libp2p host lifecycle. The next
+integration step is to attach this adapter to that supervisor and bind its
+admitted events to Graph retention/subscription state, peer discovery, and the
+existing directional topology runtime. Until that binding and two-peer tests are
+complete, this is an executable GossipSub transport component, not a complete
+decentralized Graph service.
