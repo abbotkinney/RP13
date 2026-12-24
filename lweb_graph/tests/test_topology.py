@@ -52,7 +52,7 @@ class TopologyProjectionTests(unittest.TestCase):
                     "nodes": [{"id": "rp13:1"}],
                     "links": [
                         {"from": [], "to": "rp13:1", "kind": "bluebox-one-way-heard"},
-                        {"from": "rp13:1", "to": "rp13:1", "kind": "sigil-physical-hyperlink", "metadata": "bad"},
+                        {"from": "rp13:1", "to": "rp13:1", "kind": "sigil-physical-hyperlink", "metadata": {"negotiation": {"bidirectional": True}}},
                     ],
                 }
         result = LWebGraphTopologyProjection(MalformedMapRuntime()).snapshot()
