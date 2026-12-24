@@ -56,7 +56,7 @@ python -m unittest discover -s tests -p test_lweb_graphql_views.py
 
 The compose command writes `supergraph.graphql` locally. Start the local GraphQL
 API with `npm run gateway`; Hive Gateway listens on `http://127.0.0.1:4000/graphql`
-by default. The gateway binds to loopback, enables query depth/token limits,
+by default. The gateway binds only to loopback, enables query depth/token limits,
 field-suggestion blocking and rate limiting. Set
 `LWEB_BASE_URL` before composing when the gateway is not at the default
 address:
@@ -69,8 +69,9 @@ The Mesh subgraph schema is composed from the checked-in OpenAPI contract.
 The RP13/LWeb gateway must be running and reachable when the GraphQL API is
 queried. For a remote RP13 gateway, set `LWEB_API_TOKEN` to a short-lived RPJ
 session token carrying the `read` scope; the Mesh OpenAPI subgraph forwards it.
-Only change `LWEB_GRAPHQL_HOST` from loopback when intentionally exposing the
-GraphQL service, and configure an exact `LWEB_GRAPHQL_CORS_ORIGIN`.
+The GraphQL service intentionally has no public bind option in this starter.
+Use an authenticated reverse proxy if remote access is later required, and
+configure an exact `LWEB_GRAPHQL_CORS_ORIGIN`.
 
 ## Next integration work
 

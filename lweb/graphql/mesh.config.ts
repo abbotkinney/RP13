@@ -22,7 +22,7 @@ export const composeConfig = defineConfig({
 });
 
 export const gatewayConfig = defineGatewayConfig({
-  host: process.env.LWEB_GRAPHQL_HOST ?? '127.0.0.1',
+  host: '127.0.0.1',
   port: Number(process.env.LWEB_GRAPHQL_PORT ?? 4000),
   cors: {
     origin: process.env.LWEB_GRAPHQL_CORS_ORIGIN ?? 'http://127.0.0.1:8080',
