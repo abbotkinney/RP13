@@ -48,7 +48,7 @@ class PublisherProofVerifierTests(unittest.TestCase):
         self.proof["participantSignature"]="A"*86
         with self.assertRaises(IdentityVerificationError): self.verifier.verify(self.event)
         self.proof=create_proof(participant_seed=self.subject_seed,credential=self.credential,
-            challenge=self.challenge,expires_at="2026-12-24T12:02:00Z")
+            challenge=self.challenge)
         self.verifier.verify(self.event)
 
     def test_revocation_unknown_fails_closed(self):
