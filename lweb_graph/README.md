@@ -46,6 +46,8 @@ Subscription phases mean:
 
 A server may have no history, partial history, or no history capability. It must report partial results honestly; it must not imply that a history query represents every event ever published.
 
+History cursors are monotonic per topic and remain valid when the bounded in-memory history evicts older events. If a cursor predates the oldest retained event, `historyComplete` is false and `partialReasons` includes `cursor-precedes-retained-history`; clients can then distinguish an empty result from an evicted history gap.
+
 ## Payload and time encoding
 
 - `Bytes` is unpadded base64url at the GraphQL JSON boundary.

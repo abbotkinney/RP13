@@ -52,6 +52,32 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(GraphAdmissionError):
             await self.graph.publish(invalid)
 
+    async def test_cursor_survives_history_eviction_and_reports_gap(self):
+        graph = LWebGraphRuntime(
+            MapRuntime(),
+            validate_event=lambda event, payload, peer: True,
+            history_limit=2,
+        )
+        for payload in (b"one", b"two", b"three"):
+            event = dict(self.event, payload=payload)
+            await graph.publish(event)
+        stale = await graph.query(self.event["topic"], after=None, limit=10)
+        self.assertEqual([item.payload for item in stale["events"]], [b"two", b"three"])
+        self.assertFalse(stale["historyComplete"])
+        self.assertEqual(stale["partialReasons"], ["cursor-precedes-retained-history"])
+        cursor = stale["events"][0].sequence
+        resumed = await graph.query(self.event["topic"], after=graph._cursor(cursor))
+        self.assertEqual([item.payload for item in resumed["events"]], [b"three"])
+        self.assertTrue(resumed["historyComplete"])
+
+    async def test_kind_filter_cursor_uses_event_sequence(self):
+        graph = LWebGraphRuntime(MapRuntime(), validate_event=lambda event, payload, peer: True)
+        await graph.publish(dict(self.event, kind="ignored", payload=b"a"))
+        await graph.publish(dict(self.event, kind="wanted", payload=b"b"))
+        result = await graph.query(self.event["topic"], kinds=["wanted"])
+        self.assertEqual([item.payload for item in result["events"]], [b"b"])
+        self.assertEqual(result["events"][0].sequence, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

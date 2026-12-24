@@ -30,6 +30,7 @@ class GraphEvent:
     publisher_pid: str
     proof: dict[str, str]
     digest: str
+    sequence: int
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class LWebGraphRuntime:
             lambda: deque(maxlen=self.history_limit)
         )
         self._seen: dict[str, float] = {}
+        self._sequence: dict[tuple[str, str], int] = defaultdict(int)
         self._subscriptions: dict[str, tuple[tuple[str, str], asyncio.Queue]] = {}
         self._lock = asyncio.Lock()
 
@@ -195,8 +197,14 @@ class LWebGraphRuntime:
             stored = GraphEvent(topic, kind, raw, content_type, created, expires,
                                 publisher, proof_view, digest)
             history = self._history[topic]
+            self._sequence[topic] += 1
+            stored = GraphEvent(
+                stored.topic, stored.kind, stored.payload, stored.content_type,
+                stored.created_at, stored.expires_at, stored.publisher_pid,
+                stored.proof, stored.digest, self._sequence[topic],
+            )
             history.append(stored)
-            cursor = self._cursor(len(history))
+            cursor = self._cursor(stored.sequence)
             for subscribed_topic, queue in tuple(self._subscriptions.values()):
                 if subscribed_topic == topic:
                     if queue.full():
@@ -221,12 +229,16 @@ class LWebGraphRuntime:
         offset = self._cursor_index(after)
         async with self._lock:
             events = list(self._history.get(key, ()))
+        first_sequence = events[0].sequence if events else 1
+        history_complete = not events or offset >= first_sequence - 1
+        eligible = [item for item in events if item.sequence > offset]
         if kinds:
-            events = [item for item in events if item.kind in kinds]
-        page = events[offset:offset + limit]
-        end = offset + len(page)
-        return {"events": page, "nextCursor": self._cursor(end) if end < len(events) else None,
-                "historyComplete": True, "partialReasons": []}
+            eligible = [item for item in eligible if item.kind in kinds]
+        page = eligible[:limit]
+        next_cursor = self._cursor(page[-1].sequence) if len(eligible) > len(page) and page else None
+        partial_reasons = [] if history_complete else ["cursor-precedes-retained-history"]
+        return {"events": page, "nextCursor": next_cursor,
+                "historyComplete": history_complete, "partialReasons": partial_reasons}
 
     async def open_subscription(self, topic: dict[str, Any], *, queue_size: int = 256) -> str:
         key = self._topic(topic)
