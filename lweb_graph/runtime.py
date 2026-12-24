@@ -162,6 +162,11 @@ class LWebGraphRuntime:
         if not isinstance(publisher, str) or not publisher or not isinstance(proof, dict):
             raise GraphAdmissionError("publisher identity and proof references are required")
         created = self._timestamp(event.get("createdAt"), "createdAt")
+        if created is None:
+            raise GraphAdmissionError("createdAt is required")
+        required_proof = ("participantPid", "credentialRef", "proofRef", "proofProfile")
+        if any(not isinstance(proof.get(key), str) or not proof.get(key) for key in required_proof):
+            raise GraphAdmissionError("all publisher proof references are required")
         expires = self._timestamp(event.get("expiresAt"), "expiresAt")
         if expires and datetime.fromisoformat(expires.replace("Z", "+00:00")) <= datetime.now(timezone.utc):
             raise GraphAdmissionError("event is expired")
