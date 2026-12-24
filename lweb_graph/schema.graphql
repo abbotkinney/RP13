@@ -66,7 +66,7 @@ enum PublishStatus {
 
 type PublishReceipt {
   status: PublishStatus!
-  acceptedAt: DateTime!
+  evaluatedAt: DateTime!
   peerReceiptCount: Int!
   rejectionCode: String
   detail: String
@@ -115,6 +115,10 @@ type OpenSubscriptionResult {
   historyRequested: Boolean!
 }
 
+type CloseSubscriptionResult {
+  closed: Boolean!
+}
+
 enum GraphDeliveryPhase {
   HISTORY
   LIVE
@@ -127,10 +131,6 @@ type GraphEventDelivery {
   event: GraphEvent
   cursor: GraphCursor
   detail: String
-}
-
-type DiscoveryInputPlaceholder {
-  unused: Boolean
 }
 
 input DiscoveryInput {
