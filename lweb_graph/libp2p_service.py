@@ -133,6 +133,9 @@ class Libp2pGossipSubService:
                             validate_event=self._validate_remote,
                             validate_local_event=self.validate_event,
                         )
+                        with trio.fail_after(10):
+                            while not host.get_addrs():
+                                await trio.sleep(0.05)
                         self.peer_id = host.get_id().to_string()
                         self.listen_addresses = tuple(
                             f"{address}/p2p/{self.peer_id}" for address in host.get_addrs()
