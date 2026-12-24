@@ -45,6 +45,21 @@ class TopologyProjectionTests(unittest.TestCase):
         self.assertEqual(heard["toNodeRef"], "rp13:2")
         self.assertEqual(heard["direction"], "FORWARD")
 
+    def test_malformed_map_links_mark_projection_partial_without_crashing(self):
+        class MalformedMapRuntime:
+            def snapshot(self):
+                return {
+                    "nodes": [{"id": "rp13:1"}],
+                    "links": [
+                        {"from": [], "to": "rp13:1", "kind": "bluebox-one-way-heard"},
+                        {"from": "rp13:1", "to": "rp13:1", "kind": "sigil-physical-hyperlink", "metadata": "bad"},
+                    ],
+                }
+        result = LWebGraphTopologyProjection(MalformedMapRuntime()).snapshot()
+        self.assertFalse(result["complete"])
+        self.assertIn("invalid-map-link-endpoint", result["partialReasons"])
+        self.assertIn("transport-link-missing-transport-or-observation-time", result["partialReasons"])
+
     def test_ignores_non_transport_relationships(self):
         result = self.projection.snapshot()
         self.assertNotIn("resource-dependency", [row["transport"] for row in result["links"]])

@@ -41,14 +41,17 @@ class LWebGraphTopologyProjection:
         if kind == "bluebox-one-way-heard":
             return "FORWARD"
         if kind == "sigil-physical-hyperlink":
-            negotiation = (link.get("metadata") or {}).get("negotiation") or {}
+            metadata = link.get("metadata")
+            metadata = metadata if isinstance(metadata, dict) else {}
+            negotiation = metadata.get("negotiation") or {}
             if negotiation.get("bidirectional") is True:
                 return "BIDIRECTIONAL"
         return None
 
     @staticmethod
     def _link_observed_at(link: dict[str, Any]) -> str | None:
-        metadata = link.get("metadata") or {}
+        metadata = link.get("metadata")
+        metadata = metadata if isinstance(metadata, dict) else {}
         candidates = (
             link.get("last_seen_ms"),
             link.get("last_round_trip_ms"),
@@ -78,6 +81,9 @@ class LWebGraphTopologyProjection:
                 partial_reasons.add("invalid-map-link-record")
                 continue
             source_id, target_id = link.get("from"), link.get("to")
+            if not isinstance(source_id, str) or not isinstance(target_id, str):
+                partial_reasons.add("invalid-map-link-endpoint")
+                continue
             if source_id not in nodes_by_id or target_id not in nodes_by_id:
                 partial_reasons.add("link-endpoint-not-in-snapshot")
                 continue
