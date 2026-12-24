@@ -231,8 +231,6 @@ class LWebGraphRuntime:
                 self._seen.pop(next(iter(self._seen)))
             stored = GraphEvent(topic, kind, raw, content_type, created, expires,
                                 publisher, proof_view, digest)
-            stored = GraphEvent(topic, kind, raw, content_type, created, expires,
-                                publisher, proof_view, digest)
             history = self._history[topic]
             self._sequence[topic] += 1
             stored = GraphEvent(
@@ -314,7 +312,7 @@ class LWebGraphRuntime:
         async with self._lock:
             entry = self._subscriptions.pop(subscription_id, None)
             if entry is None:
-                return False
+                return True
             queue = entry[1]
             if queue.full():
                 try:
