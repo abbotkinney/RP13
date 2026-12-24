@@ -93,7 +93,9 @@ def make_identity_ws_handler(runtime, verifier: PublisherProofVerifier,
     live_proofs: dict[str, Mapping[str, Any]] = {}
 
     def resolve_proof(reference):
-        return live_proofs.get(reference) or base_resolver(reference)
+        if reference in live_proofs:
+            return live_proofs[reference]
+        return base_resolver(reference)
 
     # The live proof reference is server-generated, scoped to one in-flight
     # request, and never supplied by the remote participant.
