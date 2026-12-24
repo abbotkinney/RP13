@@ -42,6 +42,19 @@ class GraphDelivery:
     detail: str | None = None
 
 
+@dataclass
+class _Subscription:
+    topic: tuple[str, str]
+    queue: asyncio.Queue
+    deadline: float
+    kinds: frozenset[str] | None
+    replay: deque[GraphEvent]
+    history_complete_pending: bool
+    history_cursor: str | None
+    history_partial: bool
+    closed: bool = False
+
+
 class GraphAdmissionError(ValueError):
     pass
 
@@ -80,7 +93,7 @@ class LWebGraphRuntime:
         )
         self._seen: dict[str, float] = {}
         self._sequence: dict[tuple[str, str], int] = defaultdict(int)
-        self._subscriptions: dict[str, tuple[tuple[str, str], asyncio.Queue, float]] = {}
+        self._subscriptions: dict[str, _Subscription] = {}
         self._lock = asyncio.Lock()
 
     @staticmethod
@@ -157,15 +170,16 @@ class LWebGraphRuntime:
                 "partialReasons": snapshot["partialReasons"]}
 
     def _expire_subscriptions_locked(self, now: float) -> None:
-        expired = [sid for sid, (_topic, _queue, deadline) in self._subscriptions.items() if deadline <= now]
+        expired = [sid for sid, sub in self._subscriptions.items() if sub.deadline <= now]
         for sid in expired:
-            _topic, queue, _deadline = self._subscriptions.pop(sid)
-            while queue.full():
+            sub = self._subscriptions.pop(sid)
+            while not sub.queue.empty():
                 try:
-                    queue.get_nowait()
+                    sub.queue.get_nowait()
                 except asyncio.QueueEmpty:
                     break
-            queue.put_nowait(GraphDelivery("CLOSED", detail="subscription lease expired"))
+            sub.queue.put_nowait(GraphDelivery("CLOSED", detail="subscription lease expired"))
+            sub.closed = True
 
     async def publish(self, event: dict[str, Any], *, peer_id: Any = None) -> dict[str, Any]:
         return await self._publish(event, peer_id=peer_id,
@@ -283,17 +297,24 @@ class LWebGraphRuntime:
             )
             history.append(stored)
             cursor = self._cursor(stored.sequence, topic)
-            for subscribed_topic, queue, _deadline in tuple(self._subscriptions.values()):
-                if subscribed_topic == topic:
-                    if queue.full():
+            for sub in tuple(self._subscriptions.values()):
+                if sub.topic != topic or sub.closed:
+                    continue
+                if sub.kinds is not None and stored.kind not in sub.kinds:
+                    continue
+                if sub.queue.full():
+                    while not sub.queue.empty():
                         try:
-                            queue.get_nowait()
+                            sub.queue.get_nowait()
                         except asyncio.QueueEmpty:
-                            pass
-                    try:
-                        queue.put_nowait(GraphDelivery("LIVE", stored, cursor))
-                    except asyncio.QueueFull:
-                        pass
+                            break
+                    sub.queue.put_nowait(GraphDelivery(
+                        "CLOSED", cursor=cursor,
+                        detail="live queue overflow; resume with graphQuery or a new history subscription",
+                    ))
+                    sub.closed = True
+                else:
+                    sub.queue.put_nowait(GraphDelivery("LIVE", stored, cursor))
         if wire_envelope is not None:
             await self.transport.publish(topic_ref, wire_envelope)
         return {"status": "ACCEPTED_LOCAL", "peerReceiptCount": 0,
@@ -318,25 +339,71 @@ class LWebGraphRuntime:
         return {"events": page, "nextCursor": next_cursor,
                 "historyComplete": history_complete, "partialReasons": partial_reasons}
 
-    async def open_subscription(self, topic: dict[str, Any], *, queue_size: int = 256) -> str:
+    async def open_subscription(
+        self,
+        topic: dict[str, Any],
+        *,
+        queue_size: int = 256,
+        history: bool = False,
+        after: str | None = None,
+        kinds: list[str] | None = None,
+    ) -> str:
         key = self._topic(topic)
-        if not 1 <= queue_size <= 4096:
+        if isinstance(queue_size, bool) or not isinstance(queue_size, int) or not 1 <= queue_size <= 4096:
             raise GraphAdmissionError("invalid subscription queue size")
+        if after is not None and not history:
+            raise GraphAdmissionError("an after cursor requires history=AVAILABLE")
+        offset = self._cursor_index(after, key) if after is not None else 0
+        if kinds is not None and (not isinstance(kinds, list) or any(not isinstance(k, str) or not k for k in kinds)):
+            raise GraphAdmissionError("subscription kinds must be non-empty strings")
         subscription_id = str(uuid.uuid4())
         async with self._lock:
             now = time.monotonic()
             self._expire_subscriptions_locked(now)
-            self._subscriptions[subscription_id] = (key, asyncio.Queue(maxsize=queue_size), now + self.subscription_ttl_seconds)
+            retained = list(self._history.get(key, ()))
+            latest_sequence = self._sequence.get(key, 0)
+            if offset > latest_sequence:
+                raise GraphAdmissionError("subscription cursor is ahead of the topic history")
+            first_sequence = retained[0].sequence if retained else latest_sequence + 1
+            partial = offset < first_sequence - 1
+            replay = deque(
+                event for event in retained
+                if event.sequence > offset and (kinds is None or event.kind in kinds)
+            ) if history else deque()
+            self._subscriptions[subscription_id] = _Subscription(
+                topic=key,
+                queue=asyncio.Queue(maxsize=queue_size),
+                deadline=now + self.subscription_ttl_seconds,
+                kinds=frozenset(kinds) if kinds is not None else None,
+                replay=replay,
+                history_complete_pending=history,
+                history_cursor=self._cursor(latest_sequence, key) if latest_sequence else None,
+                history_partial=partial,
+            )
         return subscription_id
+
+    async def subscription_initial_cursor(self, subscription_id: str) -> str | None:
+        async with self._lock:
+            sub = self._subscriptions.get(subscription_id)
+            return sub.history_cursor if sub is not None else None
 
     async def next_delivery(self, subscription_id: str, *, timeout: float | None = None) -> GraphDelivery:
         async with self._lock:
             now = time.monotonic()
             self._expire_subscriptions_locked(now)
-            entry = self._subscriptions.get(subscription_id)
-            if entry is None:
+            sub = self._subscriptions.get(subscription_id)
+            if sub is None:
                 return GraphDelivery("CLOSED", detail="unknown, expired, or closed subscription")
-            queue, deadline = entry[1], entry[2]
+            if sub.replay:
+                event = sub.replay.popleft()
+                return GraphDelivery("HISTORY", event, self._cursor(event.sequence, sub.topic))
+            if sub.history_complete_pending:
+                sub.history_complete_pending = False
+                detail = "partial:cursor-precedes-retained-history" if sub.history_partial else None
+                return GraphDelivery("HISTORY_COMPLETE", cursor=sub.history_cursor, detail=detail)
+            if sub.closed and sub.queue.empty():
+                return GraphDelivery("CLOSED", detail="subscription closed")
+            queue, deadline = sub.queue, sub.deadline
             remaining = max(0.0, deadline - now)
         wait_for = remaining if timeout is None else min(timeout, remaining)
         try:
@@ -356,24 +423,26 @@ class LWebGraphRuntime:
             entry = self._subscriptions.pop(subscription_id, None)
             if entry is None:
                 return True
-            queue = entry[1]
-            if queue.full():
+            sub = entry
+            while not sub.queue.empty():
                 try:
-                    queue.get_nowait()
+                    sub.queue.get_nowait()
                 except asyncio.QueueEmpty:
-                    pass
-            queue.put_nowait(GraphDelivery("CLOSED"))
+                    break
+            sub.queue.put_nowait(GraphDelivery("CLOSED"))
+            sub.closed = True
             return True
 
     async def close(self) -> None:
         async with self._lock:
-            for _topic, queue, _deadline in self._subscriptions.values():
-                if queue.full():
+            for sub in self._subscriptions.values():
+                while not sub.queue.empty():
                     try:
-                        queue.get_nowait()
+                        sub.queue.get_nowait()
                     except asyncio.QueueEmpty:
-                        pass
-                queue.put_nowait(GraphDelivery("CLOSED"))
+                        break
+                sub.queue.put_nowait(GraphDelivery("CLOSED"))
+                sub.closed = True
             self._subscriptions.clear()
         if self.transport is not None:
             await self.transport.close()
