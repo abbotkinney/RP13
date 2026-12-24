@@ -2,10 +2,10 @@ import { createClient, type Client } from "graphql-ws";
 
 export type TopicRef = { namespace: string; name: string };
 export type PublisherProof = {
-  participant: string;
+  participantPid: string;
   credentialRef: string;
-  keyId: string;
-  signature: string; // unpadded base64url
+  proofRef: string;
+  proofProfile: string;
 };
 export type PublishInput = {
   topic: TopicRef;
@@ -14,7 +14,7 @@ export type PublishInput = {
   contentType: string;
   createdAt: string;
   expiresAt?: string | null;
-  publisher: string;
+  publisherPid: string;
   proof: PublisherProof;
 };
 export type PublishReceipt = {
@@ -31,7 +31,7 @@ export type GraphEvent = {
   contentType: string;
   createdAt: string;
   expiresAt?: string | null;
-  publisher: string;
+  publisherPid: string;
   proof: PublisherProof;
 };
 export type GraphQueryInput = {
@@ -134,7 +134,7 @@ const PUBLISH = `mutation LWebGraphPublish($input: PublishInput!) {
 const QUERY = `query LWebGraphQuery($input: GraphQueryInput!) {
   graphQuery(input: $input) {
     events { topic { namespace name } kind payload contentType createdAt expiresAt publisher
-      proof { participant credentialRef keyId signature } }
+      proof { participantPid credentialRef proofRef proofProfile } }
     nextCursor historyComplete partialReasons
   }
 }`;
