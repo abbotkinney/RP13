@@ -1,4 +1,4 @@
 # Optional dependencies for L-Web Graph transport, GraphQL, and identity profile.
 libp2p>=0.8.3,<0.9
 graphql-core>=3.2,<4
-PyNaCl==1.5.0
+PyNaCl>=1.6.2
