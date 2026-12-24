@@ -99,14 +99,14 @@ class Libp2pGossipSubService:
         from libp2p import new_host
         from libp2p.crypto.secp256k1 import create_new_key_pair
         from libp2p.peer.peerinfo import info_from_p2p_addr
-        from libp2p.pubsub.pubsub import Pubsub
+        from libp2p.pubsub.pubsub import ContentAddressedMessageIDGenerator, Pubsub
         from libp2p.tools.anyio_service import background_trio_service
         from .gossipsub import create_gossipsub_router
 
         key_pair = create_new_key_pair(self.seed)
         host = new_host(key_pair=key_pair)
         router = create_gossipsub_router()
-        pubsub = Pubsub(host, router)
+        pubsub = Pubsub(\n            host, router,\n            msg_id_constructor=ContentAddressedMessageIDGenerator(),\n            max_inbound_rpc_size=1_500_000,\n        )
         listen = Multiaddr(f"/ip4/{self.listen_host}/tcp/{self.listen_port}")
         async with host.run(listen_addrs=[listen]):
             async with trio.open_nursery() as nursery:
