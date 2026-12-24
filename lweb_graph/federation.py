@@ -70,6 +70,7 @@ def decode_graph_envelope(raw: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
         raise FederatedEventError("Graph payload encoding or size is invalid")
     event = dict(event)
     event["payload"] = decoded
+    event["publisherProof"] = proof
     if not isinstance(event.get("proof"), dict):
         raise FederatedEventError("Graph proof references are required")
     return event, proof
