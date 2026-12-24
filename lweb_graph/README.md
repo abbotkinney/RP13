@@ -121,3 +121,19 @@ admitted events to Graph retention/subscription state, peer discovery, and the
 existing directional topology runtime. Until that binding and two-peer tests are
 complete, this is an executable GossipSub transport component, not a complete
 decentralized Graph service.
+
+## Identity contract alignment
+
+The publisher fields use participant identity references rather than a guessed
+key-ID/signature tuple: publisher PID, credential reference, proof reference, and
+proof profile. This matches the *proposed* L-Web Identity, Capability &
+Authorization Message Contracts v0.1. That Notion contract explicitly leaves
+canonicalization, signature algorithms, key identifiers, proof formats, and
+trust-anchor discovery open. These fields are therefore references for a future
+approved verifier, not a claim that the credential system is implemented or
+ratified. The Graph runtime must fail closed until an approved proof verifier is
+provided.
+
+The topology projection uses map node references, not libp2p peer IDs or
+participant PIDs. Graph peer discovery remains a separate source and must not
+promote a map observation into an authenticated participant.
