@@ -133,6 +133,8 @@ def make_identity_ws_handler(runtime, verifier: PublisherProofVerifier,
                     if command == "challenge_request":
                         if set(request) != {"type"}:
                             raise ValueError("challenge request has unsupported fields")
+                        if len(issued_on_connection) >= 16:
+                            raise ValueError("connection challenge limit reached")
                         challenge = verifier.challenges.issue(
                             participant_pid=participant_pid,
                             audience=verifier.audience,
