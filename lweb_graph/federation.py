@@ -90,6 +90,12 @@ class FederatedGraphEventValidator:
         self.verifier = verifier
         self.trusted_peer_ids = set(trusted_peer_ids)
 
+    def validate_runtime_event(self, event, raw: bytes, peer_id: Any) -> bool:
+        """Runtime callback shape: (normalized event, payload bytes, peer ID)."""
+        if not isinstance(event, Mapping) or not isinstance(event.get("topic"), Mapping):
+            return False
+        return self(event["topic"], raw, peer_id)
+
     def __call__(self, topic_ref, raw: bytes, peer_id: Any) -> bool:
         try:
             if peer_id is None:
