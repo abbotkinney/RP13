@@ -238,6 +238,31 @@ class LWebGraphRuntime:
             ensure_ascii=False,
         ).encode("utf-8")
         digest = hashlib.sha256(canonical_event).hexdigest()
+        wire_envelope = None
+        topic_ref = {"namespace": topic[0], "name": topic[1]}
+        if propagate and self.transport is not None:
+            publisher_proof = event.get("publisherProof")
+            event_signature = event.get("eventSignature")
+            if not isinstance(publisher_proof, dict) or not isinstance(event_signature, str):
+                raise GraphAdmissionError("federated publication requires inline proof and participant event signature")
+            wire_event = {
+                "topic": topic_ref,
+                "kind": kind,
+                "payload": base64.urlsafe_b64encode(raw).decode("ascii").rstrip("="),
+                "contentType": content_type,
+                "createdAt": created,
+                "expiresAt": expires,
+                "publisherPid": publisher,
+                "proof": proof_view,
+                "eventSignature": event_signature,
+            }
+            wire_envelope = json.dumps(
+                {"version": 1, "event": wire_event, "publisherProof": publisher_proof},
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            ).encode("utf-8")
+            validate_local = getattr(self.transport, "validate_local", None)
+            if not callable(validate_local) or validate_local(topic_ref, wire_envelope) is not True:
+                raise GraphAdmissionError("participant event signature or federation envelope rejected")
         now = time.monotonic()
         async with self._lock:
             self._expire_subscriptions_locked(now)
@@ -269,27 +294,8 @@ class LWebGraphRuntime:
                         queue.put_nowait(GraphDelivery("LIVE", stored, cursor))
                     except asyncio.QueueFull:
                         pass
-        if propagate and self.transport is not None:
-            publisher_proof = event.get("publisherProof")
-            event_signature = event.get("eventSignature")
-            if not isinstance(publisher_proof, dict) or not isinstance(event_signature, str):
-                raise GraphAdmissionError("federated publication requires inline proof and participant event signature")
-            wire_event = {
-                "topic": {"namespace": topic[0], "name": topic[1]},
-                "kind": kind,
-                "payload": base64.urlsafe_b64encode(raw).decode("ascii").rstrip("="),
-                "contentType": content_type,
-                "createdAt": created,
-                "expiresAt": expires,
-                "publisherPid": publisher,
-                "proof": proof_view,
-                "eventSignature": event_signature,
-            }
-            envelope = json.dumps(
-                {"version": 1, "event": wire_event, "publisherProof": publisher_proof},
-                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-            ).encode("utf-8")
-            await self.transport.publish({"namespace": topic[0], "name": topic[1]}, envelope)
+        if wire_envelope is not None:
+            await self.transport.publish(topic_ref, wire_envelope)
         return {"status": "ACCEPTED_LOCAL", "peerReceiptCount": 0,
                 "duplicate": False, "cursor": cursor}
 
