@@ -159,3 +159,34 @@ Issuer authorities are configuration, not self-asserted credential data. A deleg
 ## RP13 L-Web Identity Profile v1.0
 
 The cryptographic publisher profile is lweb-ed25519-v1, specified in IDENTITY_PROFILE_V1.md and implemented in identity_profile_v1.py. It uses Ed25519, SHA-256 content references, strict fixed-order length-prefixed binary signing transcripts, a signed PID-to-subject-key credential, and an audience/purpose-bound one-use proof-of-possession challenge. Ed25519LWebIdentityProfileV1 implements the verifier contract used by PublisherProofVerifier. issue_credential and create_proof provide signing operations. Issuer private keys remain in owner-controlled secret storage. This change does not generate a production root key or claim a live credential/revocation registry exists. Tests use real Ed25519 keys and signatures.
+
+## Authenticated publisher ingress v1
+
+`identity_transport.py` and the RP13 host now provide a separate mutual-TLS
+WebSocket publisher endpoint. It is opt-in and starts only when the host receives
+all four owner-provisioned TLS inputs: server certificate, private key, client
+CA bundle, and a SHA-256-DER-certificate-fingerprint-to-participant-PID map.
+The endpoint is separate from the existing binary RP13 socket and read-only
+topology feed.
+
+A client certificate is first validated by TLS and mapped to a PID by the
+owner-controlled map. The endpoint issues a fresh challenge only on that
+authenticated connection. The client must then prove possession of the Ed25519
+key in its active owner-issued credential. The server assigns the publisher PID
+and proof reference; the client cannot override them. The shared
+`PublisherProofVerifier` remains the final admission check, including
+issuer-signature validation, credential status, audience/purpose, proof
+signature, expiry, single-use challenge, and fail-closed revocation.
+
+GraphQL publication is deliberately disabled because the in-process GraphQL
+executor has no authenticated participant session or connection-bound challenge.
+Queries, discovery, topology, and subscriptions remain available to an embedding
+gateway. Do not expose an alternate unauthenticated mutation path.
+
+See [IDENTITY_TRANSPORT_V1.md](IDENTITY_TRANSPORT_V1.md) for startup flags,
+owner-provisioned configuration, and the JSON WebSocket exchange. The
+end-to-end transport tests create temporary X.509 certificates with OpenSSL and
+use real PyNaCl Ed25519 issuer and participant keys. They cover valid publication,
+unmapped certificates, invalid signatures, PID substitution, replay, expiry,
+revocation, and attempts to reuse a challenge across connections. No production
+credentials, private keys, certificates, or participant mappings are generated.
