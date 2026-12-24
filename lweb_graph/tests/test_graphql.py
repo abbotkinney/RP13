@@ -19,7 +19,7 @@ class GraphQLBindingTests(unittest.IsolatedAsyncioTestCase):
         )
         self.schema = build_graphql_schema(self.runtime)
 
-    async def test_publish_and_query_through_graphql(self):
+    async def test_graphql_publish_is_disabled_without_mtls_session(self):
         mutation = """
         mutation {
           publish(input: {
@@ -35,25 +35,12 @@ class GraphQLBindingTests(unittest.IsolatedAsyncioTestCase):
               proofRef: "proof:ok"
               proofProfile: "profile:v1"
             }
-          }) { status peerReceiptCount }
+          }) { status }
         }
         """
         result = await graphql(self.schema, mutation)
-        self.assertIsNone(result.errors)
-        self.assertEqual(result.data["publish"]["status"], "ACCEPTED_LOCAL")
-        query = """
-        {
-          graphQuery(input: {topic: {namespace: "demo", name: "events"}}) {
-            events { kind payload publisherPid proof { proofRef } }
-            historyComplete
-          }
-        }
-        """
-        result = await graphql(self.schema, query)
-        self.assertIsNone(result.errors)
-        event = result.data["graphQuery"]["events"][0]
-        self.assertEqual(event["payload"], "aGk")
-        self.assertEqual(event["proof"]["proofRef"], "proof:ok")
+        self.assertIsNotNone(result.errors)
+        self.assertIn("authenticated mTLS identity ingress", str(result.errors[0]))
 
     async def test_graphql_publish_fails_closed_without_approved_proof(self):
         mutation = """
