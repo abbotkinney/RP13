@@ -1,5 +1,7 @@
 import asyncio
 import hashlib
+import json
+import ssl
 import subprocess
 import tempfile
 import unittest
@@ -77,8 +79,8 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
 
     @classmethod
     def _client_context(cls, name):
-        context = __import__("ssl").create_default_context(
-            __import__("ssl").Purpose.SERVER_AUTH, cafile=str(cls.root / "ca.crt")
+        context = ssl.create_default_context(
+            ssl.Purpose.SERVER_AUTH, cafile=str(cls.root / "ca.crt")
         )
         context.load_cert_chain(str(cls.root / f"{name}.crt"),
                                 str(cls.root / f"{name}.key"))
@@ -125,20 +127,20 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
         )
         return handler
 
-    async def with_server(self, handler):
+    def with_server(self, handler):
         return websockets.serve(handler, "127.0.0.1", 0, ssl=self.server_tls,
                                 max_size=1_100_000)
 
-    async def open_connection(self, server, context=None):
+    def open_connection(self, server, context=None):
         port = server.sockets[0].getsockname()[1]
-        return await websockets.connect(
+        return websockets.connect(
             f"wss://localhost:{port}", ssl=context or self.alice_tls,
             max_size=1_100_000,
         )
 
     async def issue_challenge(self, ws):
         await ws.send('{"type":"challenge_request"}')
-        result = __import__("json").loads(await ws.recv())
+        result = json.loads(await ws.recv())
         self.assertEqual(result["type"], "challenge")
         return result["challenge"]
 
@@ -164,13 +166,13 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_mtls_ed25519_challenge_proof_and_publish(self):
         handler = self.make_stack()
-        async with await self.with_server(handler) as server:
-            async with await self.open_connection(server) as ws:
-                ready = __import__("json").loads(await ws.recv())
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as ws:
+                ready = json.loads(await ws.recv())
                 self.assertEqual(ready["participantPid"], "participant:alice")
                 challenge = await self.issue_challenge(ws)
-                await ws.send(__import__("json").dumps(self.make_publish(challenge)))
-                result = __import__("json").loads(await ws.recv())
+                await ws.send(json.dumps(self.make_publish(challenge)))
+                result = json.loads(await ws.recv())
                 self.assertEqual(result["type"], "publish_result")
                 self.assertEqual(result["receipt"]["status"], "ACCEPTED_LOCAL")
                 query = await self.runtime.query({"namespace": "test", "name": "events"})
@@ -180,72 +182,72 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_client_certificate_is_rejected(self):
         handler = self.make_stack()
-        async with await self.with_server(handler) as server:
+        async with self.with_server(handler) as server:
             with self.assertRaises(websockets.exceptions.ConnectionClosed):
-                async with await self.open_connection(server, self.unlisted_tls) as ws:
+                async with self.open_connection(server, self.unlisted_tls) as ws:
                     await ws.recv()
         await self.runtime.close()
 
     async def test_bad_signature_is_rejected_without_consuming_challenge(self):
         handler = self.make_stack()
-        async with await self.with_server(handler) as server:
-            async with await self.open_connection(server) as ws:
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as ws:
                 await ws.recv()
                 challenge = await self.issue_challenge(ws)
-                await ws.send(__import__("json").dumps(
+                await ws.send(json.dumps(
                     self.make_publish(challenge, signature_ok=False)))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "rejected")
-                await ws.send(__import__("json").dumps(self.make_publish(challenge)))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "publish_result")
+                self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
+                await ws.send(json.dumps(self.make_publish(challenge)))
+                self.assertEqual(json.loads(await ws.recv())["type"], "publish_result")
         await self.runtime.close()
 
     async def test_pid_substitution_and_replay_are_rejected(self):
         handler = self.make_stack()
-        async with await self.with_server(handler) as server:
-            async with await self.open_connection(server) as ws:
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as ws:
                 await ws.recv()
                 challenge = await self.issue_challenge(ws)
-                await ws.send(__import__("json").dumps(
+                await ws.send(json.dumps(
                     self.make_publish(challenge, pid="participant:mallory")))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "rejected")
+                self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
                 request = self.make_publish(challenge)
-                await ws.send(__import__("json").dumps(request))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "publish_result")
-                await ws.send(__import__("json").dumps(request))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "rejected")
+                await ws.send(json.dumps(request))
+                self.assertEqual(json.loads(await ws.recv())["type"], "publish_result")
+                await ws.send(json.dumps(request))
+                self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
         await self.runtime.close()
 
     async def test_revoked_credential_fails_closed(self):
         handler = self.make_stack(revoked=True)
-        async with await self.with_server(handler) as server:
-            async with await self.open_connection(server) as ws:
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as ws:
                 await ws.recv()
                 challenge = await self.issue_challenge(ws)
-                await ws.send(__import__("json").dumps(self.make_publish(challenge)))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "rejected")
+                await ws.send(json.dumps(self.make_publish(challenge)))
+                self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
         await self.runtime.close()
 
     async def test_expired_challenge_is_rejected(self):
         handler = self.make_stack(ttl=1)
-        async with await self.with_server(handler) as server:
-            async with await self.open_connection(server) as ws:
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as ws:
                 await ws.recv()
                 challenge = await self.issue_challenge(ws)
                 await asyncio.sleep(1.1)
-                await ws.send(__import__("json").dumps(self.make_publish(challenge)))
-                self.assertEqual(__import__("json").loads(await ws.recv())["type"], "rejected")
+                await ws.send(json.dumps(self.make_publish(challenge)))
+                self.assertEqual(json.loads(await ws.recv())["type"], "rejected")
         await self.runtime.close()
 
     async def test_challenge_cannot_cross_disconnected_sessions(self):
         handler = self.make_stack()
-        async with await self.with_server(handler) as server:
-            async with await self.open_connection(server) as first:
+        async with self.with_server(handler) as server:
+            async with self.open_connection(server) as first:
                 await first.recv()
                 challenge = await self.issue_challenge(first)
-            async with await self.open_connection(server) as second:
+            async with self.open_connection(server) as second:
                 await second.recv()
-                await second.send(__import__("json").dumps(self.make_publish(challenge)))
-                self.assertEqual(__import__("json").loads(await second.recv())["type"], "rejected")
+                await second.send(json.dumps(self.make_publish(challenge)))
+                self.assertEqual(json.loads(await second.recv())["type"], "rejected")
         await self.runtime.close()
 
 
