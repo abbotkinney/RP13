@@ -100,14 +100,16 @@ class RealLibp2pGraphFederationTests(unittest.IsolatedAsyncioTestCase):
         service_b = None
         try:
             await service_a.start()
-            runtime_a.transport = service_a\n            service_b = Libp2pGossipSubService(
+            runtime_a.transport = service_a
+            service_b = Libp2pGossipSubService(
                 seed=bytes([12]) * 32, listen_host="127.0.0.1",
                 listen_port=free_port(), peer_addresses=[service_a.listen_addresses[0]],
                 topics=[topic], validate_event=validator_b, on_event=receive_b,
             )
             validator_b.trusted_peer_ids.add(service_a.peer_id)
             await service_b.start()
-            runtime_b.transport = service_b\n            validator_a.trusted_peer_ids.add(service_b.peer_id)
+            runtime_b.transport = service_b
+            validator_a.trusted_peer_ids.add(service_b.peer_id)
 
             challenge = challenge_store.issue(
                 participant_pid="participant:alice",
