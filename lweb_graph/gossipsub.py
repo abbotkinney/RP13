@@ -92,7 +92,11 @@ class LWebGraphGossipSub:
             raise TypeError("event_bytes must be bytes-like")
         topic = self.register_topic(topic_ref)
         raw = bytes(event_bytes)
-        if not raw or not self.validate_event(topic_ref, raw, None):
+        try:
+            admitted = self.validate_event(topic_ref, raw, None) is True
+        except Exception:
+            admitted = False
+        if not raw or not admitted:
             raise GraphGossipSubError("local graph event admission rejected the event")
         return await self.pubsub.publish(topic, raw)
 
@@ -146,7 +150,7 @@ def create_gossipsub_router():
         time_to_live=60,
         gossip_window=3,
         gossip_history=5,
-        heartbeat_interval=1,
+        heartbeat_interval=120,
         spam_protection_enabled=True,
         max_messages_per_topic_per_second=10.0,
     )
