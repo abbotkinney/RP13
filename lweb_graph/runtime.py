@@ -374,7 +374,7 @@ class LWebGraphRuntime:
                 topic=key,
                 queue=asyncio.Queue(maxsize=queue_size),
                 deadline=now + self.subscription_ttl_seconds,
-                kinds=frozenset(kinds) if kinds is not None else None,
+                kinds=frozenset(kinds) if kinds else None,
                 replay=replay,
                 history_complete_pending=history,
                 history_cursor=self._cursor(latest_sequence, key) if latest_sequence else None,
@@ -424,6 +424,8 @@ class LWebGraphRuntime:
             if entry is None:
                 return True
             sub = entry
+            sub.replay.clear()
+            sub.history_complete_pending = False
             while not sub.queue.empty():
                 try:
                     sub.queue.get_nowait()
@@ -436,6 +438,8 @@ class LWebGraphRuntime:
     async def close(self) -> None:
         async with self._lock:
             for sub in self._subscriptions.values():
+                sub.replay.clear()
+                sub.history_complete_pending = False
                 while not sub.queue.empty():
                     try:
                         sub.queue.get_nowait()
