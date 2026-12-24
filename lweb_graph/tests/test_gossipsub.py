@@ -82,9 +82,15 @@ class LWebGraphGossipSubTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.pubsub.published, [])
 
     async def test_topic_mapper_collision_fails_closed(self):
+        collision = LWebGraphGossipSub(
+            self.pubsub,
+            topic_name=lambda ref: "sensors/shared",
+            validate_event=lambda ref, raw, peer: True,
+        )
+        collision.register_topic(self.topic)
         other = {"namespace": "sensors", "name": "humidity"}
         with self.assertRaises(GraphGossipSubError):
-            self.transport.register_topic(other)
+            collision.register_topic(other)
 
     async def test_close_releases_subscriptions_and_validators(self):
         await self.transport.subscribe(self.topic)
