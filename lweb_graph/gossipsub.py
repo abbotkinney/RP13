@@ -156,7 +156,8 @@ def create_gossipsub_router():
         gossip_window=3,
         gossip_history=5,
         heartbeat_initial_delay=2.0,
-        heartbeat_interval=5.0,\n        min_mesh_diversity_ips=1,
+        heartbeat_interval=5.0,
+        min_mesh_diversity_ips=1,
         spam_protection_enabled=True,
         max_messages_per_topic_per_second=10.0,
     )
