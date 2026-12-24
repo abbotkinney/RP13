@@ -154,8 +154,18 @@ def make_identity_ws_handler(runtime, verifier: PublisherProofVerifier,
                     proof = request["proof"]
                     if not isinstance(event, dict) or not isinstance(proof, dict):
                         raise ValueError("event and proof must be JSON objects")
-                    if event.get("publisherPid") != participant_pid or "proof" in event:
-                        raise ValueError("event publisher PID must match the authenticated participant")
+                    allowed_event_fields = {
+                        "topic", "kind", "payload", "contentType", "createdAt",
+                        "expiresAt", "publisherPid", "eventSignature",
+                    }
+                    required_event_fields = {
+                        "topic", "kind", "payload", "contentType", "createdAt",
+                        "publisherPid", "eventSignature",
+                    }
+                    if (set(event) - allowed_event_fields or
+                            not required_event_fields <= set(event) or
+                            event.get("publisherPid") != participant_pid):
+                        raise ValueError("event shape or publisher PID is invalid for this authenticated participant")
                     challenge_id = proof.get("challengeId")
                     if not isinstance(challenge_id, str) or challenge_id not in issued_on_connection:
                         raise ValueError("proof challenge was not issued on this connection")
