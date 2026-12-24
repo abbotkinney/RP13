@@ -1,6 +1,6 @@
 """RP13 L-Web Identity Profile v1.0: Ed25519 credential and PoP encoding."""
 from __future__ import annotations
-import base64, hashlib, struct
+import base64, hashlib, json, struct
 from datetime import datetime, timezone
 from typing import Any, Mapping
 from nacl.exceptions import BadSignatureError
@@ -128,6 +128,78 @@ def create_proof(*, participant_seed: bytes, credential: Mapping[str, Any],
     }
     proof["participantSignature"] = _b64(SigningKey(participant_seed).sign(canonical_proof(proof)).signature)
     return proof
+
+
+GRAPH_EVENT_DOMAIN = b"RP13-LWEB-GRAPH-EVENT-V1\\x00"
+
+
+def canonical_graph_event(event: Mapping[str, Any], proof: Mapping[str, Any]) -> bytes:
+    """Canonical participant-signed event transcript, including its PoP proof."""
+    topic = event.get("topic")
+    if not isinstance(topic, Mapping):
+        raise ProfileFormatError("Graph event topic is required")
+    namespace, name = topic.get("namespace"), topic.get("name")
+    if not isinstance(namespace, str) or not namespace or not isinstance(name, str) or not name:
+        raise ProfileFormatError("Graph event topic fields are invalid")
+    payload = event.get("payload")
+    if isinstance(payload, bytes):
+        encoded_payload = _b64(payload)
+    elif isinstance(payload, str):
+        try:
+            decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+        except (ValueError, TypeError):
+            raise ProfileFormatError("Graph event payload is invalid base64url") from None
+        if _b64(decoded) != payload:
+            raise ProfileFormatError("Graph event payload is not canonical base64url")
+        encoded_payload = payload
+    else:
+        raise ProfileFormatError("Graph event payload is required")
+    fields = {
+        "topic": [namespace, name],
+        "kind": event.get("kind"),
+        "payload": encoded_payload,
+        "contentType": event.get("contentType"),
+        "createdAt": event.get("createdAt"),
+        "expiresAt": event.get("expiresAt"),
+        "publisherPid": event.get("publisherPid"),
+        "proof": dict(proof),
+    }
+    for key in ("kind", "contentType", "createdAt", "publisherPid"):
+        if not isinstance(fields[key], str) or not fields[key]:
+            raise ProfileFormatError(f"Graph event {key} is required")
+    if fields["expiresAt"] is not None and not isinstance(fields["expiresAt"], str):
+        raise ProfileFormatError("Graph event expiresAt must be text")
+    try:
+        body = json.dumps(fields, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError):
+        raise ProfileFormatError("Graph event fields are not canonical JSON values") from None
+    if len(body) > 1_200_000:
+        raise ProfileFormatError("Graph event transcript exceeds the size limit")
+    return GRAPH_EVENT_DOMAIN + b"\\x01" + body
+
+
+def sign_graph_event(*, participant_seed: bytes, event: Mapping[str, Any],
+                     proof: Mapping[str, Any]) -> str:
+    """Sign the complete Graph event and its PoP proof with the participant key."""
+    if not isinstance(participant_seed, bytes) or len(participant_seed) != 32:
+        raise ProfileFormatError("participant seed must be exactly 32 bytes")
+    return _b64(SigningKey(participant_seed).sign(
+        canonical_graph_event(event, proof)
+    ).signature)
+
+
+def verify_graph_event_signature(event: Mapping[str, Any], proof: Mapping[str, Any],
+                                 credential: Mapping[str, Any]) -> bool:
+    try:
+        key = _public_key(credential.get("subjectPublicKey"), "subjectPublicKey")
+        VerifyKey(key).verify(
+            canonical_graph_event(event, proof),
+            _signature(event.get("eventSignature"), "eventSignature"),
+        )
+        return True
+    except (ProfileFormatError, BadSignatureError, TypeError, ValueError):
+        return False
 
 
 class Ed25519LWebIdentityProfileV1:
