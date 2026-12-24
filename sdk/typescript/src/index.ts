@@ -73,15 +73,15 @@ export type DiscoveryResult = {
 };
 export type TopologySnapshot = {
   nodes: Array<{
-    peerId: string;
+    nodeRef: string;
     transports: string[];
     lastSeen?: string | null;
     verification: string;
     authorization: string;
   }>;
   links: Array<{
-    fromPeerId: string;
-    toPeerId: string;
+    fromNodeRef: string;
+    toNodeRef: string;
     direction: "FORWARD" | "REVERSE" | "BIDIRECTIONAL" | "UNKNOWN";
     transport: string;
     observedAt: string;
@@ -147,8 +147,8 @@ const DISCOVER = `query LWebGraphDiscover($input: DiscoveryInput!) {
 }`;
 const TOPOLOGY = `query LWebGraphTopology($input: TopologyInput) {
   topology(input: $input) {
-    nodes { peerId transports lastSeen verification authorization }
-    links { fromPeerId toPeerId direction transport observedAt expiresAt }
+    nodes { nodeRef transports lastSeen verification authorization }
+    links { fromNodeRef toNodeRef direction transport observedAt expiresAt }
     observedAt complete partialReasons
   }
 }`;
