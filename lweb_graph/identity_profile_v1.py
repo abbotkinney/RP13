@@ -204,13 +204,15 @@ def sign_graph_event(*, participant_seed: bytes, event: Mapping[str, Any],
 def verify_graph_event_signature(event: Mapping[str, Any], proof: Mapping[str, Any],
                                  credential: Mapping[str, Any]) -> bool:
     try:
+        if not isinstance(event, Mapping) or not isinstance(proof, Mapping) or not isinstance(credential, Mapping):
+            return False
         key = _public_key(credential.get("subjectPublicKey"), "subjectPublicKey")
         VerifyKey(key).verify(
             canonical_graph_event(event, proof),
             _signature(event.get("eventSignature"), "eventSignature"),
         )
         return True
-    except (ProfileFormatError, BadSignatureError, TypeError, ValueError):
+    except (ProfileFormatError, BadSignatureError, TypeError, ValueError, AttributeError):
         return False
 
 
