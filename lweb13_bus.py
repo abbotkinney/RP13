@@ -627,7 +627,9 @@ async def main(args):
     SERIAL_PEER_ID = args.serial_peer_id
     SERIAL_INGRESS_TRANSPORT = args.serial_ingress_transport
     RUNTIME = create_runtime(args)
-    if GRAPH_RUNTIME is not None:\n        await start_graph_gossipsub(args, loop)\n    transport, _ = await loop.create_datagram_endpoint(
+    if GRAPH_RUNTIME is not None:
+        await start_graph_gossipsub(args, loop)
+    transport, _ = await loop.create_datagram_endpoint(
         UDPProtocol, local_addr=(args.udp_host, 9150)
     )
     UDP_TRANSPORT = transport
