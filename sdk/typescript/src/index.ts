@@ -133,7 +133,7 @@ const PUBLISH = `mutation LWebGraphPublish($input: PublishInput!) {
 }`;
 const QUERY = `query LWebGraphQuery($input: GraphQueryInput!) {
   graphQuery(input: $input) {
-    events { topic { namespace name } kind payload contentType createdAt expiresAt publisher
+    events { topic { namespace name } kind payload contentType createdAt expiresAt publisherPid
       proof { participantPid credentialRef proofRef proofProfile } }
     nextCursor historyComplete partialReasons
   }
@@ -161,7 +161,7 @@ const CLOSE_SUBSCRIPTION = `mutation LWebGraphCloseSubscription($subscriptionId:
 const EVENTS = `subscription LWebGraphEvents($subscriptionId: ID!, $after: GraphCursor) {
   graphEvents(subscriptionId: $subscriptionId, after: $after) {
     phase cursor detail
-    event { topic { namespace name } kind payload contentType createdAt expiresAt publisher
+    event { topic { namespace name } kind payload contentType createdAt expiresAt publisherPid
       proof { participantPid credentialRef proofRef proofProfile } }
   }
 }`;
