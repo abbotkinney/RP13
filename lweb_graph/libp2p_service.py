@@ -41,7 +41,7 @@ class Libp2pGossipSubService:
     """Real libp2p host + GossipSub, bridged into the RP13 asyncio runtime."""
 
     def __init__(self, *, seed: bytes, listen_host: str, listen_port: int,
-                 peer_addresses=(), topics=(), validate_event: Callable,
+                 peer_addresses=(), announce_addresses=(), topics=(), validate_event: Callable,
                  on_event: Callable):
         if not isinstance(seed, bytes) or len(seed) != 32:
             raise ValueError("a 32-byte persistent libp2p seed is required")
@@ -53,6 +53,7 @@ class Libp2pGossipSubService:
         self.listen_host = listen_host
         self.listen_port = listen_port
         self.peer_addresses = tuple(peer_addresses)
+        self.announce_addresses = tuple(announce_addresses)
         self.topics = tuple(dict.fromkeys(tuple(sorted(t.items())) for t in topics))
         self.validate_event = validate_event
         self.on_event = on_event
@@ -137,9 +138,17 @@ class Libp2pGossipSubService:
                             while not host.get_addrs():
                                 await trio.sleep(0.05)
                         self.peer_id = host.get_id().to_string()
-                        self.listen_addresses = tuple(
-                            f"{address}/p2p/{self.peer_id}" for address in host.get_addrs()
+                        announce = self.announce_addresses or tuple(
+                            str(address) for address in host.get_addrs()
                         )
+                        normalized_announce = []
+                        for address in announce:
+                            parsed = Multiaddr(address)
+                            rendered = str(parsed)
+                            if "/p2p/" in rendered:
+                                raise ValueError("announce addresses must omit the /p2p component")
+                            normalized_announce.append(f"{rendered}/p2p/{self.peer_id}")
+                        self.listen_addresses = tuple(normalized_announce)
                         for topic_items in self.topics:
                             topic = dict(topic_items)
                             await self._subscribe(topic)
