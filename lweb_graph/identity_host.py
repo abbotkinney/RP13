@@ -97,13 +97,45 @@ def load_graph_identity_verifier(path: str) -> PublisherProofVerifier:
             parent_issuer_pid=item.get("parentIssuerPid"),
         )
 
-    credentials, proofs = data["credentials"], data["proofs"]
-    if not isinstance(credentials, dict) or not isinstance(proofs, dict):
+    raw_credentials, raw_proofs = data["credentials"], data["proofs"]
+    if not isinstance(raw_credentials, dict) or not isinstance(raw_proofs, dict):
         raise GraphIdentityConfigError("credentials and proofs must be JSON objects")
-    if any(not isinstance(k, str) or not isinstance(v, dict) for k, v in credentials.items()):
-        raise GraphIdentityConfigError("credential registry entries must be objects keyed by reference")
-    if any(not isinstance(k, str) or not isinstance(v, dict) for k, v in proofs.items()):
-        raise GraphIdentityConfigError("proof registry entries must be objects keyed by reference")
+    credentials = {}
+    credential_fields = {
+        "issuerPid", "namespace", "participantPid", "credentialId",
+        "subjectPublicKey", "notBefore", "expiresAt", "proofProfile",
+        "issuerSignature", "credentialRef", "status",
+    }
+    for reference, raw_credential in raw_credentials.items():
+        if (not isinstance(reference, str) or not isinstance(raw_credential, dict) or
+                set(raw_credential) != credential_fields):
+            raise GraphIdentityConfigError("credential entries must use the complete v1 registry shape")
+        if raw_credential.get("credentialRef") != reference:
+            raise GraphIdentityConfigError("credential registry key does not match credentialRef")
+        public_key_hex = raw_credential.get("subjectPublicKey")
+        if (not isinstance(public_key_hex, str) or len(public_key_hex) != 64 or
+                public_key_hex.lower() != public_key_hex):
+            raise GraphIdentityConfigError("credential subjectPublicKey must be 32-byte lowercase hexadecimal")
+        try:
+            public_key = bytes.fromhex(public_key_hex)
+        except ValueError:
+            raise GraphIdentityConfigError("credential subjectPublicKey is invalid hexadecimal") from None
+        credential = dict(raw_credential)
+        credential["subjectPublicKey"] = public_key
+        credentials[reference] = credential
+    proof_fields = {
+        "challengeId", "participantPid", "credentialRef", "audience",
+        "purpose", "nonce", "issuedAt", "expiresAt", "proofProfile",
+        "participantSignature",
+    }
+    proofs = {}
+    for reference, proof in raw_proofs.items():
+        if (not isinstance(reference, str) or not reference or
+                not isinstance(proof, dict) or set(proof) != proof_fields):
+            raise GraphIdentityConfigError("proof registry entries must use the complete v1 proof shape")
+        if any(not isinstance(value, str) or not value for value in proof.values()):
+            raise GraphIdentityConfigError("proof registry values must be non-empty strings")
+        proofs[reference] = dict(proof)
     if _read_status_file(revocation_path) is None:
         raise GraphIdentityConfigError("revocation file is missing, unsafe, or invalid")
 
