@@ -258,10 +258,27 @@ class LWebGraphRuntime:
 
     async def close_subscription(self, subscription_id: str) -> bool:
         async with self._lock:
-            return self._subscriptions.pop(subscription_id, None) is not None
+            entry = self._subscriptions.pop(subscription_id, None)
+            if entry is None:
+                return False
+            queue = entry[1]
+            if queue.full():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            queue.put_nowait(GraphDelivery("CLOSED"))
+            return True
 
     async def close(self) -> None:
         async with self._lock:
+            for _topic, queue in self._subscriptions.values():
+                if queue.full():
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        pass
+                queue.put_nowait(GraphDelivery("CLOSED"))
             self._subscriptions.clear()
         if self.transport is not None:
             await self.transport.close()

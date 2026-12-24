@@ -1,6 +1,6 @@
 # LWeb Graph API
 
-Status: In-process runtime implemented and attached to the RP13 host; GraphQL and authenticated peer transport integration remain incomplete.
+Status: In-process runtime and executable GraphQL schema/resolvers are implemented and attached to the RP13 host runtime. HTTP/WebSocket GraphQL serving and authenticated peer transport integration remain incomplete.
 
 This API exposes LWeb Graph's decentralized pub/sub, peer discovery, and topology capabilities to applications. GossipSub is an internal LWeb Graph mechanism; it is not exposed as a separate daemon or wire protocol.
 
@@ -85,7 +85,7 @@ Graph events may announce resource changes or carry resource references, but the
 
 ## Implementation status
 
-This directory defines the schema and intended semantics. It is not, by itself, a running GraphQL server. A server adapter must bind these operations to the existing LWeb Graph implementation, topology projection, and Resource Engine. No new RP13 opcode or frame field is introduced by this API.
+`graphql.py` builds an executable `graphql-core` schema from `schema.graphql` and binds Query, Mutation, and Subscription resolvers to an existing `LWebGraphRuntime`. It is an in-process GraphQL executor binding, not an HTTP or WebSocket server; the embedding gateway remains responsible for network serving and authentication. Unsupported discovery/topology filters and subscription history replay fail explicitly rather than silently returning misleading data. No new RP13 opcode or frame field is introduced by this API.
 
 ## Internal GossipSub adapter
 

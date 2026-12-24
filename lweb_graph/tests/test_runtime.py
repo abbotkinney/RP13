@@ -78,6 +78,14 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item.payload for item in result["events"]], [b"b"])
         self.assertEqual(result["events"][0].sequence, 2)
 
+    async def test_close_wakes_waiting_subscriber(self):
+        sid = await self.graph.open_subscription(self.event["topic"])
+        waiting = __import__("asyncio").create_task(self.graph.next_delivery(sid))
+        await __import__("asyncio").sleep(0)
+        self.assertTrue(await self.graph.close_subscription(sid))
+        delivery = await __import__("asyncio").wait_for(waiting, timeout=0.2)
+        self.assertEqual(delivery.phase, "CLOSED")
+
 
 if __name__ == "__main__":
     unittest.main()

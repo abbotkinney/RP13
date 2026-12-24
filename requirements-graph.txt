@@ -1,3 +1,4 @@
 # Optional dependency set for the internal LWeb Graph GossipSub adapter.
 # The RP13 host remains the process supervisor; Graph does not launch a second daemon.
 libp2p>=0.8.3,<0.9
+graphql-core>=3.2,<4
