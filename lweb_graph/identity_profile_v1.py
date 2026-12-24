@@ -154,13 +154,25 @@ def canonical_graph_event(event: Mapping[str, Any], proof: Mapping[str, Any]) ->
         encoded_payload = payload
     else:
         raise ProfileFormatError("Graph event payload is required")
+    def canonical_time(value, field):
+        if not isinstance(value, str) or not value:
+            raise ProfileFormatError(f"Graph event {field} is required")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ProfileFormatError(f"Graph event {field} is not RFC 3339") from None
+        if parsed.tzinfo is None:
+            raise ProfileFormatError(f"Graph event {field} requires a timezone")
+        return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    expires_at = event.get("expiresAt")
     fields = {
         "topic": [namespace, name],
         "kind": event.get("kind"),
         "payload": encoded_payload,
         "contentType": event.get("contentType"),
-        "createdAt": event.get("createdAt"),
-        "expiresAt": event.get("expiresAt"),
+        "createdAt": canonical_time(event.get("createdAt"), "createdAt"),
+        "expiresAt": canonical_time(expires_at, "expiresAt") if expires_at is not None else None,
         "publisherPid": event.get("publisherPid"),
         "proof": dict(proof),
     }
