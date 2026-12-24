@@ -126,13 +126,13 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
 
     def with_server(self, handler):
         return websockets.serve(handler, "127.0.0.1", 0, ssl=self.server_tls,
-                                max_size=1_100_000)
+                                max_size=1_500_000)
 
     def open_connection(self, server, context=None):
         port = server.sockets[0].getsockname()[1]
         return websockets.connect(
             f"wss://127.0.0.1:{port}", ssl=context or self.alice_tls,
-            max_size=1_100_000,
+            max_size=1_500_000,
         )
 
     async def issue_challenge(self, ws):
