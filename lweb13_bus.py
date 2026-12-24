@@ -22,6 +22,7 @@ UDP_TRANSPORT = None
 RUNTIME = None
 GRAPH_RUNTIME = None
 GRAPHQL_SCHEMA = None
+GRAPH_IDENTITY_VERIFIER = None
 RESOURCE_LIBRARY = None
 PEER_IDS = {}
 AMBIGUOUS_PEERS = set()
@@ -456,6 +457,16 @@ def create_runtime(args):
     # No second RP13 engine, topology store, or daemon is created.
     from lweb_graph.runtime import LWebGraphRuntime
     GRAPH_RUNTIME = LWebGraphRuntime(runtime)
+    global GRAPH_IDENTITY_VERIFIER
+    if args.graph_identity_config:
+        from lweb_graph.identity_host import load_graph_identity_verifier
+        GRAPH_IDENTITY_VERIFIER = load_graph_identity_verifier(args.graph_identity_config)
+        GRAPH_RUNTIME.validate_event = GRAPH_IDENTITY_VERIFIER
+        print("LWeb Graph publisher admission: owner trust configured; fail-closed verifier active.")
+    else:
+        GRAPH_IDENTITY_VERIFIER = None
+        GRAPH_RUNTIME.validate_event = None
+        print("LWeb Graph publisher admission: CLOSED (no --graph-identity-config).")
     try:
         from lweb_graph.graphql import build_graphql_schema
         GRAPHQL_SCHEMA = build_graphql_schema(GRAPH_RUNTIME)
@@ -635,6 +646,7 @@ if __name__ == "__main__":
     parser.add_argument("--udp-host", default="127.0.0.1")
     parser.add_argument("--anchors", help="canonical anchors.bin; enables live topology")
     parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
+    parser.add_argument("--graph-identity-config", help="owner-provisioned L-Web Graph identity trust bundle (public trust data only)")
     parser.add_argument("--resource-store", default=".lweb-resource-store",
                         help="persistent local SQLite/content-addressed resource directory")
     parser.add_argument("--topology-host", default="127.0.0.1")
