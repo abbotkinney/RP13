@@ -73,6 +73,22 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(live.event.payload, b"after-open")
         self.assertEqual(boundary.cursor, await self.graph.subscription_initial_cursor(sid))
 
+
+    async def test_graph_events_cursor_replay_replaces_queued_live_snapshot(self):
+        first_receipt = await self.graph.publish(dict(self.event, payload=b"first"))
+        sid = await self.graph.open_subscription(self.event["topic"])
+        await self.graph.publish(dict(self.event, payload=b"second"))
+        await self.graph.replay_subscription(sid, after=first_receipt["cursor"])
+        replay = await self.graph.next_delivery(sid)
+        boundary = await self.graph.next_delivery(sid)
+        self.assertEqual(replay.phase, "HISTORY")
+        self.assertEqual(replay.event.payload, b"second")
+        self.assertEqual(boundary.phase, "HISTORY_COMPLETE")
+        await self.graph.publish(dict(self.event, payload=b"third"))
+        live = await self.graph.next_delivery(sid, timeout=0.2)
+        self.assertEqual(live.phase, "LIVE")
+        self.assertEqual(live.event.payload, b"third")
+
     async def test_subscription_history_cursor_resumes_and_reports_eviction_gap(self):
         graph = LWebGraphRuntime(MapRuntime(), validate_event=lambda event, payload, peer: True,
                                  history_limit=2)
