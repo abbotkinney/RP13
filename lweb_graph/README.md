@@ -42,7 +42,7 @@ A `HISTORY_COMPLETE` delivery with detail `partial:cursor-precedes-retained-hist
 
 History is bounded by the runtime's configured per-topic `history_limit` (default 10,000 events). Subscription queues are bounded (default 256 live events). If a live queue overflows, the runtime closes that subscription with an explicit overflow detail instead of silently dropping an event; clients should resume using the last cursor they received or issue a new history query. Subscriptions also have a bounded lease.
 
-Cursors are opaque, topic-scoped continuation positions, not event identifiers. Clients must not parse them. The `initialCursor` returned by `openSubscription` marks the end of the history snapshot; the per-delivery cursor marks each delivered event.
+Cursors are opaque, topic-scoped continuation positions, not event identifiers. Clients must not parse them. The `initialCursor` returned by `openSubscription` marks the end of its initial history snapshot. If the `graphEvents(after:)` argument is supplied, it replaces that pending snapshot when stream consumption begins; the resulting `HISTORY_COMPLETE` cursor is then authoritative. Per-delivery cursors mark individual delivered events.
 
 ## Publisher identity and admission
 
