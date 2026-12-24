@@ -164,6 +164,7 @@ def make_identity_ws_handler(runtime, verifier: PublisherProofVerifier,
                     proof_ref = "live-proof:" + secrets.token_urlsafe(24)
                     live_proofs[proof_ref] = proof
                     admitted_event = dict(event)
+                    admitted_event["payload"] = _decode_payload(event.get("payload"))
                     admitted_event["publisherPid"] = participant_pid
                     admitted_event["proof"] = {
                         "participantPid": participant_pid,
