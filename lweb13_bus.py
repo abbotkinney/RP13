@@ -627,8 +627,12 @@ async def main(args):
     SERIAL_PEER_ID = args.serial_peer_id
     SERIAL_INGRESS_TRANSPORT = args.serial_ingress_transport
     RUNTIME = create_runtime(args)
-    if GRAPH_RUNTIME is not None:
-        await start_graph_gossipsub(args, loop)
+    gossip_configured = any((
+        args.graph_gossip_key, args.graph_gossip_topics,
+        args.graph_gossip_peer, args.graph_gossip_trusted_peer,
+    ))
+    if gossip_configured and GRAPH_RUNTIME is None:
+        raise RuntimeError("Graph GossipSub requires --anchors and the live Graph runtime")
     transport, _ = await loop.create_datagram_endpoint(
         UDPProtocol, local_addr=(args.udp_host, 9150)
     )
@@ -692,6 +696,8 @@ async def main(args):
         print("LWeb Graph publisher ingress: mTLS required; owner certificate map loaded.")
 
     try:
+        if GRAPH_RUNTIME is not None:
+            await start_graph_gossipsub(args, loop)
         async with websockets.serve(
             ws_handler, args.ws_host, args.ws_port, max_size=1024
         ):
