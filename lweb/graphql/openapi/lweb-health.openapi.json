@@ -180,7 +180,13 @@
           "400": {
             "description": "Invalid pagination parameters"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/v1/resources": {
@@ -324,7 +330,22 @@
           "400": {
             "description": "Invalid pagination parameters"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "RPJ session token with read scope"
       }
     }
   }

@@ -30,9 +30,10 @@ Both collection endpoints accept `offset` and `limit`. The maximum page size is
 Topology observations never grant authorization or routing permission. The
 RPJ gateway refreshes the same map runtime after successful frame application.
 The read endpoints are loopback-only when no session issuer is configured. For
-non-loopback binds, a valid RPJ bearer token with the `read` scope is required;
-keep the existing default loopback bind unless remote access is intentionally
-configured.
+non-loopback binds, a valid RPJ bearer token with the `read` scope is required.
+The OpenAPI contract documents optional bearer security; the no-auth alternative
+is valid only on loopback. Keep the default loopback bind unless remote access is
+intentionally configured.
 
 ## Requirements and commands
 
@@ -49,7 +50,7 @@ npm run compose
 Run the Python endpoint tests from the repository root:
 
 ```sh
-python -m unittest tests.test_lweb_graphql_views
+python -m unittest discover -s tests -p test_lweb_graphql_views.py
 ```
 
 The compose command writes `supergraph.graphql` locally. Set

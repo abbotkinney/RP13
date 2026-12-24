@@ -77,6 +77,30 @@ class LWebGraphQLReadViewsTests(unittest.TestCase):
             urlopen(self.base + "/v1/resources?limit=9999", timeout=2)
         self.assertEqual(error.exception.code, 400)
 
+    def test_resource_catalog_uses_latest_manifest_metadata(self):
+        manifest = SimpleNamespace(
+            canonical_name="lweb://demo/item.json", rid="a" * 64, cid="b" * 64,
+            revision=3, size=12, media_type="application/json", schema_id=None,
+            schema_version=None, issued_at=100, expires_at=None, publisher="publisher",
+            dependencies=(), signature=b"signature-bytes",
+        )
+        fake = SimpleNamespace(resource_engine=SimpleNamespace(manifests={manifest.rid: [manifest]}))
+        result = Gateway.resource_catalog(fake)
+        self.assertEqual(result["total"], 1)
+        self.assertTrue(result["resources"][0]["signature_present"])
+        self.assertNotIn("signature", result["resources"][0])
+        self.assertNotIn("body", result["resources"][0])
+
+    def test_topology_snapshot_reads_existing_map_runtime(self):
+        snapshot = {
+            "schema_version": 1, "revision": 9, "nodes": [{"id": "rp13:1"}],
+            "links": [], "observations": [], "mnp": {"accepted": True},
+        }
+        fake = SimpleNamespace(map_runtime=SimpleNamespace(snapshot=lambda: snapshot))
+        result = Gateway.topology_snapshot(fake, offset=0, limit=10)
+        self.assertEqual(result["revision"], 9)
+        self.assertEqual(result["nodes"][0]["id"], "rp13:1")
+
     def test_page_limits_are_bounded(self):
         self.assertEqual(Gateway.page_params({"offset": ["12"], "limit": ["25"]}), (12, 25))
         with self.assertRaises(ValueError):
