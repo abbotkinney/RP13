@@ -635,6 +635,7 @@ async def main(args):
     gossip_configured = any((
         args.graph_gossip_key, args.graph_gossip_topics,
         args.graph_gossip_peer, args.graph_gossip_trusted_peer,
+        args.graph_gossip_advertise,
     ))
     if gossip_configured and GRAPH_RUNTIME is None:
         raise RuntimeError("Graph GossipSub requires --anchors and the live Graph runtime")
