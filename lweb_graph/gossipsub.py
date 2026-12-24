@@ -104,8 +104,11 @@ class LWebGraphGossipSub:
         self, topic_ref: TopicRef, subscription: Any, handler: EventHandler
     ) -> Any:
         """Receive one admitted message; GossipSub validates before forwarding it."""
-        self._topic(topic_ref)
+        topic = self._topic(topic_ref)
         message = await subscription.get()
+        topics = getattr(message, "topicIDs", ())
+        if not isinstance(topics, (list, tuple, set)) or topic not in topics:
+            raise GraphGossipSubError("GossipSub delivered a message outside the requested topic")
         raw = getattr(message, "data", None)
         if not isinstance(raw, (bytes, bytearray, memoryview)):
             raise GraphGossipSubError("GossipSub delivered a non-binary message")

@@ -65,6 +65,15 @@ class LWebGraphGossipSubTests(unittest.IsolatedAsyncioTestCase):
             self.pubsub.published, [("sensors/temperature", b"valid:event")]
         )
 
+    async def test_receive_rejects_message_from_another_topic(self):
+        subscription = await self.transport.subscribe(self.topic)
+        subscription = SimpleNamespace(get=lambda: None)
+        class MessageSubscription:
+            async def get(self):
+                return SimpleNamespace(topicIDs=["sensors/humidity"], data=b"valid:event", from_id="peer-a")
+        with self.assertRaises(GraphGossipSubError):
+            await self.transport.receive_one(self.topic, MessageSubscription(), lambda *args: None)
+
     async def test_validator_exception_rejects_remote_and_local_events(self):
         broken = LWebGraphGossipSub(
             self.pubsub,
