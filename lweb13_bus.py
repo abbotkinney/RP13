@@ -8,6 +8,7 @@ not an RP13 wire protocol and never accepts raw frames.
 import argparse
 import asyncio
 import json
+from contextlib import AsyncExitStack
 import time
 from pathlib import Path
 
@@ -604,6 +605,30 @@ async def main(args):
     else:
         print("LWeb topology feed disabled; pass --anchors to enable it.")
     print("RP13 wire: 13-byte base frame or 14-byte RP13+MNP packet per message; plaintext prototype.")
+    identity_ws = None
+    identity_tls = None
+    tls_values = (args.graph_identity_tls_cert, args.graph_identity_tls_key,
+                  args.graph_identity_client_ca, args.graph_identity_client_map)
+    if any(tls_values):
+        if not all(tls_values):
+            raise ValueError("mTLS Graph ingress requires server cert, server key, client CA, and client map")
+        if GRAPH_RUNTIME is None or GRAPH_IDENTITY_VERIFIER is None:
+            raise RuntimeError("mTLS Graph ingress requires --anchors and --graph-identity-config")
+        from lweb_graph.identity_transport import (
+            build_mtls_server_context, load_client_certificate_map,
+            make_identity_ws_handler,
+        )
+        identity_tls = build_mtls_server_context(
+            certificate=args.graph_identity_tls_cert,
+            private_key=args.graph_identity_tls_key,
+            client_ca=args.graph_identity_client_ca,
+        )
+        certificate_map = load_client_certificate_map(args.graph_identity_client_map)
+        identity_ws = make_identity_ws_handler(
+            GRAPH_RUNTIME, GRAPH_IDENTITY_VERIFIER, certificate_map
+        )
+        print("LWeb Graph publisher ingress: mTLS required; owner certificate map loaded.")
+
     try:
         async with websockets.serve(
             ws_handler, args.ws_host, args.ws_port, max_size=1024
@@ -611,14 +636,19 @@ async def main(args):
             async with websockets.serve(
                 status_ws_handler, args.ws_host, args.status_port, max_size=1024
             ):
-                if RUNTIME is None:
+                async with AsyncExitStack() as stack:
+                    if identity_ws is not None:
+                        await stack.enter_async_context(websockets.serve(
+                            identity_ws, args.graph_identity_host,
+                            args.graph_identity_port, ssl=identity_tls,
+                            max_size=1_100_000,
+                        ))
+                    if RUNTIME is not None:
+                        await stack.enter_async_context(websockets.serve(
+                            topology_ws_handler, args.topology_host,
+                            args.topology_port, max_size=1_048_576
+                        ))
                     await asyncio.Future()
-                else:
-                    async with websockets.serve(
-                        topology_ws_handler, args.topology_host,
-                        args.topology_port, max_size=1_048_576
-                    ):
-                        await asyncio.Future()
     finally:
         if LORA_RETRY_TASK is not None:
             LORA_RETRY_TASK.cancel()
@@ -647,6 +677,12 @@ if __name__ == "__main__":
     parser.add_argument("--anchors", help="canonical anchors.bin; enables live topology")
     parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
     parser.add_argument("--graph-identity-config", help="owner-provisioned L-Web Graph identity trust bundle (public trust data only)")
+    parser.add_argument("--graph-identity-tls-cert", help="mTLS publisher endpoint server certificate PEM")
+    parser.add_argument("--graph-identity-tls-key", help="mTLS publisher endpoint server private key PEM (owner-provisioned)")
+    parser.add_argument("--graph-identity-client-ca", help="CA bundle used to verify publisher client certificates")
+    parser.add_argument("--graph-identity-client-map", help="owner-provisioned JSON map of client certificate SHA-256 fingerprints to participant PIDs")
+    parser.add_argument("--graph-identity-host", default="127.0.0.1")
+    parser.add_argument("--graph-identity-port", type=int, default=8768)
     parser.add_argument("--resource-store", default=".lweb-resource-store",
                         help="persistent local SQLite/content-addressed resource directory")
     parser.add_argument("--topology-host", default="127.0.0.1")
