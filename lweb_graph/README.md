@@ -190,3 +190,24 @@ use real PyNaCl Ed25519 issuer and participant keys. They cover valid publicatio
 unmapped certificates, invalid signatures, PID substitution, replay, expiry,
 revocation, and attempts to reuse a challenge across connections. No production
 credentials, private keys, certificates, or participant mappings are generated.
+
+## Distributed Graph transport
+
+The host can optionally attach a real py-libp2p GossipSub v1.2 service to the
+Graph runtime. It uses a persistent owner-provisioned 32-byte libp2p identity
+seed, explicit trusted peer IDs, bootstrap multiaddrs, and configured
+`namespace/name` topics. py-libp2p's Trio lifecycle runs in a dedicated thread
+and is bridged into the host's asyncio runtime.
+
+Federated events include the full Ed25519 proof and a second participant
+signature over the complete event and proof. The receiving node independently
+checks the peer allowlist, credential issuer and status, participant proof,
+event signature, audience, purpose, and validity window before adding the event
+to its own history. The participant event signature prevents a relay from
+changing the payload or event metadata. The node's libp2p peer ID is a
+transport identity, not a participant PID.
+
+See [IDENTITY_TRANSPORT_V1.md](IDENTITY_TRANSPORT_V1.md) for the GossipSub
+startup flags and trust requirements. The real two-node integration test uses
+two actual libp2p hosts and a live TCP connection; the adapter unit tests remain
+separate and do not stand in for the integration test.
