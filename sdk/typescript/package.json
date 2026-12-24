@@ -1,0 +1,27 @@
+{
+  "name": "@lweb/graph",
+  "version": "0.1.0",
+  "description": "TypeScript client for the LWeb Graph API",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "graphql-ws": "^6.0.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}
