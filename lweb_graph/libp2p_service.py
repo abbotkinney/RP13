@@ -134,6 +134,7 @@ class Libp2pGossipSubService:
                         for address in self.peer_addresses:
                             info = info_from_p2p_addr(Multiaddr(address))
                             await host.connect(info)
+                            await pubsub.wait_for_peer(info.peer_id, timeout=15.0)
                             for topic_items in self.topics:
                                 await pubsub.wait_for_mesh(
                                     info.peer_id,
