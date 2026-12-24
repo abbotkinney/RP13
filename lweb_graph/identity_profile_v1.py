@@ -130,7 +130,7 @@ def create_proof(*, participant_seed: bytes, credential: Mapping[str, Any],
     return proof
 
 
-GRAPH_EVENT_DOMAIN = b"RP13-LWEB-GRAPH-EVENT-V1\\x00"
+GRAPH_EVENT_DOMAIN = b"RP13-LWEB-GRAPH-EVENT-V1\x00"
 
 
 def canonical_graph_event(event: Mapping[str, Any], proof: Mapping[str, Any]) -> bytes:
@@ -188,7 +188,7 @@ def canonical_graph_event(event: Mapping[str, Any], proof: Mapping[str, Any]) ->
         raise ProfileFormatError("Graph event fields are not canonical JSON values") from None
     if len(body) > 1_200_000:
         raise ProfileFormatError("Graph event transcript exceeds the size limit")
-    return GRAPH_EVENT_DOMAIN + b"\\x01" + body
+    return GRAPH_EVENT_DOMAIN + b"\x01" + body
 
 
 def sign_graph_event(*, participant_seed: bytes, event: Mapping[str, Any],
