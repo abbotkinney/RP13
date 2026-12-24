@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import json
 import time
 import uuid
 from collections import defaultdict, deque
@@ -180,9 +181,25 @@ class LWebGraphRuntime:
             admitted = False
         if not admitted:
             raise GraphAdmissionError("publisher proof or topic policy rejected the event")
-        digest = hashlib.sha256(
-            topic[0].encode() + b"\0" + topic[1].encode() + b"\0" + raw
-        ).hexdigest()
+        proof_view = {key: str(proof[key]) for key in
+                      ("participantPid", "credentialRef", "proofRef", "proofProfile")
+                      if key in proof}
+        canonical_event = json.dumps(
+            {
+                "topic": [topic[0], topic[1]],
+                "kind": kind,
+                "payload": base64.urlsafe_b64encode(raw).decode("ascii").rstrip("="),
+                "contentType": content_type,
+                "createdAt": created,
+                "expiresAt": expires,
+                "publisherPid": publisher,
+                "proof": proof_view,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        digest = hashlib.sha256(canonical_event).hexdigest()
         now = time.monotonic()
         async with self._lock:
             self._seen = {key: expiry for key, expiry in self._seen.items() if expiry > now}
@@ -191,9 +208,8 @@ class LWebGraphRuntime:
             self._seen[digest] = now + self.event_ttl_seconds
             while len(self._seen) > self.dedup_limit:
                 self._seen.pop(next(iter(self._seen)))
-            proof_view = {key: str(proof[key]) for key in
-                          ("participantPid", "credentialRef", "proofRef", "proofProfile")
-                          if key in proof}
+            stored = GraphEvent(topic, kind, raw, content_type, created, expires,
+                                publisher, proof_view, digest)
             stored = GraphEvent(topic, kind, raw, content_type, created, expires,
                                 publisher, proof_view, digest)
             history = self._history[topic]

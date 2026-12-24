@@ -36,6 +36,18 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(result["events"]), 1)
         self.assertEqual(result["events"][0].payload, b"event bytes")
 
+    async def test_deduplication_uses_the_complete_event_not_payload_alone(self):
+        first = await self.graph.publish(self.event)
+        self.assertFalse(first["duplicate"])
+        distinct = dict(self.event, kind="different-kind")
+        second = await self.graph.publish(distinct)
+        self.assertFalse(second["duplicate"])
+        repeated = await self.graph.publish(self.event)
+        self.assertTrue(repeated["duplicate"])
+        result = await self.graph.query(self.event["topic"])
+        self.assertEqual([item.kind for item in result["events"]],
+                         ["update", "different-kind"])
+
     async def test_live_subscription_and_close(self):
         sid = await self.graph.open_subscription(self.event["topic"])
         await self.graph.publish(self.event)
