@@ -109,16 +109,9 @@ def build_graphql_schema(runtime: LWebGraphRuntime):
         return runtime.topology_snapshot(include_expired=input.get("includeExpired", False))
 
     async def publish(_root, info, input):
-        event = dict(input)
-        event["payload"] = input["payload"]
-        receipt = await runtime.publish(event)
-        return {
-            "status": receipt["status"],
-            "evaluatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "peerReceiptCount": receipt.get("peerReceiptCount", 0),
-            "rejectionCode": None,
-            "detail": "duplicate event" if receipt.get("duplicate") else None,
-        }
+        raise GraphAdmissionError(
+            "network publication requires the authenticated mTLS identity ingress"
+        )
 
     async def open_subscription(_root, info, input):
         if input.get("history", "NONE") != "NONE" or input.get("after") is not None:
