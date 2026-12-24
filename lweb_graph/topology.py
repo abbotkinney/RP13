@@ -15,7 +15,10 @@ def _timestamp_ms(value: Any) -> str | None:
         return None
     if value < 0:
         return None
-    return datetime.fromtimestamp(value / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    try:
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def _strings(value: Any) -> list[str]:
@@ -78,8 +81,12 @@ class LWebGraphTopologyProjection:
             if source_id not in nodes_by_id or target_id not in nodes_by_id:
                 partial_reasons.add("link-endpoint-not-in-snapshot")
                 continue
+            kind = link.get("kind")
+            if kind == "resource-dependency":
+                continue
             direction = self._link_direction(link)
             if direction is None:
+                partial_reasons.add("unrecognized-map-link-kind-not-projected")
                 continue
             transport = link.get("transport")
             observed_at = self._link_observed_at(link)
@@ -87,6 +94,8 @@ class LWebGraphTopologyProjection:
                 partial_reasons.add("transport-link-missing-transport-or-observation-time")
                 continue
             expires_at = _timestamp_ms(link.get("expires_at_ms"))
+            if link.get("expires_at_ms") is not None and expires_at is None:
+                partial_reasons.add("invalid-link-expiry")
             if expires_at is not None and not include_expired:
                 expiry_ms = link.get("expires_at_ms")
                 import time
