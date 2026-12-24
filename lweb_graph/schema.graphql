@@ -1,0 +1,201 @@
+"""Opaque binary payload. Serialized as unpadded base64url."""
+scalar Bytes
+
+"""RFC 3339 timestamp."""
+scalar DateTime
+
+"""Opaque server-issued continuation cursor; not a message identifier."""
+scalar GraphCursor
+
+type Query {
+  graphQuery(input: GraphQueryInput!): GraphQueryResult!
+  discover(input: DiscoveryInput!): DiscoveryResult!
+  topology(input: TopologyInput): TopologySnapshot!
+}
+
+type Mutation {
+  publish(input: PublishInput!): PublishReceipt!
+  openSubscription(input: SubscriptionInput!): OpenSubscriptionResult!
+  closeSubscription(subscriptionId: ID!): CloseSubscriptionResult!
+}
+
+type Subscription {
+  graphEvents(subscriptionId: ID!, after: GraphCursor): GraphEventDelivery!
+}
+
+input TopicRefInput {
+  namespace: String!
+  name: String!
+}
+
+type TopicRef {
+  namespace: String!
+  name: String!
+}
+
+input PublisherProofInput {
+  participant: String!
+  credentialRef: String!
+  keyId: String!
+  signature: Bytes!
+}
+
+type PublisherProof {
+  participant: String!
+  credentialRef: String!
+  keyId: String!
+  signature: Bytes!
+}
+
+input PublishInput {
+  topic: TopicRefInput!
+  kind: String!
+  payload: Bytes!
+  contentType: String!
+  createdAt: DateTime!
+  expiresAt: DateTime
+  publisher: String!
+  proof: PublisherProofInput!
+}
+
+enum PublishStatus {
+  ACCEPTED_LOCAL
+  ACCEPTED_BY_PEER
+  REJECTED
+}
+
+type PublishReceipt {
+  status: PublishStatus!
+  acceptedAt: DateTime!
+  peerReceiptCount: Int!
+  rejectionCode: String
+  detail: String
+}
+
+input GraphQueryInput {
+  topic: TopicRefInput!
+  kinds: [String!]
+  after: GraphCursor
+  limit: Int = 100
+}
+
+type GraphQueryResult {
+  events: [GraphEvent!]!
+  nextCursor: GraphCursor
+  historyComplete: Boolean!
+  partialReasons: [String!]!
+}
+
+type GraphEvent {
+  topic: TopicRef!
+  kind: String!
+  payload: Bytes!
+  contentType: String!
+  createdAt: DateTime!
+  expiresAt: DateTime
+  publisher: String!
+  proof: PublisherProof!
+}
+
+enum SubscriptionHistory {
+  NONE
+  AVAILABLE
+}
+
+input SubscriptionInput {
+  topic: TopicRefInput!
+  kinds: [String!]
+  history: SubscriptionHistory = NONE
+  after: GraphCursor
+}
+
+type OpenSubscriptionResult {
+  subscriptionId: ID!
+  initialCursor: GraphCursor
+  historyRequested: Boolean!
+}
+
+enum GraphDeliveryPhase {
+  HISTORY
+  LIVE
+  HISTORY_COMPLETE
+  CLOSED
+}
+
+type GraphEventDelivery {
+  phase: GraphDeliveryPhase!
+  event: GraphEvent
+  cursor: GraphCursor
+  detail: String
+}
+
+type DiscoveryInputPlaceholder {
+  unused: Boolean
+}
+
+input DiscoveryInput {
+  topic: TopicRefInput
+  namespace: String
+  limit: Int = 100
+}
+
+type DiscoveryResult {
+  peers: [GraphPeer!]!
+  complete: Boolean!
+  partialReasons: [String!]!
+}
+
+type GraphPeer {
+  peerId: String!
+  transports: [String!]!
+  capabilities: [String!]!
+  reachability: [PeerReachability!]!
+  lastSeen: DateTime
+  verification: String!
+  authorization: String!
+}
+
+type PeerReachability {
+  targetPeerId: String!
+  direction: ReachabilityDirection!
+  transport: String!
+  observedAt: DateTime!
+  expiresAt: DateTime
+}
+
+enum ReachabilityDirection {
+  FORWARD
+  REVERSE
+  BIDIRECTIONAL
+  UNKNOWN
+}
+
+input TopologyInput {
+  namespace: String
+  includeExpired: Boolean = false
+}
+
+type TopologySnapshot {
+  nodes: [TopologyNode!]!
+  links: [TopologyLink!]!
+  observedAt: DateTime!
+  complete: Boolean!
+  partialReasons: [String!]!
+}
+
+type TopologyNode {
+  peerId: String!
+  transports: [String!]!
+  lastSeen: DateTime
+  verification: String!
+  authorization: String!
+}
+
+type TopologyLink {
+  fromPeerId: String!
+  toPeerId: String!
+  direction: ReachabilityDirection!
+  transport: String!
+  observedAt: DateTime!
+  expiresAt: DateTime
+}
