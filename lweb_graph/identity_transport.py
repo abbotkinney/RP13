@@ -20,7 +20,7 @@ from typing import Any, Mapping
 from lweb_graph.identity import PublisherProofVerifier
 
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
-_MAX_MESSAGE = 1_100_000
+_MAX_MESSAGE = 1_500_000
 
 
 def _unique_object(pairs):
