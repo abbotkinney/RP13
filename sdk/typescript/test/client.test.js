@@ -29,12 +29,12 @@ test("publish sends the GraphQL operation and returns the receipt", async () => 
     payload: "AQID",
     contentType: "application/octet-stream",
     createdAt: "2026-12-24T20:00:00Z",
-    publisher: "device-7",
+    publisherPid: "device-7",
     proof: {
-      participant: "device-7",
+      participantPid: "device-7",
       credentialRef: "keys/device-7",
-      keyId: "key-1",
-      signature: "c2ln",
+      proofRef: "proofs/device-7/1",
+      proofProfile: "negotiated-integrity-profile",
     },
   };
 
