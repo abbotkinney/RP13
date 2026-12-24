@@ -50,7 +50,7 @@ def load_graph_identity_verifier(path: str) -> PublisherProofVerifier:
         raise GraphIdentityConfigError("identity config could not be read as strict UTF-8 JSON") from exc
     if not isinstance(data, dict) or data.get("version") != 1:
         raise GraphIdentityConfigError("identity config version 1 is required")
-    required = {"version", "audience", "authorities", "credentials", "proofs", "revocation"}
+    required = {"version", "audience", "authorities", "credentials", "proofs", "revocationFile"}
     if set(data) != required:
         raise GraphIdentityConfigError("identity config has missing or unsupported top-level fields")
     audience = data["audience"]

@@ -23,7 +23,7 @@ class IdentityHostConfigTests(unittest.TestCase):
                 "issuerPid": "owner:root", "namespace": "participants",
                 "publicKey": "11" * 32, "proofProfiles": ["lweb-ed25519-v1"]
             }],
-            "credentials": {}, "proofs": {}, "revocation": {}
+            "credentials": {}, "proofs": {}, "revocationFile": self.write_revocations()
         }
 
     def test_loads_explicit_owner_trust_and_starts_fail_closed(self):
