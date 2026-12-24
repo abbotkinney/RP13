@@ -173,7 +173,8 @@ class PublisherProofVerifier:
             return False
 
     def verify(self, event: Mapping[str, Any], *,
-               proof_override: Mapping[str, Any] | None = None,\n               consume_challenge: bool = True) -> None:
+               proof_override: Mapping[str, Any] | None = None,
+               consume_challenge: bool = True) -> None:
         publisher_pid = event.get("publisherPid")
         proof_refs = event.get("proof")
         if not isinstance(publisher_pid, str) or not isinstance(proof_refs, Mapping):
@@ -230,4 +231,5 @@ class PublisherProofVerifier:
             raise IdentityVerificationError("proof is outside its validity window")
         if not adapter.verify_proof(proof, credential):
             raise IdentityVerificationError("proof-of-possession signature is invalid")
-        if consume_challenge:\n            self.challenges.consume(proof, now=now)
+        if consume_challenge:
+            self.challenges.consume(proof, now=now)
