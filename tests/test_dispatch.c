@@ -1,5 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
+#include <stddef.h>
+#include <string.h>
 #include "rp13_dispatch.h"
 #include "rp13.h"
 
@@ -19,6 +21,18 @@ STUB(rp13_op_web_patch_ex, RP13_APPLIED)
 
 int main(void) {
     uint8_t frame[14] = {0};
+    /* ABI compatibility: legacy frames stay 13 bytes; MNP is a suffix. */
+    assert(sizeof(rp13_frame_t) == RP13_MTU);
+    assert(sizeof(rp13_hello_t) == RP13_MTU);
+    assert(sizeof(rp13_keyframe_t) == RP13_MTU);
+    assert(sizeof(rp13_table_ptr_t) == RP13_MTU);
+    assert(sizeof(rp13_fax_delta_t) == RP13_MTU);
+    assert(sizeof(rp13_web_open_t) == RP13_MTU);
+    assert(sizeof(rp13_web_patch_t) == RP13_MTU);
+    assert(sizeof(rp13_web_action_t) == RP13_MTU);
+    assert(sizeof(rp13_web_patch_ex_t) == RP13_MTU);
+    assert(sizeof(rp13_mnp_frame_t) == RP13_MNP_MTU);
+    assert(offsetof(rp13_mnp_frame_t, mnp_bridge) == RP13_MNP_BRIDGE_OFFSET);
     assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_DROP_MALFORMED);
     frame[0] = 0x40;
     assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_DROP_MALFORMED);
