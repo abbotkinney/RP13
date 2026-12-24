@@ -41,7 +41,12 @@ int main(void) {
     frame[0] = 0x01;
     assert(rp13_apply_frame(0, frame, 13, 0, 0) == RP13_APPLIED);
     assert(rp13_apply_frame(0, frame, 12, 0, 0) == RP13_DROP_MALFORMED);
-    {\n        uint8_t legacy[RP13_MTU];\n        memcpy(legacy, frame, sizeof legacy);\n        frame[13] = rp13_mnp_pack_bridge(1, 1, 2);\n        assert(memcmp(frame, legacy, sizeof legacy) == 0);\n    }
+    {
+        uint8_t legacy[RP13_MTU];
+        memcpy(legacy, frame, sizeof legacy);
+        frame[13] = rp13_mnp_pack_bridge(1, 1, 2);
+        assert(memcmp(frame, legacy, sizeof legacy) == 0);
+    }
     assert(frame[13] == 0x1A);
     assert(rp13_apply_frame(0, frame, 14, 0, 0) == RP13_APPLIED);
     assert(rp13_packet_mnp_verb(frame) == 1);
