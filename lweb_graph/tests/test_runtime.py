@@ -159,7 +159,7 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_subscription_lease_expires_and_releases_state(self):
         graph = LWebGraphRuntime(MapRuntime(), validate_event=lambda event, payload, peer: True, subscription_ttl_seconds=1)
         sid = await graph.open_subscription(self.event["topic"])
-        graph._subscriptions[sid] = (graph._subscriptions[sid][0], graph._subscriptions[sid][1], __import__("time").monotonic() - 1)
+        graph._subscriptions[sid].deadline = __import__("time").monotonic() - 1
         delivery = await graph.next_delivery(sid)
         self.assertEqual(delivery.phase, "CLOSED")
         self.assertNotIn(sid, graph._subscriptions)
