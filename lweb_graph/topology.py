@@ -25,7 +25,7 @@ def _strings(value: Any) -> list[str]:
 
 
 class LWebGraphTopologyProjection:
-    """Project one LWebMapRuntime snapshot into Graph discovery/topology results."""
+    """Project one LWebMapRuntime snapshot into the Graph topology view."""
 
     def __init__(self, map_runtime: Any):
         if map_runtime is None or not callable(getattr(map_runtime, "snapshot", None)):
@@ -68,7 +68,6 @@ class LWebGraphTopologyProjection:
         }
         transports: dict[str, set[str]] = {key: set() for key in nodes_by_id}
         projected_links: list[dict[str, Any]] = []
-        reachability: dict[str, list[dict[str, Any]]] = {key: [] for key in nodes_by_id}
         partial_reasons: set[str] = set()
 
         for link in raw_links:
@@ -103,21 +102,7 @@ class LWebGraphTopologyProjection:
                 "observedAt": observed_at,
                 "expiresAt": expires_at,
             })
-            entry = {
-                "targetPeerId": target_id,
-                "direction": direction,
-                "transport": transport,
-                "observedAt": observed_at,
-                "expiresAt": expires_at,
-            }
-            reachability[source_id].append(entry)
-            if direction == "BIDIRECTIONAL":
-                reverse = dict(entry)
-                reverse["targetPeerId"] = source_id
-                reachability[target_id].append(reverse)
-
         projected_nodes = []
-        projected_peers = []
         for peer_id, node in sorted(nodes_by_id.items()):
             last_seen = _timestamp_ms(node.get("last_seen_ms"))
             verification = node.get("trust")
@@ -128,15 +113,6 @@ class LWebGraphTopologyProjection:
             projected_nodes.append({
                 "nodeRef": peer_id,
                 "transports": peer_transports,
-                "lastSeen": last_seen,
-                "verification": verification,
-                "authorization": authorization,
-            })
-            projected_peers.append({
-                "peerId": peer_id,
-                "transports": peer_transports,
-                "capabilities": _strings(node.get("capabilities")),
-                "reachability": reachability[peer_id],
                 "lastSeen": last_seen,
                 "verification": verification,
                 "authorization": authorization,
