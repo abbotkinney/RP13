@@ -99,17 +99,13 @@ class RealLibp2pGraphFederationTests(unittest.IsolatedAsyncioTestCase):
         )
         service_b = None
         try:
-            await service_a.start()
-            service_b = Libp2pGossipSubService(
+            await service_a.start()\n            runtime_a.transport = service_a\n            service_b = Libp2pGossipSubService(
                 seed=bytes([12]) * 32, listen_host="127.0.0.1",
                 listen_port=free_port(), peer_addresses=[service_a.listen_addresses[0]],
                 topics=[topic], validate_event=validator_b, on_event=receive_b,
             )
             trusted_b.add(service_a.peer_id)
-            await service_b.start()
-            trusted_a.add(service_b.peer_id)
-            runtime_a.transport = service_a
-            runtime_b.transport = service_b
+            await service_b.start()\n            runtime_b.transport = service_b\n            trusted_a.add(service_b.peer_id)
 
             challenge = challenge_store.issue(
                 participant_pid="participant:alice",
@@ -153,10 +149,7 @@ class RealLibp2pGraphFederationTests(unittest.IsolatedAsyncioTestCase):
                              credential["credentialRef"])
         finally:
             await runtime_a.close()
-            if service_b is not None:
-                await runtime_b.close()
-            else:
-                await runtime_b.close()
+            await runtime_b.close()
 
 
 if __name__ == "__main__":
