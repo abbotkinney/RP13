@@ -486,6 +486,58 @@ def create_runtime(args):
     return runtime
 
 
+async def start_graph_gossipsub(args, loop):
+    """Start the real py-libp2p Graph transport when explicitly provisioned."""
+    global GRAPH_RUNTIME
+    gossip_values = (
+        args.graph_gossip_key, args.graph_gossip_topics,
+        args.graph_gossip_peer, args.graph_gossip_trusted_peer,
+    )
+    if not any(gossip_values):
+        return None
+    if GRAPH_RUNTIME is None or GRAPH_IDENTITY_VERIFIER is None:
+        raise RuntimeError("Graph GossipSub requires --anchors and --graph-identity-config")
+    if not args.graph_gossip_key or not args.graph_gossip_topics:
+        raise ValueError("Graph GossipSub requires a persistent key and at least one subscribed topic")
+    if not args.graph_gossip_trusted_peer:
+        raise ValueError("Graph GossipSub requires explicit --graph-gossip-trusted-peer IDs")
+    from lweb_graph.federation import FederatedGraphEventValidator
+    from lweb_graph.libp2p_service import Libp2pGossipSubService, load_libp2p_seed
+    topics = []
+    for value in args.graph_gossip_topics:
+        if "/" not in value:
+            raise ValueError("Graph topics must use namespace/name form")
+        namespace, name = value.split("/", 1)
+        if not namespace or not name:
+            raise ValueError("Graph topics must use namespace/name form")
+        topics.append({"namespace": namespace, "name": name})
+    trusted = set(args.graph_gossip_trusted_peer)
+    validator = FederatedGraphEventValidator(
+        GRAPH_IDENTITY_VERIFIER, trusted_peer_ids=trusted
+    )
+
+    async def receive_remote(event, peer_id):
+        await GRAPH_RUNTIME.publish_remote(
+            event, peer_id=peer_id, validator=validator
+        )
+
+    service = Libp2pGossipSubService(
+        seed=load_libp2p_seed(args.graph_gossip_key),
+        listen_host=args.graph_gossip_host,
+        listen_port=args.graph_gossip_port,
+        peer_addresses=args.graph_gossip_peer,
+        topics=topics,
+        validate_event=validator,
+        on_event=receive_remote,
+    )
+    await service.start()
+    GRAPH_RUNTIME.transport = service
+    print("LWeb Graph GossipSub active | peer=%s | listen=%s | topics=%d | trusted-peers=%d"
+          % (service.peer_id, ", ".join(service.listen_addresses),
+             len(topics), len(trusted)))
+    return service
+
+
 def start_reticulum(args, loop):
     """Optionally attach the existing Reticulum resource adapter to this host."""
     global RETICULUM_INSTANCE, RETICULUM_ADAPTER
@@ -567,7 +619,7 @@ async def main(args):
     SERIAL_PEER_ID = args.serial_peer_id
     SERIAL_INGRESS_TRANSPORT = args.serial_ingress_transport
     RUNTIME = create_runtime(args)
-    transport, _ = await loop.create_datagram_endpoint(
+    if GRAPH_RUNTIME is not None:\n        await start_graph_gossipsub(args, loop)\n    transport, _ = await loop.create_datagram_endpoint(
         UDPProtocol, local_addr=(args.udp_host, 9150)
     )
     UDP_TRANSPORT = transport
@@ -683,6 +735,12 @@ if __name__ == "__main__":
     parser.add_argument("--graph-identity-client-map", help="owner-provisioned JSON map of client certificate SHA-256 fingerprints to participant PIDs")
     parser.add_argument("--graph-identity-host", default="127.0.0.1")
     parser.add_argument("--graph-identity-port", type=int, default=8768)
+    parser.add_argument("--graph-gossip-key", help="owner-provisioned raw 32-byte persistent libp2p secp256k1 seed file (mode 0600)")
+    parser.add_argument("--graph-gossip-host", default="127.0.0.1")
+    parser.add_argument("--graph-gossip-port", type=int, default=4001)
+    parser.add_argument("--graph-gossip-peer", action="append", default=[], help="bootstrap libp2p multiaddr including /p2p/<peer-id>; repeatable")
+    parser.add_argument("--graph-gossip-trusted-peer", action="append", default=[], help="owner-approved libp2p peer ID; repeatable")
+    parser.add_argument("--graph-gossip-topic", dest="graph_gossip_topics", action="append", default=[], help="subscribed Graph topic namespace/name; repeatable")
     parser.add_argument("--resource-store", default=".lweb-resource-store",
                         help="persistent local SQLite/content-addressed resource directory")
     parser.add_argument("--topology-host", default="127.0.0.1")
