@@ -63,8 +63,9 @@ class LWebGraphRuntime:
         history_limit: int = 10000,
         dedup_limit: int = 50000,
         event_ttl_seconds: int = 86400,
+        subscription_ttl_seconds: int = 3600,
     ) -> None:
-        if history_limit < 1 or dedup_limit < 1 or event_ttl_seconds < 1:
+        if history_limit < 1 or dedup_limit < 1 or event_ttl_seconds < 1 or subscription_ttl_seconds < 1:
             raise ValueError("graph limits must be positive")
         self.topology = LWebGraphTopologyProjection(map_runtime)
         self.map_runtime = map_runtime
@@ -73,12 +74,13 @@ class LWebGraphRuntime:
         self.history_limit = history_limit
         self.dedup_limit = dedup_limit
         self.event_ttl_seconds = event_ttl_seconds
+        self.subscription_ttl_seconds = subscription_ttl_seconds
         self._history: dict[tuple[str, str], deque[GraphEvent]] = defaultdict(
             lambda: deque(maxlen=self.history_limit)
         )
         self._seen: dict[str, float] = {}
         self._sequence: dict[tuple[str, str], int] = defaultdict(int)
-        self._subscriptions: dict[str, tuple[tuple[str, str], asyncio.Queue]] = {}
+        self._subscriptions: dict[str, tuple[tuple[str, str], asyncio.Queue, float]] = {}
         self._lock = asyncio.Lock()
 
     @staticmethod
@@ -154,6 +156,17 @@ class LWebGraphRuntime:
         return {"peers": peers[:limit], "complete": snapshot["complete"],
                 "partialReasons": snapshot["partialReasons"]}
 
+    def _expire_subscriptions_locked(self, now: float) -> None:
+        expired = [sid for sid, (_topic, _queue, deadline) in self._subscriptions.items() if deadline <= now]
+        for sid in expired:
+            _topic, queue, _deadline = self._subscriptions.pop(sid)
+            while queue.full():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+            queue.put_nowait(GraphDelivery("CLOSED", detail="subscription lease expired"))
+
     async def publish(self, event: dict[str, Any], *, peer_id: Any = None) -> dict[str, Any]:
         if self.validate_event is None:
             raise GraphAdmissionError("no approved publisher-proof verifier configured")
@@ -209,6 +222,7 @@ class LWebGraphRuntime:
         digest = hashlib.sha256(canonical_event).hexdigest()
         now = time.monotonic()
         async with self._lock:
+            self._expire_subscriptions_locked(now)
             self._seen = {key: expiry for key, expiry in self._seen.items() if expiry > now}
             if digest in self._seen:
                 return {"status": "ACCEPTED_LOCAL", "peerReceiptCount": 0, "duplicate": True}
@@ -228,7 +242,7 @@ class LWebGraphRuntime:
             )
             history.append(stored)
             cursor = self._cursor(stored.sequence, topic)
-            for subscribed_topic, queue in tuple(self._subscriptions.values()):
+            for subscribed_topic, queue, _deadline in tuple(self._subscriptions.values()):
                 if subscribed_topic == topic:
                     if queue.full():
                         try:
@@ -269,15 +283,32 @@ class LWebGraphRuntime:
             raise GraphAdmissionError("invalid subscription queue size")
         subscription_id = str(uuid.uuid4())
         async with self._lock:
-            self._subscriptions[subscription_id] = (key, asyncio.Queue(maxsize=queue_size))
+            now = time.monotonic()
+            self._expire_subscriptions_locked(now)
+            self._subscriptions[subscription_id] = (key, asyncio.Queue(maxsize=queue_size), now + self.subscription_ttl_seconds)
         return subscription_id
 
     async def next_delivery(self, subscription_id: str, *, timeout: float | None = None) -> GraphDelivery:
-        entry = self._subscriptions.get(subscription_id)
-        if entry is None:
-            return GraphDelivery("CLOSED", detail="unknown or closed subscription")
-        queue = entry[1]
-        return await asyncio.wait_for(queue.get(), timeout) if timeout is not None else await queue.get()
+        async with self._lock:
+            now = time.monotonic()
+            self._expire_subscriptions_locked(now)
+            entry = self._subscriptions.get(subscription_id)
+            if entry is None:
+                return GraphDelivery("CLOSED", detail="unknown, expired, or closed subscription")
+            queue, deadline = entry[1], entry[2]
+            remaining = max(0.0, deadline - now)
+        wait_for = remaining if timeout is None else min(timeout, remaining)
+        try:
+            return await asyncio.wait_for(queue.get(), wait_for)
+        except asyncio.TimeoutError:
+            if remaining <= wait_for:
+                async with self._lock:
+                    self._expire_subscriptions_locked(time.monotonic())
+                try:
+                    return queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    return GraphDelivery("CLOSED", detail="subscription lease expired")
+            raise
 
     async def close_subscription(self, subscription_id: str) -> bool:
         async with self._lock:
@@ -295,7 +326,7 @@ class LWebGraphRuntime:
 
     async def close(self) -> None:
         async with self._lock:
-            for _topic, queue in self._subscriptions.values():
+            for _topic, queue, _deadline in self._subscriptions.values():
                 if queue.full():
                     try:
                         queue.get_nowait()

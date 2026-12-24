@@ -96,6 +96,14 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item.payload for item in result["events"]], [b"b"])
         self.assertEqual(result["events"][0].sequence, 2)
 
+    async def test_subscription_lease_expires_and_releases_state(self):
+        graph = LWebGraphRuntime(MapRuntime(), validate_event=lambda event, payload, peer: True, subscription_ttl_seconds=1)
+        sid = await graph.open_subscription(self.event["topic"])
+        graph._subscriptions[sid] = (graph._subscriptions[sid][0], graph._subscriptions[sid][1], __import__("time").monotonic() - 1)
+        delivery = await graph.next_delivery(sid)
+        self.assertEqual(delivery.phase, "CLOSED")
+        self.assertNotIn(sid, graph._subscriptions)
+
     async def test_close_wakes_waiting_subscriber(self):
         sid = await self.graph.open_subscription(self.event["topic"])
         waiting = __import__("asyncio").create_task(self.graph.next_delivery(sid))
