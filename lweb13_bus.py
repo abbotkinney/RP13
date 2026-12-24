@@ -492,6 +492,7 @@ async def start_graph_gossipsub(args, loop):
     gossip_values = (
         args.graph_gossip_key, args.graph_gossip_topics,
         args.graph_gossip_peer, args.graph_gossip_trusted_peer,
+        args.graph_gossip_advertise,
     )
     if not any(gossip_values):
         return None
