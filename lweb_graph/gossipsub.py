@@ -153,7 +153,7 @@ def create_gossipsub_router():
         time_to_live=60,
         gossip_window=3,
         gossip_history=5,
-        heartbeat_interval=120,
+        heartbeat_initial_delay=2.0,\n        heartbeat_interval=5.0,
         spam_protection_enabled=True,
         max_messages_per_topic_per_second=10.0,
     )
