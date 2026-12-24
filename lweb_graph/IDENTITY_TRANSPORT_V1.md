@@ -152,7 +152,7 @@ exclude the host-local opaque proof reference and include the participant event
 signature, so changing that reference cannot bypass duplicate suppression.
 
 Topics are mapped to stable SHA-256-derived GossipSub names to avoid delimiter
-ambiguity. Nodes must subscribe to the same `namespace/name` topics. Bootstrap
+ambiguity. All participating nodes must use the same federation audience value in their identity trust configuration; a node-specific audience will correctly cause remote proof rejection. Nodes must subscribe to the same `namespace/name` topics. Bootstrap
 multiaddrs must include `/p2p/<peer-id>` and every bootstrap peer must also be
 explicitly trusted. Missing identity trust, persistent peer key, topics, or
 trusted peer configuration leaves the GossipSub service disabled or fails
