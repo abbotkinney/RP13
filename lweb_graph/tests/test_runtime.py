@@ -56,6 +56,66 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.graph.close_subscription(sid))
         self.assertEqual((await self.graph.next_delivery(sid)).phase, "CLOSED")
 
+
+    async def test_subscription_replays_history_then_transitions_to_live_without_gap(self):
+        await self.graph.publish(dict(self.event, payload=b"before-1"))
+        await self.graph.publish(dict(self.event, payload=b"before-2"))
+        sid = await self.graph.open_subscription(self.event["topic"], history=True)
+        await self.graph.publish(dict(self.event, payload=b"after-open"))
+        first = await self.graph.next_delivery(sid)
+        second = await self.graph.next_delivery(sid)
+        boundary = await self.graph.next_delivery(sid)
+        live = await self.graph.next_delivery(sid, timeout=0.2)
+        self.assertEqual([first.phase, second.phase, boundary.phase, live.phase],
+                         ["HISTORY", "HISTORY", "HISTORY_COMPLETE", "LIVE"])
+        self.assertEqual([first.event.payload, second.event.payload],
+                         [b"before-1", b"before-2"])
+        self.assertEqual(live.event.payload, b"after-open")
+        self.assertEqual(boundary.cursor, await self.graph.subscription_initial_cursor(sid))
+
+    async def test_subscription_history_cursor_resumes_and_reports_eviction_gap(self):
+        graph = LWebGraphRuntime(MapRuntime(), validate_event=lambda event, payload, peer: True,
+                                 history_limit=2)
+        for payload in (b"one", b"two", b"three"):
+            await graph.publish(dict(self.event, payload=payload))
+        sid = await graph.open_subscription(self.event["topic"], history=True)
+        one = await graph.next_delivery(sid)
+        two = await graph.next_delivery(sid)
+        boundary = await graph.next_delivery(sid)
+        self.assertEqual([one.event.payload, two.event.payload], [b"two", b"three"])
+        self.assertEqual(boundary.phase, "HISTORY_COMPLETE")
+        self.assertEqual(boundary.detail, "partial:cursor-precedes-retained-history")
+
+    async def test_subscription_history_filters_kinds_and_live_events(self):
+        await self.graph.publish(dict(self.event, kind="skip", payload=b"a"))
+        await self.graph.publish(dict(self.event, kind="keep", payload=b"b"))
+        sid = await self.graph.open_subscription(self.event["topic"], history=True,
+                                                 kinds=["keep"])
+        history = await self.graph.next_delivery(sid)
+        boundary = await self.graph.next_delivery(sid)
+        self.assertEqual(history.event.payload, b"b")
+        self.assertEqual(boundary.phase, "HISTORY_COMPLETE")
+        await self.graph.publish(dict(self.event, kind="skip", payload=b"c"))
+        await self.graph.publish(dict(self.event, kind="keep", payload=b"d"))
+        live = await self.graph.next_delivery(sid, timeout=0.2)
+        self.assertEqual(live.phase, "LIVE")
+        self.assertEqual(live.event.payload, b"d")
+
+    async def test_subscription_rejects_future_or_unscoped_history_cursor(self):
+        with self.assertRaises(GraphAdmissionError):
+            await self.graph.open_subscription(self.event["topic"], after="bad")
+        future = self.graph._cursor(1, ("demo", "updates"))
+        with self.assertRaises(GraphAdmissionError):
+            await self.graph.open_subscription(self.event["topic"], history=True, after=future)
+
+    async def test_live_queue_overflow_closes_instead_of_silently_dropping(self):
+        sid = await self.graph.open_subscription(self.event["topic"], queue_size=1)
+        await self.graph.publish(dict(self.event, payload=b"one"))
+        await self.graph.publish(dict(self.event, payload=b"two"))
+        delivery = await self.graph.next_delivery(sid)
+        self.assertEqual(delivery.phase, "CLOSED")
+        self.assertIn("overflow", delivery.detail)
+
     async def test_rejects_expired_or_invalid_proof(self):
         expired = dict(self.event, expiresAt="2000-01-01T00:00:00Z")
         with self.assertRaises(GraphAdmissionError):
