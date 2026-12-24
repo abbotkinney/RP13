@@ -184,7 +184,8 @@ class LWebGraphRuntime:
                        propagate: bool) -> dict[str, Any]:
         if not isinstance(event, dict):
             raise GraphAdmissionError("event must be an object")
-        if validator is None:\n            raise GraphAdmissionError("no approved publisher-proof verifier configured")
+        if validator is None:
+            raise GraphAdmissionError("no approved publisher-proof verifier configured")
         topic = self._topic(event.get("topic"))
         payload = event.get("payload")
         if not isinstance(payload, (bytes, bytearray, memoryview)):
@@ -228,7 +229,10 @@ class LWebGraphRuntime:
                 "createdAt": created,
                 "expiresAt": expires,
                 "publisherPid": publisher,
-                "proof": proof_view,\n                "eventSignature": event.get("eventSignature"),\n            },
+                "proof": {key: proof_view[key] for key in
+                          ("participantPid", "credentialRef", "proofProfile")},
+                "eventSignature": event.get("eventSignature"),
+            },
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
