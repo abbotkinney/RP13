@@ -282,10 +282,10 @@ export class LWebGraph {
 
   async close(): Promise<void> {
     const active = [...this.subscriptions.values()];
-    for (const closeSubscription of active) {
-      await closeSubscription();
-    }
+    const results = await Promise.allSettled(active.map((closeSubscription) => closeSubscription()));
     this.socket?.dispose();
     this.socket = undefined;
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure?.status === "rejected") throw failure.reason;
   }
 }
