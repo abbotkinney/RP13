@@ -145,3 +145,12 @@ provided.
 The topology projection uses map node references, not libp2p peer IDs or
 participant PIDs. Graph peer discovery remains a separate source and must not
 promote a map observation into an authenticated participant.
+
+
+## Publisher identity verifier
+
+`identity.py` provides the Graph admission verifier and one-use challenge store. It enforces the owner-configured Network Owner root and issuer delegation hierarchy, issuer namespace, credential status and validity, profile allowlisting, credential/PID/reference binding, audience and purpose binding, proof freshness, one-use challenge consumption, and fail-closed revocation checks. Configure it as the Graph runtime's `validate_event` callback.
+
+The cryptographic profile is deliberately an explicit adapter contract. A deployment must supply an owner-approved profile adapter that verifies credential signatures against the configured issuer public key and proof-of-possession signatures against the credential key. It must also supply owner-controlled issuer public keys, credential/proof reference resolvers, and an authoritative revocation checker. There is no permissive default, implicit trust, generated root key, or fallback profile. Until those production dependencies are configured, Graph publishing remains closed. This respects the identity message-contract decision gate: canonical serialization, signing algorithm, trust-anchor discovery, and credential format are not selected by this repository.
+
+Issuer authorities are configuration, not self-asserted credential data. A delegated issuer must be explicitly configured beneath the Network Owner root with its own bounded namespace and permitted profile set; a credential cannot delegate issuer power to itself. The configured audience must identify the receiving Graph enforcement point. Challenge issuance and proof completion must occur over the authenticated session that owns the participant PID.
