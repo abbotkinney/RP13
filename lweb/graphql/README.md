@@ -1,7 +1,7 @@
 # LWeb GraphQL Federation adapter
 
-This directory is the first, deliberately read-only integration of GraphQL Mesh
-v2 with the existing unified RP13/LWeb repository.
+This directory is the read-only GraphQL Mesh v2 integration of the existing
+unified RP13/LWeb repository.
 
 ## Boundary
 
@@ -12,20 +12,23 @@ v2 with the existing unified RP13/LWeb repository.
 - GraphQL Mesh is an optional application-facing federation layer. It does not
   become a second engine, resource resolver, topology database or transport.
 - Constrained LoRa/embedded nodes do not run Node.js or GraphQL Mesh.
-- This initial adapter is query-only. It does not expose RP13 frame submission,
+- This adapter is query-only. It does not expose RP13 frame submission,
   WEB_ACTION, resource publication, peer authorization or routing mutations.
 
-## First vertical slice
+## Live LWeb subgraph
 
-The first subgraph maps the existing gateway health endpoint:
+The OpenAPI contract maps three gateway read surfaces:
 
-- Existing gateway: `GET /v1/health`
-- Default gateway URL: `http://127.0.0.1:8099`
-- OpenAPI contract: `openapi/lweb-health.openapi.json`
-- Mesh configuration: `mesh.config.ts`
+- `GET /v1/health` — gateway health and capabilities.
+- `GET /v1/topology` — bounded page of nodes, links, observations and MNP status
+  from the existing `LWebMapRuntime`.
+- `GET /v1/resources` — bounded page of latest manifest metadata from the existing
+  `LWebResourceEngine`; resource bodies and signature bytes are never returned.
 
-The endpoint is implemented by the existing `rp13_rpj_server.py`; this adapter
-does not add a replacement HTTP server or alter the gateway.
+Both collection endpoints accept `offset` and `limit`. The maximum page size is
+500 and the maximum offset is 1,000,000. Invalid parameters return HTTP 400.
+Topology observations never grant authorization or routing permission. The
+RPJ gateway refreshes the same map runtime after successful frame application.
 
 ## Requirements and commands
 
@@ -39,6 +42,12 @@ npm test
 npm run compose
 ```
 
+Run the Python endpoint tests from the repository root:
+
+```sh
+python -m unittest tests.test_lweb_graphql_views
+```
+
 The compose command writes `supergraph.graphql` locally. Set
 `LWEB_BASE_URL` before composing when the gateway is not at the default
 address:
@@ -47,22 +56,17 @@ address:
 LWEB_BASE_URL=http://127.0.0.1:8099 npm run compose
 ```
 
-The gateway must be running and its health endpoint reachable when the
-composed graph is queried. Composition can generate the schema from the local
-OpenAPI contract without requiring a live gateway response.
+The Mesh subgraph schema is composed from the checked-in OpenAPI contract.
+The gateway must be running and reachable when the composed graph is queried.
 
 ## Next integration work
 
-1. Add bounded, read-only HTTP views for the existing topology snapshot and
-   admitted resource metadata. Those views must reuse the current map runtime
-   and Resource Engine; they must not reconstruct either state model.
-2. Extend the OpenAPI contract only after the concrete endpoint shapes and
-   authorization behavior are implemented and tested in the Python gateway.
-3. Add a separately deployable Federation gateway runtime for capable hosts.
-   Keep it optional and outside the embedded/LoRa node footprint.
-4. Add integration tests proving that GraphQL reads are observational only
-   and cannot bypass RP13 admission, Resource Engine policy, or caller scopes.
+1. Add a separately deployable Federation gateway runtime for capable hosts.
+2. Add authorization-aware GraphQL context propagation before exposing any
+   non-public resources or operations.
+3. Add integration tests against a real RP13 engine and persistent resource
+   library, including signed-manifest verification and pagination under load.
 
-Do not add new RP13 opcodes, frame fields, transport envelopes or routing
-semantics for GraphQL. Do not vendor or fork the GraphQL Mesh monorepo here;
-consume its published MIT-licensed packages.
+Do not add RP13 opcodes, frame fields, transport envelopes or routing semantics
+for GraphQL. Do not vendor or fork the GraphQL Mesh monorepo here; consume its
+published MIT-licensed packages.

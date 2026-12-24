@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "LWeb Gateway Health API",
-    "version": "1.0.0",
-    "description": "Read-only health and capability status from the existing unified RP13/LWeb gateway."
+    "title": "LWeb Read-Only API",
+    "version": "1.1.0",
+    "description": "Read-only health, topology and resource metadata views backed by the existing unified RP13 engine, map runtime and resource engine."
   },
   "servers": [
     {
@@ -24,16 +24,39 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["rpj", "status", "unix_s", "anchor_crc32", "resource_library", "anycast_services"],
+                  "required": [
+                    "rpj",
+                    "status",
+                    "unix_s",
+                    "anchor_crc32",
+                    "resource_library",
+                    "anycast_services"
+                  ],
                   "properties": {
-                    "rpj": { "type": "integer", "enum": [1] },
-                    "status": { "type": "string" },
-                    "unix_s": { "type": "integer", "format": "int64" },
-                    "anchor_crc32": { "type": "string" },
-                    "resource_library": { "type": "string" },
+                    "rpj": {
+                      "type": "integer",
+                      "enum": [
+                        1
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "unix_s": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "anchor_crc32": {
+                      "type": "string"
+                    },
+                    "resource_library": {
+                      "type": "string"
+                    },
                     "anycast_services": {
                       "type": "array",
-                      "items": { "type": "string" }
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "nozzle": {
                       "type": "object",
@@ -44,6 +67,262 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/topology": {
+      "get": {
+        "operationId": "getLwebTopology",
+        "summary": "Read the live LWeb topology snapshot",
+        "description": "Returns a bounded page from the existing LWeb map runtime. Records are observational and do not grant authorization or routing permission.",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema_version",
+                    "revision",
+                    "nodes",
+                    "links",
+                    "observations",
+                    "mnp",
+                    "nodes_total",
+                    "links_total",
+                    "observations_total",
+                    "offset",
+                    "limit",
+                    "next_offset"
+                  ],
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "observations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "mnp": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "nodes_total": {
+                      "type": "integer"
+                    },
+                    "links_total": {
+                      "type": "integer"
+                    },
+                    "observations_total": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "next_offset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination parameters"
+          }
+        }
+      }
+    },
+    "/v1/resources": {
+      "get": {
+        "operationId": "listLwebResources",
+        "summary": "List current LWeb resource manifests",
+        "description": "Returns latest manifest metadata only. Resource bodies and signature bytes are not returned.",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "resources",
+                    "total",
+                    "offset",
+                    "limit",
+                    "next_offset"
+                  ],
+                  "properties": {
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "canonical_name",
+                          "rid",
+                          "cid",
+                          "revision",
+                          "size",
+                          "media_type",
+                          "issued_at",
+                          "publisher",
+                          "dependencies",
+                          "signature_present",
+                          "expired"
+                        ],
+                        "properties": {
+                          "canonical_name": {
+                            "type": "string"
+                          },
+                          "rid": {
+                            "type": "string"
+                          },
+                          "cid": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "media_type": {
+                            "type": "string"
+                          },
+                          "schema_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "schema_version": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "issued_at": {
+                            "type": "integer"
+                          },
+                          "expires_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "expired": {
+                            "type": "boolean"
+                          },
+                          "publisher": {
+                            "type": "string"
+                          },
+                          "dependencies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "signature_present": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "next_offset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination parameters"
           }
         }
       }

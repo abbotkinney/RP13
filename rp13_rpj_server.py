@@ -15,11 +15,12 @@ import time
 from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import rp13_rpj
 from rp13_rpj_sessions import RPJSessionIssuer, SessionError
 from rp13_engine import UnifiedRP13Engine
+from lweb_map_runtime import LWebMapRuntime
 from lweb_resource_engine import LWebResourceEngine, ResolvePolicy, ResolveStatus
 from lweb_resource_library import LWebResourceLibrary
 from lsi1 import LSIServiceManager, build_phase1_descriptor, SERVICE_ID, METHOD_ID
@@ -66,6 +67,8 @@ class Gateway:
     GAMES_RESOURCE_NAME = "lweb://games/profile-v1.json"
     GAMES_RESOURCE_KEY = b"games\x00"
     ANYCAST_TEMPLATE_ID = 250
+    GRAPHQL_MAX_PAGE_SIZE = 500
+    GRAPHQL_MAX_OFFSET = 1_000_000
 
     def __init__(self, anchors: bytes, keys: dict[int, bytes],
                  allow_unsigned_l0: bool = False, session_issuer=None, allowed_origins=(),
@@ -87,6 +90,7 @@ class Gateway:
         self.resource_root = Path(resource_root)
         self.resource_library = LWebResourceLibrary(resource_root)
         self.resource_engine = LWebResourceEngine(library=self.resource_library)
+        self.map_runtime = LWebMapRuntime(self.engine, self.resource_engine)
         self.rlink_collector = RLinkCollectorAdapter(self)
         self.resource_signer = None
         self.service_manager = LSIServiceManager(
@@ -110,6 +114,58 @@ class Gateway:
             self.engine.register_anycast_service(
                 SERVICE_ID, self.service_manager.dispatch_anycast,
             )
+
+    def topology_snapshot(self, *, offset: int = 0, limit: int = 100):
+        snapshot = self.map_runtime.snapshot()
+        result = {"schema_version": snapshot["schema_version"],
+                  "revision": snapshot["revision"], "mnp": snapshot["mnp"]}
+        for name in ("nodes", "links", "observations"):
+            records = snapshot[name]
+            result[name] = records[offset:offset + limit]
+            result[f"{name}_total"] = len(records)
+        result.update({"offset": offset, "limit": limit,
+                       "next_offset": offset + limit
+                       if any(offset + limit < len(snapshot[name])
+                              for name in ("nodes", "links", "observations")) else None})
+        return result
+
+    def resource_catalog(self, *, offset: int = 0, limit: int = 100):
+        now_s = int(time.time())
+        latest = []
+        for versions in self.resource_engine.manifests.values():
+            if not versions:
+                continue
+            manifest = max(versions, key=lambda item: item.revision)
+            latest.append({
+                "canonical_name": manifest.canonical_name, "rid": manifest.rid,
+                "cid": manifest.cid, "revision": manifest.revision, "size": manifest.size,
+                "media_type": manifest.media_type, "schema_id": manifest.schema_id,
+                "schema_version": manifest.schema_version, "issued_at": manifest.issued_at,
+                "expires_at": manifest.expires_at,
+                "expired": manifest.expires_at is not None and now_s >= manifest.expires_at,
+                "publisher": manifest.publisher, "dependencies": list(manifest.dependencies),
+                "signature_present": manifest.signature is not None,
+            })
+        latest.sort(key=lambda item: item["canonical_name"])
+        total = len(latest)
+        return {"resources": latest[offset:offset + limit], "total": total,
+                "offset": offset, "limit": limit,
+                "next_offset": offset + limit if offset + limit < total else None}
+
+    @classmethod
+    def page_params(cls, query):
+        try:
+            offsets, limits = query.get("offset", ["0"]), query.get("limit", ["100"])
+            if len(offsets) != 1 or len(limits) != 1:
+                raise ValueError
+            offset, limit = int(offsets[0]), int(limits[0])
+        except (TypeError, ValueError):
+            raise ValueError("offset_and_limit_must_be_integers")
+        if offset < 0 or offset > cls.GRAPHQL_MAX_OFFSET:
+            raise ValueError("offset_out_of_range")
+        if limit < 1 or limit > cls.GRAPHQL_MAX_PAGE_SIZE:
+            raise ValueError("limit_out_of_range")
+        return offset, limit
 
     def _publish_game_profile(self, game_profile_path=None) -> None:
         path = Path(game_profile_path) if game_profile_path else Path(__file__).with_name("game_profile_v1.json")
@@ -236,7 +292,8 @@ def make_handler(gateway: Gateway):
             ))
 
         def do_GET(self):
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
             if path == "/health" or path == "/" or path.startswith("/api/v1/"):
                 self.server.gateway.rlink_collector.dispatch(self, "GET")
                 return
@@ -248,6 +305,17 @@ def make_handler(gateway: Gateway):
                     "resource_library": "ready",
                     "anycast_services": [f"{SERVICE_ID:04x}"] if self.server.gateway.resource_signer else [],
                 })
+                return
+            if path in ("/v1/topology", "/v1/resources"):
+                try:
+                    offset, limit = self.server.gateway.page_params(parse_qs(parsed.query, keep_blank_values=True))
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                if path == "/v1/topology":
+                    self._json(200, self.server.gateway.topology_snapshot(offset=offset, limit=limit))
+                else:
+                    self._json(200, self.server.gateway.resource_catalog(offset=offset, limit=limit))
                 return
             prefix = "/v1/tables/"
             if path.startswith(prefix):
@@ -390,6 +458,8 @@ def make_handler(gateway: Gateway):
                     }, identity=authenticated_identity)
                     return
                 results = rp13_rpj.apply_envelope(env, self.server.gateway.engine)
+                if any(item.get("r") == "APPLIED" for item in results):
+                    self.server.gateway.map_runtime.refresh_from_engine()
                 cache.seen_or_add(env.envelope_id, now=now)
                 failed = [item for item in results if item["r"] != "APPLIED"]
                 if failed and len(failed) < len(results):
