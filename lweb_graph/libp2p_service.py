@@ -117,6 +117,7 @@ class Libp2pGossipSubService:
             host, router,
             msg_id_constructor=ContentAddressedMessageIDGenerator(),
             max_inbound_rpc_size=1_500_000,
+            allowed_topics={graph_topic_name(dict(items)) for items in self.topics},
         )
         listen = Multiaddr(f"/ip4/{self.listen_host}/tcp/{self.listen_port}")
         async with host.run(listen_addrs=[listen]):
