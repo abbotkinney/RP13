@@ -96,8 +96,8 @@ class LWebGraphTopologyProjection:
             transports[source_id].add(transport)
             transports[target_id].add(transport)
             projected_links.append({
-                "fromPeerId": source_id,
-                "toPeerId": target_id,
+                "fromNodeRef": source_id,
+                "toNodeRef": target_id,
                 "direction": direction,
                 "transport": transport,
                 "observedAt": observed_at,
@@ -126,7 +126,7 @@ class LWebGraphTopologyProjection:
             authorization = authorization if isinstance(authorization, str) else "not-authorized"
             peer_transports = sorted(transports[peer_id] | set(_strings(node.get("transports"))))
             projected_nodes.append({
-                "peerId": peer_id,
+                "nodeRef": peer_id,
                 "transports": peer_transports,
                 "lastSeen": last_seen,
                 "verification": verification,
@@ -152,56 +152,3 @@ class LWebGraphTopologyProjection:
             "partialReasons": sorted(partial_reasons),
         }
 
-    def discover(self) -> dict[str, Any]:
-        snapshot = self.snapshot()
-        return {
-            "peers": [
-                {
-                    "peerId": node["peerId"],
-                    "transports": node["transports"],
-                    "capabilities": node["capabilities"],
-                    "reachability": node["reachability"],
-                    "lastSeen": node["lastSeen"],
-                    "verification": node["verification"],
-                    "authorization": node["authorization"],
-                }
-                for node in self._peer_rows()
-            ],
-            "complete": snapshot["complete"],
-            "partialReasons": snapshot["partialReasons"],
-        }
-
-    def _peer_rows(self) -> list[dict[str, Any]]:
-        source = self.map_runtime.snapshot()
-        rows = []
-        topology = self.snapshot()
-        links_by_peer: dict[str, list[dict[str, Any]]] = {}
-        for link in topology["links"]:
-            links_by_peer.setdefault(link["fromPeerId"], []).append({
-                "targetPeerId": link["toPeerId"],
-                "direction": link["direction"],
-                "transport": link["transport"],
-                "observedAt": link["observedAt"],
-                "expiresAt": link["expiresAt"],
-            })
-            if link["direction"] == "BIDIRECTIONAL":
-                links_by_peer.setdefault(link["toPeerId"], []).append({
-                    "targetPeerId": link["fromPeerId"],
-                    "direction": link["direction"],
-                    "transport": link["transport"],
-                    "observedAt": link["observedAt"],
-                    "expiresAt": link["expiresAt"],
-                })
-        for node in source.get("nodes", []):
-            if not isinstance(node, dict) or not isinstance(node.get("id"), str):
-                continue
-            rows.append({
-                "peerId": node["id"],
-                "transports": _strings(node.get("transports")),
-                "capabilities": _strings(node.get("capabilities")),
-                "reachability": links_by_peer.get(node["id"], []),
-                "lastSeen": _timestamp_ms(node.get("last_seen_ms")),
-                "verification": node.get("trust") if isinstance(node.get("trust"), str) else "unknown",
-                "authorization": node.get("authorization") if isinstance(node.get("authorization"), str) else "not-authorized",
-            })
-        return rows
