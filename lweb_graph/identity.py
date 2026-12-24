@@ -67,7 +67,7 @@ class ChallengeStore:
         if not all(isinstance(x, str) and x for x in
                    (participant_pid, audience, purpose)):
             raise ValueError("participant, audience, and purpose are required")
-        instant = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        instant = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)
         challenge_id = secrets.token_urlsafe(24)
         nonce = secrets.token_urlsafe(32)
         expires = instant + self.ttl
