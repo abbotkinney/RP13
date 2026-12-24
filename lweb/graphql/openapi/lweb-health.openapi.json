@@ -1,0 +1,52 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LWeb Gateway Health API",
+    "version": "1.0.0",
+    "description": "Read-only health and capability status from the existing unified RP13/LWeb gateway."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8099",
+      "description": "Default local RP13/LWeb gateway; override with LWEB_BASE_URL when composing."
+    }
+  ],
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "operationId": "getLwebHealth",
+        "summary": "Read LWeb gateway health",
+        "description": "Reads the existing gateway health endpoint. This operation does not mutate RP13 state or emit frames.",
+        "responses": {
+          "200": {
+            "description": "Gateway health snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["rpj", "status", "unix_s", "anchor_crc32", "resource_library", "anycast_services"],
+                  "properties": {
+                    "rpj": { "type": "integer", "enum": [1] },
+                    "status": { "type": "string" },
+                    "unix_s": { "type": "integer", "format": "int64" },
+                    "anchor_crc32": { "type": "string" },
+                    "resource_library": { "type": "string" },
+                    "anycast_services": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    },
+                    "nozzle": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
