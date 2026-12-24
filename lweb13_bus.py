@@ -512,6 +512,14 @@ async def start_graph_gossipsub(args, loop):
             raise ValueError("Graph topics must use namespace/name form")
         topics.append({"namespace": namespace, "name": name})
     trusted = set(args.graph_gossip_trusted_peer)
+    if len(trusted) != len(args.graph_gossip_trusted_peer):
+        raise ValueError("duplicate --graph-gossip-trusted-peer IDs are not allowed")
+    for address in args.graph_gossip_peer:
+        if "/p2p/" not in address:
+            raise ValueError("bootstrap multiaddrs must include /p2p/<peer-id>")
+        peer_id = address.rsplit("/p2p/", 1)[1].split("/", 1)[0]
+        if peer_id not in trusted:
+            raise ValueError("every bootstrap peer must also be owner-approved with --graph-gossip-trusted-peer")
     validator = FederatedGraphEventValidator(
         GRAPH_IDENTITY_VERIFIER, trusted_peer_ids=trusted
     )
