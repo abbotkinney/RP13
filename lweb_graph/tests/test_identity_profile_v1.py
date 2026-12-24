@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 from nacl.signing import SigningKey
 from lweb_graph.identity_profile_v1 import (
     PROFILE_ID, Ed25519LWebIdentityProfileV1, ProfileFormatError,
-    canonical_credential, canonical_proof, create_proof, issue_credential,\n    sign_graph_event, verify_graph_event_signature,
+    canonical_credential, canonical_proof, create_proof, issue_credential,
+    sign_graph_event, verify_graph_event_signature,
 )
 
 
