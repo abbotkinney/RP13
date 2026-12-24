@@ -129,8 +129,8 @@ class Libp2pGossipSubService:
                         for address in self.peer_addresses:
                             info = info_from_p2p_addr(Multiaddr(address))
                             await host.connect(info)
-                        self._ready.set()
                         self._stop_event = trio.Event()
+                        self._ready.set()
                         await self._stop_event.wait()
                 nursery.cancel_scope.cancel()
         self._nursery = None
