@@ -34,17 +34,17 @@ type TopicRef {
 }
 
 input PublisherProofInput {
-  participant: String!
+  participantPid: String!
   credentialRef: String!
-  keyId: String!
-  signature: Bytes!
+  proofRef: String!
+  proofProfile: String!
 }
 
 type PublisherProof {
-  participant: String!
+  participantPid: String!
   credentialRef: String!
-  keyId: String!
-  signature: Bytes!
+  proofRef: String!
+  proofProfile: String!
 }
 
 input PublishInput {
@@ -54,7 +54,7 @@ input PublishInput {
   contentType: String!
   createdAt: DateTime!
   expiresAt: DateTime
-  publisher: String!
+  publisherPid: String!
   proof: PublisherProofInput!
 }
 
