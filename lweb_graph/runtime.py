@@ -382,6 +382,33 @@ class LWebGraphRuntime:
             )
         return subscription_id
 
+    async def replay_subscription(self, subscription_id: str, *, after: str | None = None) -> None:
+        """Atomically replace a subscription's pending history with a cursor replay."""
+        async with self._lock:
+            sub = self._subscriptions.get(subscription_id)
+            if sub is None or sub.closed:
+                raise GraphAdmissionError("unknown, expired, or closed subscription")
+            offset = self._cursor_index(after, sub.topic) if after is not None else 0
+            retained = list(self._history.get(sub.topic, ()))
+            latest_sequence = self._sequence.get(sub.topic, 0)
+            if offset > latest_sequence:
+                raise GraphAdmissionError("subscription cursor is ahead of the topic history")
+            first_sequence = retained[0].sequence if retained else latest_sequence + 1
+            sub.history_partial = offset < first_sequence - 1
+            sub.replay = deque(
+                event for event in retained
+                if event.sequence > offset and (sub.kinds is None or event.kind in sub.kinds)
+            )
+            sub.history_complete_pending = True
+            sub.history_cursor = self._cursor(latest_sequence, sub.topic) if latest_sequence else None
+            # The replay snapshot now includes every event already queued as
+            # live. Clear that queue under the same lock; later commits are live.
+            while not sub.queue.empty():
+                try:
+                    sub.queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+
     async def subscription_initial_cursor(self, subscription_id: str) -> str | None:
         async with self._lock:
             sub = self._subscriptions.get(subscription_id)
