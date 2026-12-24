@@ -173,7 +173,7 @@ export type SubscriptionHandle = {
 
 export class LWebGraph {
   private readonly fetcher: typeof fetch;
-  private socket?: GraphSocket;\n  private readonly subscriptions = new Map<string, () => Promise<void>>();
+  private readonly subscriptions = new Map<string, () => Promise<void>>();
 
   constructor(private readonly options: LWebGraphOptions) {
     if (!options.httpUrl) throw new TypeError("httpUrl is required");
