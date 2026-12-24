@@ -501,6 +501,9 @@ async def start_graph_gossipsub(args, loop):
         raise ValueError("Graph GossipSub requires a persistent key and at least one subscribed topic")
     if not args.graph_gossip_trusted_peer:
         raise ValueError("Graph GossipSub requires explicit --graph-gossip-trusted-peer IDs")
+    if not all((args.graph_identity_tls_cert, args.graph_identity_tls_key,
+                args.graph_identity_client_ca, args.graph_identity_client_map)):
+        raise ValueError("Graph GossipSub requires the authenticated mTLS publisher ingress to be configured")
     from lweb_graph.federation import FederatedGraphEventValidator
     from lweb_graph.libp2p_service import Libp2pGossipSubService, load_libp2p_seed
     topics = []
