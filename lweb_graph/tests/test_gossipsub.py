@@ -65,6 +65,22 @@ class LWebGraphGossipSubTests(unittest.IsolatedAsyncioTestCase):
             self.pubsub.published, [("sensors/temperature", b"valid:event")]
         )
 
+    async def test_validator_exception_rejects_remote_and_local_events(self):
+        broken = LWebGraphGossipSub(
+            self.pubsub,
+            topic_name=lambda ref: "sensors/broken",
+            validate_event=lambda ref, raw, peer: (_ for _ in ()).throw(RuntimeError("bad")),
+        )
+        topic = {"namespace": "sensors", "name": "broken"}
+        await broken.subscribe(topic)
+        validator, _ = self.pubsub.validators["sensors/broken"]
+        self.assertFalse(validator("peer-a", SimpleNamespace(
+            topicIDs=["sensors/broken"], data=b"anything"
+        )))
+        with self.assertRaises(GraphGossipSubError):
+            await broken.publish(topic, b"anything")
+        self.assertEqual(self.pubsub.published, [])
+
     async def test_topic_mapper_collision_fails_closed(self):
         other = {"namespace": "sensors", "name": "humidity"}
         with self.assertRaises(GraphGossipSubError):
