@@ -1,4 +1,4 @@
-import { createClient, type Client, type Sink } from "graphql-ws";
+import { createClient, type Client } from "graphql-ws";
 
 export type TopicRef = { namespace: string; name: string };
 export type PublisherProof = {
@@ -19,7 +19,7 @@ export type PublishInput = {
 };
 export type PublishReceipt = {
   status: "ACCEPTED_LOCAL" | "ACCEPTED_BY_PEER" | "REJECTED";
-  acceptedAt: string;
+  evaluatedAt: string;
   peerReceiptCount: number;
   rejectionCode?: string | null;
   detail?: string | null;
@@ -128,7 +128,7 @@ export type LWebGraphOptions = {
 
 const PUBLISH = `mutation LWebGraphPublish($input: PublishInput!) {
   publish(input: $input) {
-    status acceptedAt peerReceiptCount rejectionCode detail
+    status evaluatedAt peerReceiptCount rejectionCode detail
   }
 }`;
 const QUERY = `query LWebGraphQuery($input: GraphQueryInput!) {
@@ -173,7 +173,7 @@ export type SubscriptionHandle = {
 
 export class LWebGraph {
   private readonly fetcher: typeof fetch;
-  private socket?: GraphSocket;
+  private socket?: GraphSocket;\n  private readonly subscriptions = new Map<string, () => Promise<void>>();
 
   constructor(private readonly options: LWebGraphOptions) {
     if (!options.httpUrl) throw new TypeError("httpUrl is required");
@@ -237,42 +237,54 @@ export class LWebGraph {
     }>(OPEN_SUBSCRIPTION, { input });
     const subscriptionId = opened.openSubscription.subscriptionId;
     const headers = await this.currentHeaders();
-    const socket = createClient({
-      url: this.options.websocketUrl,
-      webSocketImpl: this.options.webSocketImpl,
-      connectionParams: headers,
-      lazy: true,
-      retryAttempts: 5,
-    });
-    this.socket = socket;
-    let disposed = false;
-    const dispose = socket.subscribe(
-      { query: EVENTS, variables: { subscriptionId, after: after ?? opened.openSubscription.initialCursor ?? null } },
-      {
-        next: (result) => {
-          const payload = result.data as { graphEvents?: GraphEventDelivery } | undefined;
-          if (payload?.graphEvents) onDelivery(payload.graphEvents);
-          if (result.errors?.length) onError?.(result.errors[0]);
+    let socket: GraphSocket | undefined;
+    try {
+      socket = createClient({
+        url: this.options.websocketUrl,
+        ...(this.options.webSocketImpl ? { webSocketImpl: this.options.webSocketImpl } : {}),
+        connectionParams: headers,
+        lazy: true,
+        retryAttempts: 5,
+      });
+      this.socket = socket;
+      let disposed = false;
+      const dispose = socket.subscribe(
+        { query: EVENTS, variables: { subscriptionId, after: after ?? opened.openSubscription.initialCursor ?? null } },
+        {
+          next: (result) => {
+            const payload = result.data as { graphEvents?: GraphEventDelivery } | undefined;
+            if (payload?.graphEvents) onDelivery(payload.graphEvents);
+            if (result.errors?.length) onError?.(result.errors[0]);
+          },
+          error: (error) => onError?.(error),
+          complete: () => undefined,
         },
-        error: (error) => onError?.(error),
-        complete: () => undefined,
-      } as Sink<GraphQLResponse<{ graphEvents: GraphEventDelivery }>>,
-    );
-    return {
-      subscriptionId,
-      close: async () => {
+      );
+      const close = async () => {
         if (disposed) return;
         disposed = true;
         dispose();
-        socket.dispose();
+        socket?.dispose();
         if (this.socket === socket) this.socket = undefined;
+        this.subscriptions.delete(subscriptionId);
         await this.request<{ closeSubscription: { closed: boolean } }>(
           CLOSE_SUBSCRIPTION, { subscriptionId });
-      },
-    };
+      };
+      this.subscriptions.set(subscriptionId, close);
+      return { subscriptionId, close };
+    } catch (error) {
+      socket?.dispose();
+      await this.request<{ closeSubscription: { closed: boolean } }>(
+        CLOSE_SUBSCRIPTION, { subscriptionId }).catch(() => undefined);
+      throw error;
+    }
   }
 
   async close(): Promise<void> {
+    const active = [...this.subscriptions.values()];
+    for (const closeSubscription of active) {
+      await closeSubscription();
+    }
     this.socket?.dispose();
     this.socket = undefined;
   }
