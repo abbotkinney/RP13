@@ -71,7 +71,9 @@ The server responds with a connection-bound challenge containing
 `lweb.graph.publish`.
 
 The client creates a signed proof using the private Ed25519 key associated with
-the referenced active credential, then sends:
+the referenced active credential. It then signs the complete event and proof
+together with `sign_graph_event`; this second signature prevents an intermediary
+from reusing a valid proof to alter the event body. The client sends:
 
 ```json
 {
