@@ -157,7 +157,12 @@ class AuthenticatedPublisherTransportTests(unittest.IsolatedAsyncioTestCase):
             "createdAt": now.isoformat().replace("+00:00", "Z"),
             "publisherPid": pid or "participant:alice",
         }
-        event["eventSignature"] = sign_graph_event(\n            participant_seed=self.participant_seed, event=event, proof=proof,\n        )\n        if not event_signature_ok:\n            event["eventSignature"] = "A" * 86\n        return {"type": "publish", "event": event, "proof": proof}
+        event["eventSignature"] = sign_graph_event(
+            participant_seed=self.participant_seed, event=event, proof=proof,
+        )
+        if not event_signature_ok:
+            event["eventSignature"] = "A" * 86
+        return {"type": "publish", "event": event, "proof": proof}
 
     async def test_real_mtls_ed25519_challenge_proof_and_publish(self):
         handler = self.make_stack()
