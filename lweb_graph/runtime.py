@@ -151,12 +151,17 @@ class LWebGraphRuntime:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise GraphAdmissionError("discovery limit must be between 1 and 500")
         snapshot = self.topology_snapshot()
+        # Map topology references are not authenticated libp2p peer IDs.
+        # Keep the node references explicit and leave peer IDs unset until an
+        # independently authenticated transport-to-node binding exists.
         peers = [{
-            "peerId": node["nodeRef"],
+            "nodeRef": node["nodeRef"],
+            "peerId": None,
             "transports": node["transports"],
             "capabilities": [],
             "reachability": [{
-                "targetPeerId": link["toNodeRef"],
+                "targetNodeRef": link["toNodeRef"],
+                "targetPeerId": None,
                 "direction": link["direction"],
                 "transport": link["transport"],
                 "observedAt": link["observedAt"],
