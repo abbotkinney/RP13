@@ -7,11 +7,13 @@
   },
   "scripts": {
     "compose": "mesh-compose -o supergraph.graphql",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "gateway": "hive-gateway supergraph"
   },
   "dependencies": {
     "@graphql-mesh/compose-cli": "2.0.0",
     "@omnigraph/openapi": "0.113.2",
-    "graphql": "17.1.0"
+    "graphql": "17.1.0",
+    "@graphql-hive/gateway": "3.4.0"
   }
 }
