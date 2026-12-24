@@ -184,7 +184,7 @@ type TopologySnapshot {
 }
 
 type TopologyNode {
-  peerId: String!
+  nodeRef: String!
   transports: [String!]!
   lastSeen: DateTime
   verification: String!
@@ -192,8 +192,8 @@ type TopologyNode {
 }
 
 type TopologyLink {
-  fromPeerId: String!
-  toPeerId: String!
+  fromNodeRef: String!
+  toNodeRef: String!
   direction: ReachabilityDirection!
   transport: String!
   observedAt: DateTime!
