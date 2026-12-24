@@ -19,6 +19,7 @@ class LWebGraphQLReadViewsTests(unittest.TestCase):
     def setUpClass(cls):
         gateway = SimpleNamespace(
             allowed_origins=frozenset(),
+            session_issuer=None,
             nozzle=_Nozzle(),
             topology_snapshot=lambda **kwargs: {
                 "schema_version": 1, "revision": 7,
@@ -75,6 +76,11 @@ class LWebGraphQLReadViewsTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             urlopen(self.base + "/v1/resources?limit=9999", timeout=2)
         self.assertEqual(error.exception.code, 400)
+
+    def test_page_limits_are_bounded(self):
+        self.assertEqual(Gateway.page_params({"offset": ["12"], "limit": ["25"]}), (12, 25))
+        with self.assertRaises(ValueError):
+            Gateway.page_params({"limit": ["501"]})
 
 
 if __name__ == "__main__":

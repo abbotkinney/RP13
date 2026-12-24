@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import ipaddress
 import os
 import tempfile
 import time
@@ -291,6 +292,29 @@ def make_handler(gateway: Gateway):
                 ("Access-Control-Max-Age", "600"),
             ))
 
+        def _authorize_read_view(self):
+            gateway = self.server.gateway
+            if gateway.session_issuer is None:
+                bind_host = self.server.server_address[0]
+                try:
+                    local_only = ipaddress.ip_address(bind_host).is_loopback
+                except ValueError:
+                    local_only = str(bind_host).lower() == "localhost"
+                if local_only:
+                    return True
+                self._json(503, {"error": "read_api_requires_session_issuer_for_non_loopback_bind"})
+                return False
+            authorization = self.headers.get("Authorization", "")
+            if not authorization.startswith("Bearer "):
+                self._json(401, {"error": "read_scope_bearer_token_required"})
+                return False
+            try:
+                gateway.session_issuer.verify(authorization[7:], scope="read")
+                return True
+            except SessionError:
+                self._json(403, {"error": "read_scope_denied"})
+                return False
+
         def do_GET(self):
             parsed = urlparse(self.path)
             path = parsed.path
@@ -307,6 +331,8 @@ def make_handler(gateway: Gateway):
                 })
                 return
             if path in ("/v1/topology", "/v1/resources"):
+                if not self._authorize_read_view():
+                    return
                 try:
                     offset, limit = self.server.gateway.page_params(parse_qs(parsed.query, keep_blank_values=True))
                 except ValueError as exc:

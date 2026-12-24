@@ -29,6 +29,10 @@ Both collection endpoints accept `offset` and `limit`. The maximum page size is
 500 and the maximum offset is 1,000,000. Invalid parameters return HTTP 400.
 Topology observations never grant authorization or routing permission. The
 RPJ gateway refreshes the same map runtime after successful frame application.
+The read endpoints are loopback-only when no session issuer is configured. For
+non-loopback binds, a valid RPJ bearer token with the `read` scope is required;
+keep the existing default loopback bind unless remote access is intentionally
+configured.
 
 ## Requirements and commands
 
