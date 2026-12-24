@@ -106,20 +106,27 @@ class LWebGraphRuntime:
         return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
     @staticmethod
-    def _cursor(index: int) -> str:
-        return base64.urlsafe_b64encode(str(index).encode()).decode().rstrip("=")
+    def _cursor(index: int, topic: tuple[str, str]) -> str:
+        payload = json.dumps(
+            {"topic": [topic[0], topic[1]], "sequence": index},
+            separators=(",", ":"), ensure_ascii=False,
+        ).encode("utf-8")
+        return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
 
     @staticmethod
-    def _cursor_index(cursor: str | None) -> int:
+    def _cursor_index(cursor: str | None, topic: tuple[str, str]) -> int:
         if cursor is None:
             return 0
         try:
             raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-            value = int(raw.decode())
-            if value < 0:
+            value = json.loads(raw.decode("utf-8"))
+            if value.get("topic") != [topic[0], topic[1]]:
                 raise ValueError
-            return value
-        except (ValueError, UnicodeError):
+            sequence = value.get("sequence")
+            if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0:
+                raise ValueError
+            return sequence
+        except (ValueError, UnicodeError, AttributeError, TypeError):
             raise GraphAdmissionError("invalid graph cursor") from None
 
     def topology_snapshot(self, *, include_expired: bool = False) -> dict[str, Any]:
@@ -220,7 +227,7 @@ class LWebGraphRuntime:
                 stored.proof, stored.digest, self._sequence[topic],
             )
             history.append(stored)
-            cursor = self._cursor(stored.sequence)
+            cursor = self._cursor(stored.sequence, topic)
             for subscribed_topic, queue in tuple(self._subscriptions.values()):
                 if subscribed_topic == topic:
                     if queue.full():
@@ -242,7 +249,7 @@ class LWebGraphRuntime:
         key = self._topic(topic)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise GraphAdmissionError("query limit must be between 1 and 500")
-        offset = self._cursor_index(after)
+        offset = self._cursor_index(after, key)
         async with self._lock:
             events = list(self._history.get(key, ()))
         first_sequence = events[0].sequence if events else 1

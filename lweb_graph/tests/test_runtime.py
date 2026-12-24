@@ -78,9 +78,15 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(stale["historyComplete"])
         self.assertEqual(stale["partialReasons"], ["cursor-precedes-retained-history"])
         cursor = stale["events"][0].sequence
-        resumed = await graph.query(self.event["topic"], after=graph._cursor(cursor))
+        resumed = await graph.query(self.event["topic"], after=graph._cursor(cursor, ("demo", "updates")))
         self.assertEqual([item.payload for item in resumed["events"]], [b"three"])
         self.assertTrue(resumed["historyComplete"])
+
+    async def test_cursor_is_scoped_to_its_topic(self):
+        receipt = await self.graph.publish(self.event)
+        other_topic = {"namespace": "demo", "name": "other"}
+        with self.assertRaises(GraphAdmissionError):
+            await self.graph.query(other_topic, after=receipt["cursor"])
 
     async def test_kind_filter_cursor_uses_event_sequence(self):
         graph = LWebGraphRuntime(MapRuntime(), validate_event=lambda event, payload, peer: True)
