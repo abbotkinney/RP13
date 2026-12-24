@@ -129,8 +129,9 @@ identity trust configuration, at least one subscribed topic, and an explicit
 trusted-peer allowlist:
 
 - `--graph-gossip-key /secure/path/graph-peer.seed`
-- `--graph-gossip-host 0.0.0.0` (use a reachable interface for remote nodes)
+- `--graph-gossip-host 0.0.0.0` (bind address; use all interfaces when appropriate)
 - `--graph-gossip-port 4001`
+- `--graph-gossip-advertise /ip4/198.51.100.20/tcp/4001` (externally reachable address, without `/p2p`; repeat for multiple interfaces or NAT mappings)
 - `--graph-gossip-topic example/events` (repeat for each topic)
 - `--graph-gossip-peer /ip4/192.0.2.10/tcp/4001/p2p/<peer-id>` (repeatable)
 - `--graph-gossip-trusted-peer <peer-id>` (repeatable; must include each bootstrap peer)
