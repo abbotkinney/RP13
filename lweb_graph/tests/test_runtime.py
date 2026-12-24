@@ -104,6 +104,15 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(delivery.phase, "CLOSED")
         self.assertNotIn(sid, graph._subscriptions)
 
+    async def test_close_subscription_is_idempotent(self):
+        sid = await self.graph.open_subscription(self.event["topic"])
+        self.assertTrue(await self.graph.close_subscription(sid))
+        self.assertTrue(await self.graph.close_subscription(sid))
+
+    async def test_publish_rejects_non_object_event(self):
+        with self.assertRaises(GraphAdmissionError):
+            await self.graph.publish(None)
+
     async def test_close_wakes_waiting_subscriber(self):
         sid = await self.graph.open_subscription(self.event["topic"])
         waiting = __import__("asyncio").create_task(self.graph.next_delivery(sid))

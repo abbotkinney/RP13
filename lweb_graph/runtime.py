@@ -168,6 +168,8 @@ class LWebGraphRuntime:
             queue.put_nowait(GraphDelivery("CLOSED", detail="subscription lease expired"))
 
     async def publish(self, event: dict[str, Any], *, peer_id: Any = None) -> dict[str, Any]:
+        if not isinstance(event, dict):
+            raise GraphAdmissionError("event must be an object")
         if self.validate_event is None:
             raise GraphAdmissionError("no approved publisher-proof verifier configured")
         topic = self._topic(event.get("topic"))
