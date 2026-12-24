@@ -526,7 +526,7 @@ async def start_graph_gossipsub(args, loop):
 
     async def receive_remote(event, peer_id):
         await GRAPH_RUNTIME.publish_remote(
-            event, peer_id=peer_id, validator=validator
+            event, peer_id=peer_id, validator=validator.validate_runtime_event
         )
 
     service = Libp2pGossipSubService(
