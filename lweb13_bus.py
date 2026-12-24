@@ -20,6 +20,7 @@ STATUS_CLIENTS = set()
 TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
 RUNTIME = None
+GRAPH_RUNTIME = None
 RESOURCE_LIBRARY = None
 PEER_IDS = {}
 AMBIGUOUS_PEERS = set()
@@ -424,7 +425,7 @@ def create_runtime(args):
     from lweb_resource_library import LWebResourceLibrary
     from lweb_map_runtime import LWebMapRuntime
 
-    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR, CDF_BRIDGE
+    global RESOURCE_LIBRARY, FAX_BRIDGE, FAX_COLLECTOR, CDF_BRIDGE, GRAPH_RUNTIME
     anchors = Path(args.anchors).read_bytes()
     rp13 = UnifiedRP13Engine(anchors)
     RESOURCE_LIBRARY = LWebResourceLibrary(args.resource_store)
@@ -450,6 +451,10 @@ def create_runtime(args):
     if "system" not in resources.namespaces:
         resources.register_namespace("system", allow_unsigned=True)
     runtime = LWebMapRuntime(rp13, resources)
+    # Graph is an in-process service over this exact map/resource runtime.
+    # No second RP13 engine, topology store, or daemon is created.
+    from lweb_graph.runtime import LWebGraphRuntime
+    GRAPH_RUNTIME = LWebGraphRuntime(runtime)
     from stateless_fax_bridge import StatelessFaxResourceBridge, FaxTransferCollector
     FAX_BRIDGE = StatelessFaxResourceBridge(runtime, namespace_authority="system", publisher_id="rp13-host")
     FAX_COLLECTOR = FaxTransferCollector()
@@ -535,7 +540,7 @@ def start_reticulum(args, loop):
 
 
 async def main(args):
-    global UDP_TRANSPORT, RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
+    global UDP_TRANSPORT, RUNTIME, GRAPH_RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
     loop = asyncio.get_running_loop()
     INGRESS_TRANSPORT = args.ingress_transport
     SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
@@ -607,6 +612,8 @@ async def main(args):
         if cdf_transport is not None:
             cdf_transport.close()
         transport.close()
+        if GRAPH_RUNTIME is not None:
+            await GRAPH_RUNTIME.close()
         if RESOURCE_LIBRARY is not None:
             RESOURCE_LIBRARY.close()
 
