@@ -43,7 +43,8 @@ class LWebGraphTopologyProjection:
         if kind == "sigil-physical-hyperlink":
             metadata = link.get("metadata")
             metadata = metadata if isinstance(metadata, dict) else {}
-            negotiation = metadata.get("negotiation") or {}
+            negotiation = metadata.get("negotiation")
+            negotiation = negotiation if isinstance(negotiation, dict) else {}
             if negotiation.get("bidirectional") is True:
                 return "BIDIRECTIONAL"
         return None
