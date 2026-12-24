@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from lweb_graph.identity import PublisherProofVerifier
+from lweb_graph.identity_profile_v1 import verify_graph_event_signature
 
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _MAX_MESSAGE = 1_500_000
@@ -153,8 +154,8 @@ def make_identity_ws_handler(runtime, verifier: PublisherProofVerifier,
                     proof = request["proof"]
                     if not isinstance(event, dict) or not isinstance(proof, dict):
                         raise ValueError("event and proof must be JSON objects")
-                    if "publisherPid" in event or "proof" in event:
-                        raise ValueError("publisher identity and proof references are server-assigned")
+                    if event.get("publisherPid") != participant_pid or "proof" in event:
+                        raise ValueError("event publisher PID must match the authenticated participant")
                     challenge_id = proof.get("challengeId")
                     if not isinstance(challenge_id, str) or challenge_id not in issued_on_connection:
                         raise ValueError("proof challenge was not issued on this connection")
@@ -163,11 +164,17 @@ def make_identity_ws_handler(runtime, verifier: PublisherProofVerifier,
                     credential_ref = proof.get("credentialRef")
                     if not isinstance(credential_ref, str) or not credential_ref:
                         raise ValueError("proof credential reference is required")
+                    credential = verifier.credential_resolver(credential_ref)
+                    signed_event = dict(event)
+                    if not verify_graph_event_signature(signed_event, proof, credential):
+                        raise ValueError("participant event signature is invalid or not bound to this event")
                     proof_ref = "live-proof:" + secrets.token_urlsafe(24)
                     live_proofs[proof_ref] = proof
                     admitted_event = dict(event)
                     admitted_event["payload"] = _decode_payload(event.get("payload"))
                     admitted_event["publisherPid"] = participant_pid
+                    admitted_event["eventSignature"] = event["eventSignature"]
+                    admitted_event["publisherProof"] = dict(proof)
                     admitted_event["proof"] = {
                         "participantPid": participant_pid,
                         "credentialRef": credential_ref,
