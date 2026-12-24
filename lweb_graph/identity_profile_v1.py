@@ -186,7 +186,7 @@ def canonical_graph_event(event: Mapping[str, Any], proof: Mapping[str, Any]) ->
                           ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (TypeError, ValueError):
         raise ProfileFormatError("Graph event fields are not canonical JSON values") from None
-    if len(body) > 1_200_000:
+    if len(body) > 1_450_000:
         raise ProfileFormatError("Graph event transcript exceeds the size limit")
     return GRAPH_EVENT_DOMAIN + b"\x01" + body
 
