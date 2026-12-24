@@ -1,6 +1,6 @@
 # RP-13 / LWeb13 — Reverse-Pointer Mesh
 
-**Canonical wire contract:** [RFC0001-DRAFT.md](RFC0001-DRAFT.md). This document supersedes the early prototype nibble-mode/node header. All v1 frames use byte 0 = version[7:6] | opcode[5:0], exactly 13 bytes, big-endian.
+**Wire format:** RP-13 v1 frames use byte 0 = version[7:6] | opcode[5:0], exactly 13 bytes, big-endian. The implementation and conformance vectors in this repository define the current behavior.
 
 RP-13 is not a chat or text-message protocol. Nodes exchange compact reverse pointers, state identifiers, and binary deltas. Receivers resolve them against matching local tables and cached UI. Node IDs are 16-bit fields in discovery/keyframe payloads; they are not encoded in the header.
 
@@ -18,7 +18,6 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 
 ## Canonical files
 
-- `RFC0001-DRAFT.md` — single normative v1 draft.
 - `PROJECT_PHILOSOPHY.md` — non-normative project principles and adoption guide.
 - `docs/LWEB-PHYSICAL-TRANSPORT-ARCHITECTURE.md` — cross-transport architecture and current implementation boundaries for audio modem, fax/PSTN, BLE, LoRa, WebRTC, and MNP.
 - `rp13.h` — C/C++ packed byte-array layouts and opcode constants.
@@ -42,7 +41,7 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 
 ## Interoperability rules
 
-Use identical canonical anchor bytes/order. HELLO advertises CRC-32/IEEE over anchors.bin. Reject TABLE_PTR from peers with a mismatched hash. A CRC detects accidental mismatch; it is not a security feature. v1 is plaintext and unauthenticated. Do not send secrets or sensitive coordinates. See RFC section 6 for identity, security, transport, and regional RF caveats.
+Use identical canonical anchor bytes/order. HELLO advertises CRC-32/IEEE over anchors.bin. Reject TABLE_PTR from peers with a mismatched hash. A CRC detects accidental mismatch; it is not a security feature. v1 is plaintext and unauthenticated. Do not send secrets or sensitive coordinates. Identity, security, transport, and regional RF caveats are documented in the relevant subsystem guides.
 
 The LoRa sketch is a hardware starter, not a verified RF deployment. Check board pinout, antenna, channel plan, transmit power, airtime, and regional rules before transmitting.
 
@@ -99,7 +98,7 @@ See [SCENE96.md](SCENE96.md) for the deterministic local 96-frame renderer, FAX-
 
 ## RP-13 three-tier architecture and Game Profile
 
-The architecture and Game Mode artifacts are application-layer references; `RFC0001-DRAFT.md` remains the sole normative wire contract.
+The architecture and Game Mode artifacts are application-layer references; use the codec, headers, and conformance vectors as the implementation references for the current wire behavior.
 
 - `ARCHITECTURE.md` — Ether-13 frame tier, Local Expansion Model, and Gateway + 3-Gate Admission.
 - `GAME_PROFILE.md` — versioned game/geocache manifest contract, unknown-atom behavior, and atomic state bundles.
