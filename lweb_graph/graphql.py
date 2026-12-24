@@ -24,7 +24,7 @@ def _event_view(event: Any) -> dict[str, Any]:
         "topic": {"namespace": value["topic"][0], "name": value["topic"][1]}
         if isinstance(value.get("topic"), tuple) else value.get("topic"),
         "kind": value.get("kind"),
-        "payload": value.get("payload"),
+        "payload": _encode_bytes(value.get("payload")),
         "contentType": value.get("content_type", value.get("contentType")),
         "createdAt": value.get("created_at", value.get("createdAt")),
         "expiresAt": value.get("expires_at", value.get("expiresAt")),
@@ -51,7 +51,11 @@ def _decode_bytes(value: str) -> bytes:
         raise GraphAdmissionError("invalid base64url Bytes input") from None
 
 
-def _encode_bytes(value: bytes) -> str:
+def _encode_bytes(value: bytes | str) -> str:
+    # Event views are already encoded at the resolver boundary; scalar output
+    # may therefore receive either the internal bytes or an encoded string.
+    if isinstance(value, str):
+        return value
     if not isinstance(value, (bytes, bytearray, memoryview)):
         raise GraphAdmissionError("Bytes output must be bytes-like")
     return base64.urlsafe_b64encode(bytes(value)).decode("ascii").rstrip("=")
