@@ -1,0 +1,28 @@
+name: LWeb Graph API and SDK
+
+on:
+  push:
+    paths:
+      - "lweb_graph/**"
+      - "sdk/typescript/**"
+      - ".github/workflows/lweb-graph-sdk.yml"
+  pull_request:
+    paths:
+      - "lweb_graph/**"
+      - "sdk/typescript/**"
+      - ".github/workflows/lweb-graph-sdk.yml"
+
+jobs:
+  typescript-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install SDK dependencies
+        working-directory: sdk/typescript
+        run: npm install --no-audit --no-fund
+      - name: Build and test SDK
+        working-directory: sdk/typescript
+        run: npm test
