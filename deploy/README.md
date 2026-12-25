@@ -28,7 +28,7 @@ credentials, trust data, and transport endpoints.
 Example for a Debian-like Linux host with systemd and Python 3.11 or newer:
 
 ```sh
-sudo useradd --system --home-dir /var/lib/rp13 --create-home \
+sudo useradd --system --user-group --home-dir /var/lib/rp13 --create-home \
   --shell /usr/sbin/nologin rp13
 sudo install -d -o root -g rp13 -m 0750 /opt/rp13 /etc/rp13
 sudo install -d -o rp13 -g rp13 -m 0750 /var/lib/rp13
@@ -84,6 +84,9 @@ bind is a local trust boundary, not a substitute for end-user authentication
 when a proxy forwards external traffic. The example intentionally leaves
 browser session settings commented out; the service is therefore suitable for
 local administration until the operator provisions that authentication path.
+When enabling it, `RPJ_SESSION_SECRET` must decode to at least 32 bytes and
+`RPJ_JOIN_TOKENS_JSON` maps each one-use code to an object containing integer
+`node_id` and `gateway_id` fields. Each invitation is bound to both identities.
 
 The bus currently relays plaintext prototype frames. Its systemd sandbox does
 not add encryption, peer authentication, or transport admission. Do not expose
