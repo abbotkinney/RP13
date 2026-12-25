@@ -10,7 +10,7 @@ from rp13_rpj_server import Gateway, make_handler
 
 
 class _Nozzle:
-    def admit_egress(self, **kwargs):
+    def admit_egress(self, identity=None, **kwargs):
         return SimpleNamespace(allowed=True)
 
 
