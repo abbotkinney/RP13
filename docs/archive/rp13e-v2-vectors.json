@@ -1,7 +1,3 @@
-> Archive status: experimental vectors for the RP13E-v2 draft. The 24-bit
-> authentication tag is not a production security margin. Retained for research
-> provenance only; do not enable this envelope in deployed RP13 transports.
-
 {
   "protocol": "RP-13E",
   "version": 1,
