@@ -340,7 +340,7 @@ class LWebMapRuntime:
         for dependency_rid, dependent_rids in sorted(self.resource_engine.reverse_dependencies.items()):
             for dependent_rid in sorted(dependent_rids):
                 links.append({
-                    "id": f"reverse:{dependency_rid}:{dependent_rid}",
+                    "id": f"{dependency_rid}{dependent_rid}",
                     "from": dependency_rid, "to": dependent_rid,
                     "directed": True, "kind": "resource-reverse-pointer",
                     "evidence": "declared",
