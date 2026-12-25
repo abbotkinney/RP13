@@ -25,6 +25,26 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#010409;padding:10px}
   </div>
   <p><button id="checkin">CHECK_IN · action 1</button><button id="openBoard">OPEN_BOARD · action 2</button><button id="closeBoard">CLOSE_BOARD · action 2</button></p>
 </div>
+<div class="card" id="rlink-panel">
+  <b>R-LINK public summary · read only</b>
+  <p class="muted">Aggregate gateway, observed-node, and traffic totals only. Individual inventory, authorization details, routes, and live events are private and are not exposed here.</p>
+  <p><label for="rlink-api">Public API base</label>
+    <input id="rlink-api" value="/rlink" autocomplete="off" spellcheck="false">
+    <button id="rlink-connect" type="button">Connect</button>
+    <span id="rlink-status" class="muted">Not connected</span>
+  </p>
+  <div class="grid">
+    <div class="tile">GATEWAYS ONLINE<div id="rlink-gateways" class="value">—</div></div>
+    <div class="tile">OBSERVED NODES<div id="rlink-observed" class="value">—</div></div>
+    <div class="tile">ENROLLED NODES<div id="rlink-enrolled" class="value">Private</div></div>
+    <div class="tile">SUPERVISOR LEASES<div id="rlink-supervisor" class="value">Private</div></div>
+    <div class="tile">RADIO AUTHORIZATION<div id="rlink-authorized" class="value">Private</div></div>
+    <div class="tile">LIVE EVENTS<div id="rlink-events" class="value">Private</div></div>
+  </div>
+  <p><b>Aggregate traffic</b></p><pre id="rlink-capacity">No public snapshot loaded.</pre>
+  <p><b>Event feed</b></p><pre id="rlink-feed">Individual events are not part of the public summary.</pre>
+</div>
+<script type="module" src="./lweb/rlink-public-panel.js"></script>
 <div class="card">
   <b>Receiver state</b>
   <div id="directory">No active pages</div>
