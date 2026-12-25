@@ -405,6 +405,9 @@ export class LWebAssistanceAPI {
   complete(_requestRef: string, _result: unknown): Promise<never> { return this.unavailable(); }
   verify(_requestRef: string, _verification: unknown): Promise<never> { return this.unavailable(); }
   cancel(_requestRef: string, _reason?: string): Promise<never> { return this.unavailable(); }
+  subscribe(_requestRef: string, _listener: (event: unknown) => void): Promise<never> {
+    return this.unavailable();
+  }
   private unavailable(): Promise<never> {
     return Promise.reject(new LWebNodeError(
       "Assistance service is specified but not implemented by the current host",
