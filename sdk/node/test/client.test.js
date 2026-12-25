@@ -47,7 +47,7 @@ test("topology snapshot refuses a changing revision", async () => {
       return response({
         schema_version: 1, revision: call, nodes: [], links: [], observations: [],
         mnp: {}, nodes_total: 0, links_total: 0, observations_total: 0,
-        offset: 0, limit: 1, next_offset: call === 1 ? 1 : null,
+        offset: call === 1 ? 0 : 1, limit: 1, next_offset: call === 1 ? 1 : null,
       });
     },
   });
