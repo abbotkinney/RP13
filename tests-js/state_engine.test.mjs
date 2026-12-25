@@ -68,8 +68,9 @@ test("identityless pointer requires peer context and expires exactly at TTL",()=
 });
 
 test("CAP_FAX HELLO creates and preserves baseline; capability removal and expiry clear it",()=>{
- const e=new StateEngine(anchor(1,2),{peerLeaseMs:100});
- const helloFax=hello(7,0,0x0004);
+ const table=anchor(1,2);
+ const e=new StateEngine(table,{peerLeaseMs:100});
+ const helloFax=hello(7,crc32(table),0x0004);
  assert.equal(e.apply(helloFax,1000).reason,"APPLIED");
  assert.equal(e.fax.get(7).length,600);
  assert.deepEqual(e.fax.get(7),new Uint8Array(600));
