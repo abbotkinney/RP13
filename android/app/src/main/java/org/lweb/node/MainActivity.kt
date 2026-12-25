@@ -106,17 +106,22 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    private fun currentBleGrantedPermissions(): Set<String> {
+        val requested = BlePermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT) +
+            BlePermissionPolicy.optionalPermissions(Build.VERSION.SDK_INT)
+        return requested.filter {
+            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }.toSet()
+    }
+
     private fun requestBlePermissionsAndStart() {
-        val requested = (
-            BlePermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT) +
-                BlePermissionPolicy.optionalPermissions(Build.VERSION.SDK_INT)
-            ).distinct().filter {
-                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-            }
+        val granted = currentBleGrantedPermissions()
+        val requested = BlePermissionPolicy.missingPermissions(Build.VERSION.SDK_INT, granted)
         if (requested.isNotEmpty()) {
             requestPermissions(requested.toTypedArray(), BLE_PERMISSION_REQUEST)
         } else {
-            startLWebHost(notificationsGranted = true)
+            val decision = BlePermissionPolicy.evaluate(Build.VERSION.SDK_INT, granted)
+            startLWebHost(notificationsGranted = decision.notificationsGranted)
         }
     }
 
@@ -128,16 +133,16 @@ class MainActivity : Activity() {
         if (requestCode != BLE_PERMISSION_REQUEST) return
 
         // Re-read the system permission state. grantResults may be empty after
-        // cancellation or activity recreation; an empty array is not success.
-        val missingRequired = BlePermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT)
-            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missingRequired.isNotEmpty()) {
+        // cancellation or activity recreation; it is never treated as success.
+        val decision = BlePermissionPolicy.evaluate(
+            Build.VERSION.SDK_INT,
+            currentBleGrantedPermissions()
+        )
+        if (!decision.canStart) {
             status.text = "Bluetooth permissions are required for the LWeb BLE node. Grant them and start again."
             return
         }
-        val notificationsGranted = BlePermissionPolicy.optionalPermissions(Build.VERSION.SDK_INT)
-            .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        startLWebHost(notificationsGranted = notificationsGranted)
+        startLWebHost(notificationsGranted = decision.notificationsGranted)
     }
 
     private fun startLWebHost(notificationsGranted: Boolean) {
