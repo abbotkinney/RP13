@@ -43,6 +43,25 @@ class HostAnchorBuilderTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), original)
             self.assertIn("Already current", second.stdout)
 
+    def test_symlink_output_is_refused_without_modifying_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "keep.bin"
+            output = root / "anchors.bin"
+            sentinel = b"keep-existing-data"
+            target.write_bytes(sentinel)
+            try:
+                output.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable on this platform")
+            result = subprocess.run(
+                [sys.executable, str(BUILDER), "--output", str(output)],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(target.read_bytes(), sentinel)
+            self.assertIn("symlink", result.stderr.lower())
+
     def test_different_existing_output_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "anchors.bin"
