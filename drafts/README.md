@@ -7,7 +7,7 @@ the project's normative authority. Appendix B records proposed profiles (Ghost e
 still need change proposals before adoption.
 
     python3 drafts/gen_vectors.py        # regenerate vectors.json from the Python reference
-    node drafts/check_vectors_js.mjs     # replay them through the JavaScript engine (25/25)
+    node drafts/check_vectors_js.mjs     # replay them through the JavaScript engine (26/26)
 
 Compatibility clarification: the current Python and JavaScript engines both install a
 blank 600-octet FAX baseline on the first HELLO that advertises CAP_FAX. Repeated CAP_FAX
