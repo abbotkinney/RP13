@@ -35,6 +35,8 @@ PR #41 was closed because its older-base changes were re-created on current main
 
 ## Branch findings that block blind merging
 
+The design and audit documents for the blocked C-GPU, PSTN fax, RP13E-v2, kernel-reference, WebGPU receiver, and text-message proposals have been copied into `docs/archive/` with explicit status and compatibility warnings. Their unreviewed or incompatible implementation files have not been activated on main.
+
 | Branch family | Finding | Disposition |
 |---|---|---|
 | `feat/rp13-gpu-map-tiles-v1`, `feat/webgpu-receiver-acceleration`, `archive/main-before-unification-2026-12-17` | The experimental WebGPU receiver interprets prototype mode/header fields as if they were the canonical RP13 frame. Current RFC opcodes are distinct; the receiver also lacks the canonical admission/state-authority boundary. | Do not merge as active receiver code. Reimplement against RFC0001 and the current state engine first. |
