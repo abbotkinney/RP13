@@ -1,6 +1,5 @@
 package org.lweb.node
 
-import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -121,6 +120,7 @@ class MainActivity : Activity() {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
