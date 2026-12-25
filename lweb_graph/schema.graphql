@@ -146,7 +146,7 @@ type DiscoveryResult {
 }
 
 type GraphPeer {
-  peerId: String!
+  nodeRef: String!\n  peerId: String
   transports: [String!]!
   capabilities: [String!]!
   reachability: [PeerReachability!]!
@@ -156,7 +156,7 @@ type GraphPeer {
 }
 
 type PeerReachability {
-  targetPeerId: String!
+  targetNodeRef: String!\n  targetPeerId: String
   direction: ReachabilityDirection!
   transport: String!
   observedAt: DateTime!
