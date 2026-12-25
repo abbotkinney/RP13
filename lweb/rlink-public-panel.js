@@ -22,7 +22,7 @@ function sanitizeTraffic(value) {
       keys.some(key => !ALLOWED_TRAFFIC_KEYS.has(key))) {
     throw new TypeError("traffic field contains an unapproved metric");
   }
-  const safe = Object.create(null);
+  const safe = {};
   for (const key of keys) {
     if (!nonNegativeInteger(value[key])) {
       throw new TypeError("traffic metrics must be non-negative safe integers");
