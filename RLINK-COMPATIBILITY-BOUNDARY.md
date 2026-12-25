@@ -26,7 +26,7 @@ It must not:
 
 ## RP13E protected-profile boundary
 
-RP13E names the protected admission profile inside the single UnifiedRP13Engine. It is not a second engine, runtime, or service authority. The historical rp13e repository is retained as experimental source history and a pinned source while useful security code is reviewed and ported into the RP13 system repository.
+RP13E names a proposed protected admission profile inside the single UnifiedRP13Engine. It is not a second engine, runtime, or service authority. Any historical external RP13E repository is provenance only: it is not an active source of truth, build input, or runtime dependency. Only code and specifications reviewed and present in this RP13 repository may be used by the project.
 
 The protected profile may wrap an unchanged 13-byte RP13 core with a separately versioned security envelope. That envelope is not currently a ratified wire format. The 42/43-byte experiment in RP13 PR #36 is draft, non-normative, and parked; the older 19-byte x256 experiment is also non-normative and uses a 3-byte authentication tag. Neither is the Phase 1 server ingress path.
 
@@ -34,7 +34,7 @@ Protected-profile peer policy, key epochs, replay state, revocation and anti-dow
 
 ## Cross-component conformance
 
-The RP13 system repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher and the Phase 1 L-Web server. CI checks the vendored Phonecian Ed25519 trust-root crate and vendored Hark Codex profile registry. R-LINK source is now vendored and built/tested in this system repository. Its collector routes still need to be mounted into the single L-Web server. MNP remains a Phase 2 integration target; its daemon must be merged or pinned to an exact revision and tested through system-repository CI.
+This RP13 repository owns the unified engine, the 13-byte codec, shared state admission, the LSI service dispatcher, the Phase 1 L-Web server, and the vendored R-LINK source. CI checks the vendored Phonecian Ed25519 trust-root crate and vendored Hark Codex profile registry. R-LINK collector routes still need to be mounted into the single L-Web server. The MNP semantic adapter and resource reverse-pointer projection are being integrated and tested in this repository; any separate MNP daemon or transport remains a future component and MUST be vendored or pinned here, reviewed, and tested by this repository's CI before use. No external repository is an active project dependency.
 
 Shared vectors must identify the exact protocol and profile. Base RP13 vectors test the unchanged 13-byte core. Protected-profile vectors test the explicit protected admission path. Cross-component tests must not merge divergent source histories or treat a passing unit test as physical-link verification.
 

@@ -1,0 +1,219 @@
+{
+ "encode": [
+  {
+   "opcode": "HELLO",
+   "frame": "011234000cdeadbeef00000e10",
+   "decoded": {
+    "version": 0,
+    "opcode": 1,
+    "node_id": 4660,
+    "caps_mask": 12,
+    "table_hash": 3735928559,
+    "uptime_s": 3600
+   }
+  },
+  {
+   "opcode": "KEYFRAME",
+   "frame": "1012341441b310b962fd280007",
+   "decoded": {
+    "version": 0,
+    "opcode": 16,
+    "node_id": 4660,
+    "lat_e7": 339850000,
+    "lon_e7": -1184695000,
+    "tick": 7
+   }
+  },
+  {
+   "opcode": "TABLE_PTR",
+   "frame": "1100000078ffd3000301020304",
+   "decoded": {
+    "version": 0,
+    "opcode": 17,
+    "anchor_idx": 0,
+    "dx_i16": 120,
+    "dy_i16": -45,
+    "state_id": 3,
+    "aux": "01020304"
+   }
+  },
+  {
+   "opcode": "FAX_DELTA",
+   "frame": "12000580000000000000000001",
+   "decoded": {
+    "version": 0,
+    "opcode": 18,
+    "row_y": 5,
+    "xor_mask": "80000000000000000001"
+   }
+  },
+  {
+   "opcode": "WEB_OPEN",
+   "frame": "2001b11234000042454c4c0000",
+   "decoded": {
+    "version": 0,
+    "opcode": 32,
+    "page_id": 1,
+    "tpl_id": 177,
+    "node_id": 4660,
+    "theme": 0,
+    "flags": 0,
+    "slug_short": "BELL"
+   }
+  },
+  {
+   "opcode": "WEB_PATCH",
+   "frame": "21010100686900000000000000",
+   "decoded": {
+    "version": 0,
+    "opcode": 33,
+    "page_id": 1,
+    "slot_id": 1,
+    "chunk_idx": 0,
+    "utf8_bytes": "686900000000000000"
+   }
+  },
+  {
+   "opcode": "WEB_ACTION",
+   "frame": "22010100644d4631525835002a",
+   "decoded": {
+    "version": 0,
+    "opcode": 34,
+    "page_id": 1,
+    "btn_id": 1,
+    "sender_id": 100,
+    "arg_bytes": "4d4631525835002a"
+   }
+  },
+  {
+   "opcode": "WEB_PATCH_EX",
+   "frame": "231234010156656e6963650000",
+   "decoded": {
+    "version": 0,
+    "opcode": 35,
+    "node_id": 4660,
+    "page_id": 1,
+    "slot_id": 1,
+    "utf8_bytes": "56656e6963650000"
+   }
+  }
+ ],
+ "reject": [
+  {
+   "label": "short frame (12 bytes)",
+   "frame": "000000000000000000000000",
+   "decodes": false
+  },
+  {
+   "label": "version 1 header",
+   "frame": "41000000000000000000000000",
+   "decodes": false
+  },
+  {
+   "label": "unknown opcode 0x3F",
+   "frame": "3f000000000000000000000000",
+   "decodes": false
+  },
+  {
+   "label": "KEYFRAME latitude out of range",
+   "frame": "10123435a4e901000000000000",
+   "decodes": false
+  },
+  {
+   "label": "WEB_OPEN slug not ASCII",
+   "frame": "2001b112340000ffffffffffff",
+   "decodes": false
+  }
+ ],
+ "admission": [
+  {
+   "label": "WEB_PATCH_EX before its page exists",
+   "t_ms": 0,
+   "peer": null,
+   "frame": "23123401016561726c79000000",
+   "result": "DROP_PREREQ_MISMATCH"
+  },
+  {
+   "label": "WEB_OPEN with an unknown template",
+   "t_ms": 0,
+   "peer": null,
+   "frame": "20015512340000580000000000",
+   "result": "DROP_PREREQ_MISMATCH"
+  },
+  {
+   "label": "WEB_OPEN page 1, template 0xB1",
+   "t_ms": 0,
+   "peer": null,
+   "frame": "2001b11234000042454c4c0000",
+   "result": "APPLIED"
+  },
+  {
+   "label": "WEB_PATCH_EX slot 1",
+   "t_ms": 10,
+   "peer": null,
+   "frame": "231234010156656e6963650000",
+   "result": "APPLIED"
+  },
+  {
+   "label": "WEB_PATCH_EX slot 9 (not in template)",
+   "t_ms": 20,
+   "peer": null,
+   "frame": "23123401097800000000000000",
+   "result": "DROP_PREREQ_MISMATCH"
+  },
+  {
+   "label": "WEB_ACTION button 1 from node 100",
+   "t_ms": 30,
+   "peer": null,
+   "frame": "2201010064676f000000000000",
+   "result": "APPLIED"
+  },
+  {
+   "label": "WEB_ACTION sender 0 (reserved)",
+   "t_ms": 30,
+   "peer": null,
+   "frame": "2201010000676f000000000000",
+   "result": "DROP_BAD_ID"
+  },
+  {
+   "label": "FAX_DELTA from a peer never heard",
+   "t_ms": 40,
+   "peer": 8738,
+   "frame": "12000000000000000000000000",
+   "result": "DROP_AMBIGUOUS_HOST"
+  },
+  {
+   "label": "HELLO node 0x2222, FAX capable",
+   "t_ms": 50,
+   "peer": null,
+   "frame": "01222200040000000000000001",
+   "result": "APPLIED"
+  },
+  {
+   "label": "FAX_DELTA row 0 bound to 0x2222",
+   "t_ms": 60,
+   "peer": 8738,
+   "frame": "120000ff000000000000000000",
+   "result": "APPLIED"
+  },
+  {
+   "label": "FAX_DELTA row 60 (out of bounds)",
+   "t_ms": 70,
+   "peer": 8738,
+   "frame": "12003c00000000000000000000",
+   "result": "DROP_OUT_OF_BOUNDS"
+  },
+  {
+   "label": "WEB_PATCH_EX after the 60 s page lease",
+   "t_ms": 60100,
+   "peer": null,
+   "frame": "23123401016c61746500000000",
+   "result": "DROP_EXPIRED_LEASE"
+  }
+ ],
+ "sigil": {
+  "content_utf8": "Venice Beach mesh says hi. Sigils all the way down.",
+  "sigil": "NWBRH7"
+ },
+ "anchor_crc32": 1017069944
+}
