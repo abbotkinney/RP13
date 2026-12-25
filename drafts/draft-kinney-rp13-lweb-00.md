@@ -468,9 +468,11 @@ verified bytes prove consistency, not authenticity.
 
 ### B.3 RP-13 TV (FAX_DELTA video)
 
-A broadcaster sends HELLO with CAP_FAX and carries a stream epoch in uptime_s. A new epoch
-resets the receiver's baseline to blank, and the broadcaster repaints every non-blank row,
-so late joiners lock on within one refresh. Between refreshes only changed rows travel.
+A broadcaster sends HELLO with CAP_FAX and carries a stream epoch in uptime_s. Version 1
+does not reset an existing framebuffer on a repeated HELLO. A future profile-defined
+epoch reset would require an explicit state transition and a corresponding RFC change.
+After that profile-defined reset, the broadcaster would repaint every non-blank row, so
+late joiners could lock on within one refresh. Between refreshes only changed rows travel.
 Because FAX_DELTA has no sender field, one broadcaster per link; deltas bind to the most
 recent FAX HELLO on the link. At SF7 and 250 kHz a 26-octet enveloped frame takes about
 30 ms on air, so live video exceeds LoRa duty cycles; over radio this profile is
