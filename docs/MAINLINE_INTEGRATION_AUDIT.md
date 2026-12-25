@@ -20,7 +20,8 @@ This is a point-in-time integration ledger, not a claim that the repository is f
 | PR | Scope | Current gate |
 |---|---|---|
 | #51 | RFC and design-document recovery, draft vectors, resource specifications, research corpus, compatibility tests | CI must regenerate and replay draft vectors; no hardware validation claimed |
-| #53 | MNP resource reverse-pointer projection | Rebased on current main; idempotency, latest-revision, and node-ID/RID integrity regressions added; CI pending |
+| #53 | MNP resource reverse-pointer projection | Rebased on current main; idempotency, latest-revision, and node-ID/RID/CID/revision integrity regressions added; CI pending |
+| #54 | Android BLE permission callback hardening | Empty callback results no longer imply permission success; Android 13 notification permission is optional; JUnit tests and Android CI pending |
 
 PR #41 was closed because its older-base changes were re-created on current main in PR #53.
 
@@ -65,12 +66,15 @@ Comparisons against main showed no additional commits on these branch tips at th
 **Pending in PR #53:**
 - MNP resource reverse-pointer projection avoids revision churn on no-op runs, selects the highest manifest revision independent of list order, and binds imported MNP node IDs/RIDs to the exact local content CID and manifest revision.
 
+**Pending in PR #54:**
+- Android BLE startup rechecks actual required permission state after the callback, handles empty callback results safely, and treats Android 13+ notification permission as optional.
+
 **Pending in PR #51:**
 - RFC0001 §10.1 documents the existing CAP_FAX baseline lifecycle: first CAP_FAX HELLO creates a blank baseline; repeated CAP_FAX HELLO preserves it; capability removal or peer expiry clears it. Python and JavaScript regression coverage accompanies the clarification.
 
 ## Branch cleanup limitation
 
-The repository had **44 branches** after PR #52 merged and its source branch was automatically deleted; this includes the two remaining temporary integration branches. The connected GitHub operations available in this session support branch search, file/commit changes, PR creation, and PR merge, but do not expose a branch/ref deletion operation. Therefore, obsolete branch refs have not been deleted or represented as deleted. After their content is safely integrated or explicitly superseded, the remaining non-main refs still require deletion through GitHub's branch-management interface or an authorized deletion integration.
+The repository had **45 branches** after PR #52 merged and PR #54 opened; this includes the three temporary integration branches. The connected GitHub operations available in this session support branch search, file/commit changes, PR creation, and PR merge, but do not expose a branch/ref deletion operation. Therefore, obsolete branch refs have not been deleted or represented as deleted. After their content is safely integrated or explicitly superseded, the remaining non-main refs still require deletion through GitHub's branch-management interface or an authorized deletion integration.
 
 ## Verification boundary
 
