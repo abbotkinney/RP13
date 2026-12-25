@@ -244,21 +244,24 @@ class LWebMapRuntime:
         referenced = set(self.resource_engine.reverse_dependencies)
         for dependents in self.resource_engine.reverse_dependencies.values():
             referenced.update(dependents)
+        changed = False
         for rid in sorted(referenced | set(latest)):
             manifest = latest.get(rid)
             key = f"resource:{rid}"
             prior = self.nodes.get(key, {})
             prior_metadata = prior.get("metadata", {}) if isinstance(prior, dict) else {}
             if manifest is None:
-                if key not in self.nodes:
-                    self.nodes[key] = {
-                        "id": key, "label": f"Unresolved resource {rid[:12]}",
-                        "kind": "lweb-resource-reference", "source": "lweb-resource-engine",
-                        "source_record_id": rid, "evidence": "declared",
-                        "memory": "operational", "trust": "local-reference",
-                        "availability": "dependency-not-present", "authorization": "not-authorized",
-                        "metadata": {"rid": rid, "unresolved": True},
-                    }
+                unresolved = {
+                    "id": key, "label": f"Unresolved resource {rid[:12]}",
+                    "kind": "lweb-resource-reference", "source": "lweb-resource-engine",
+                    "source_record_id": rid, "evidence": "declared",
+                    "memory": "operational", "trust": "local-reference",
+                    "availability": "dependency-not-present", "authorization": "not-authorized",
+                    "metadata": {"rid": rid, "unresolved": True},
+                }
+                if self.nodes.get(key) != unresolved:
+                    self.nodes[key] = unresolved
+                    changed = True
                 continue
             metadata = dict(prior_metadata) if isinstance(prior_metadata, dict) else {}
             metadata.update({
@@ -268,7 +271,7 @@ class LWebMapRuntime:
                 "publisher": manifest.publisher,
                 "dependencies": list(manifest.dependencies),
             })
-            self.nodes[key] = {
+            node = {
                 **(prior if isinstance(prior, dict) else {}),
                 "id": key, "label": manifest.canonical_name, "kind": "lweb-resource",
                 "source": "lweb-resource-engine", "source_record_id": rid,
@@ -278,6 +281,9 @@ class LWebMapRuntime:
                 "availability": prior.get("availability", "locally-published") if isinstance(prior, dict) else "locally-published",
                 "authorization": "not-authorized", "metadata": metadata,
             }
+            if self.nodes.get(key) != node:
+                self.nodes[key] = node
+                changed = True
         expected = set()
         for dependency_rid, dependent_rids in self.resource_engine.reverse_dependencies.items():
             source = f"resource:{dependency_rid}"
@@ -287,7 +293,7 @@ class LWebMapRuntime:
                     continue
                 link_id = f"resource-reverse-pointer:{dependency_rid}:{dependent_rid}"
                 expected.add(link_id)
-                self.links[link_id] = {
+                link = {
                     "id": link_id, "from": source, "to": target, "directed": True,
                     "kind": "resource-reverse-pointer", "source": "lweb-resource-engine",
                     "evidence": "declared", "state": "discovered",
@@ -298,12 +304,17 @@ class LWebMapRuntime:
                         "meaning": "referenced-resource-to-dependent-resource",
                     },
                 }
+                if self.links.get(link_id) != link:
+                    self.links[link_id] = link
+                    changed = True
         for link_id, link in list(self.links.items()):
             if (link.get("kind") == "resource-reverse-pointer"
                     and link.get("source") == "lweb-resource-engine"
                     and link_id not in expected):
                 del self.links[link_id]
-        self.revision += 1
+                changed = True
+        if changed:
+            self.revision += 1
         return self.snapshot()
 
     def export_mnp_resource_bundle(self):
