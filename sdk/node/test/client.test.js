@@ -109,6 +109,34 @@ test("capabilities distinguish configured Graph client from host readiness", () 
   assert.equal(capabilities.apis.assistance.host, "not-exposed");
 });
 
+test("topology rejects non-advancing pagination metadata", async () => {
+  const node = LWebNode.connect({
+    baseUrl: "http://127.0.0.1:8099",
+    fetchImpl: async () => response({
+      schema_version: 1, revision: 1, nodes: [], links: [], observations: [],
+      mnp: {}, nodes_total: 0, links_total: 0, observations_total: 0,
+      offset: 0, limit: 10, next_offset: 0,
+    }),
+  });
+  await assert.rejects(
+    () => node.topology.page({ limit: 10 }),
+    (error) => error instanceof LWebNodeError && error.code === "INVALID_RESPONSE",
+  );
+});
+
+test("resource endpoint rejects pagination metadata for a different request", async () => {
+  const node = LWebNode.connect({
+    baseUrl: "http://127.0.0.1:8099",
+    fetchImpl: async () => response({
+      resources: [], total: 0, offset: 5, limit: 10, next_offset: null,
+    }),
+  });
+  await assert.rejects(
+    () => node.resources.page({ offset: 0, limit: 10 }),
+    (error) => error instanceof LWebNodeError && error.code === "INVALID_RESPONSE",
+  );
+});
+
 test("invalid pagination inputs are rejected before network access", async () => {
   const node = LWebNode.connect({
     baseUrl: "http://127.0.0.1:8099",
