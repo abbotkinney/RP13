@@ -149,13 +149,13 @@ type GraphNode {
   nodeRef: String!\n  peerId: String
   transports: [String!]!
   capabilities: [String!]!
-  reachability: [PeerReachability!]!
+  reachability: [NodeReachability!]!
   lastSeen: DateTime
   verification: String!
   authorization: String!
 }
 
-type PeerReachability {
+type NodeReachability {
   targetNodeRef: String!\n  targetPeerId: String
   direction: ReachabilityDirection!
   transport: String!
