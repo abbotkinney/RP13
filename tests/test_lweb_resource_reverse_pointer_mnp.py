@@ -62,6 +62,24 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
             (dependent.rid,),
         )
 
+    def test_latest_manifest_revision_removes_obsolete_reverse_pointer(self):
+        resources, dependency, dependent = self.make_resource_engine()
+        resources.publish_local(
+            name="lweb://venice/apps/dashboard",
+            body=b"dashboard v2 without the shared config",
+            revision=2,
+            issued_at=2,
+            publisher="node-a",
+            dependencies=(),
+        )
+        self.assertEqual(resources.dependents_of(dependency.rid), ())
+        runtime = self.make_runtime(resources)
+        snapshot = runtime.project_resource_reverse_pointers()
+        self.assertFalse(any(
+            link["kind"] == "resource-reverse-pointer"
+            for link in snapshot["links"]
+        ))
+
     def test_reverse_pointer_survives_codex_mnp_round_trip_and_resolves_locally(self):
         source_resources, dependency, dependent = self.make_resource_engine()
         source = self.make_runtime(source_resources)
