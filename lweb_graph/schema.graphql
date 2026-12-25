@@ -140,23 +140,25 @@ input DiscoveryInput {
 }
 
 type DiscoveryResult {
-  peers: [GraphPeer!]!
+  nodes: [GraphNode!]!
   complete: Boolean!
   partialReasons: [String!]!
 }
 
-type GraphPeer {
-  peerId: String!
+type GraphNode {
+  nodeRef: String!
+  peerId: String
   transports: [String!]!
   capabilities: [String!]!
-  reachability: [PeerReachability!]!
+  reachability: [NodeReachability!]!
   lastSeen: DateTime
   verification: String!
   authorization: String!
 }
 
-type PeerReachability {
-  targetPeerId: String!
+type NodeReachability {
+  targetNodeRef: String!
+  targetPeerId: String
   direction: ReachabilityDirection!
   transport: String!
   observedAt: DateTime!

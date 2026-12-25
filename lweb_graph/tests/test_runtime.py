@@ -22,6 +22,29 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
                       "proofRef": "verified", "proofProfile": "approved-profile"},
         }
 
+    async def test_discovery_does_not_treat_topology_refs_as_peer_ids(self):
+        class TopologyMapRuntime:
+            def snapshot(self):
+                return {
+                    "nodes": [
+                        {"id": "map-node:a", "trust": "unknown", "authorization": "not-authorized"}
+                    ],
+                    "links": [
+                        {"id": "heard", "from": "map-node:a", "to": "map-node:b",
+                         "kind": "bluebox-one-way-heard", "directed": True,
+                         "transport": "lora", "metadata": {"lastHeardMs": 1700000000000}}
+                    ],
+                }
+        graph = LWebGraphRuntime(
+            TopologyMapRuntime(),
+            validate_event=lambda event, payload, peer: True,
+        )
+        result = graph.discover()
+        self.assertEqual(result["nodes"][0]["nodeRef"], "map-node:a")
+        self.assertIsNone(result["nodes"][0]["peerId"])
+        self.assertEqual(result["nodes"][0]["reachability"][0]["targetNodeRef"], "map-node:b")
+        self.assertIsNone(result["nodes"][0]["reachability"][0]["targetPeerId"])
+
     async def test_fails_closed_without_verifier(self):
         graph = LWebGraphRuntime(MapRuntime())
         with self.assertRaises(GraphAdmissionError):

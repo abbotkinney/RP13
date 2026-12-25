@@ -19,6 +19,42 @@ class GraphQLBindingTests(unittest.IsolatedAsyncioTestCase):
         )
         self.schema = build_graphql_schema(self.runtime)
 
+    async def test_discovery_keeps_topology_refs_separate_from_peer_ids(self):
+        class TopologyMapRuntime:
+            def snapshot(self):
+                return {
+                    "nodes": [
+                        {"id": "map-node:a", "trust": "unknown", "authorization": "not-authorized"}
+                    ],
+                    "links": [
+                        {"id": "heard", "from": "map-node:a", "to": "map-node:b",
+                         "kind": "bluebox-one-way-heard", "directed": True,
+                         "transport": "lora", "metadata": {"lastHeardMs": 1700000000000}}
+                    ],
+                }
+        runtime = LWebGraphRuntime(
+            TopologyMapRuntime(),
+            validate_event=lambda event, payload, peer: True,
+        )
+        schema = build_graphql_schema(runtime)
+        result = await graphql(schema, """
+          query {
+            discover(input: {limit: 10}) {
+              nodes {
+                nodeRef
+                peerId
+                reachability { targetNodeRef targetPeerId }
+              }
+            }
+          }
+        """)
+        self.assertIsNone(result.errors)
+        node = result.data["discover"]["nodes"][0]
+        self.assertEqual(node["nodeRef"], "map-node:a")
+        self.assertIsNone(node["peerId"])
+        self.assertEqual(node["reachability"][0]["targetNodeRef"], "map-node:b")
+        self.assertIsNone(node["reachability"][0]["targetPeerId"])
+
     async def test_graphql_publish_is_disabled_without_mtls_session(self):
         mutation = """
         mutation {

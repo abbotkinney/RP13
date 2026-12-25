@@ -151,12 +151,17 @@ class LWebGraphRuntime:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise GraphAdmissionError("discovery limit must be between 1 and 500")
         snapshot = self.topology_snapshot()
-        peers = [{
-            "peerId": node["nodeRef"],
+        # Map topology references are not authenticated libp2p peer IDs.
+        # Keep the node references explicit and leave peer IDs unset until an
+        # independently authenticated transport-to-node binding exists.
+        nodes = [{
+            "nodeRef": node["nodeRef"],
+            "peerId": None,
             "transports": node["transports"],
             "capabilities": [],
             "reachability": [{
-                "targetPeerId": link["toNodeRef"],
+                "targetNodeRef": link["toNodeRef"],
+                "targetPeerId": None,
                 "direction": link["direction"],
                 "transport": link["transport"],
                 "observedAt": link["observedAt"],
@@ -166,7 +171,7 @@ class LWebGraphRuntime:
             "verification": node["verification"],
             "authorization": node["authorization"],
         } for node in snapshot["nodes"]]
-        return {"peers": peers[:limit], "complete": snapshot["complete"],
+        return {"nodes": nodes[:limit], "complete": snapshot["complete"],
                 "partialReasons": snapshot["partialReasons"]}
 
     def _expire_subscriptions_locked(self, now: float) -> None:

@@ -51,12 +51,14 @@ export type DiscoveryInput = {
   namespace?: string | null;
   limit?: number;
 };
-export type GraphPeer = {
-  peerId: string;
+export type GraphNode = {
+  nodeRef: string;
+  peerId?: string | null;
   transports: string[];
   capabilities: string[];
   reachability: Array<{
-    targetPeerId: string;
+    targetNodeRef: string;
+    targetPeerId?: string | null;
     direction: "FORWARD" | "REVERSE" | "BIDIRECTIONAL" | "UNKNOWN";
     transport: string;
     observedAt: string;
@@ -67,10 +69,11 @@ export type GraphPeer = {
   authorization: string;
 };
 export type DiscoveryResult = {
-  peers: GraphPeer[];
+  nodes: GraphNode[];
   complete: boolean;
   partialReasons: string[];
 };
+
 export type TopologySnapshot = {
   nodes: Array<{
     nodeRef: string;
@@ -140,8 +143,8 @@ const QUERY = `query LWebGraphQuery($input: GraphQueryInput!) {
 }`;
 const DISCOVER = `query LWebGraphDiscover($input: DiscoveryInput!) {
   discover(input: $input) {
-    peers { peerId transports capabilities lastSeen verification authorization
-      reachability { targetPeerId direction transport observedAt expiresAt } }
+    nodes { nodeRef peerId transports capabilities lastSeen verification authorization
+      reachability { targetNodeRef targetPeerId direction transport observedAt expiresAt } }
     complete partialReasons
   }
 }`;
