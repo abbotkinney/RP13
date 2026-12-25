@@ -32,6 +32,7 @@ PR #41 was closed because its older-base changes were re-created on current main
 - **PR #47:** its draft specification, vector generator, and vectors are preserved in PR #51. The draft was corrected to describe current CAP_FAX behavior and to avoid presenting itself as an IETF submission.
 - **PR #48:** its x64 research corpus and Python test are preserved in PR #51. The x256 envelope remains research-only and is not executed as a production feature.
 - **PR #50:** not merged. Its BLE `text.message` implementation broadcasts to every connected peer and does not enforce a recipient-bound authenticated envelope. The proposal document is archived with that limitation recorded.
+- **`feat/lweb13-rlink-readonly-panel-v1`:** the aggregate-only panel was ported to current pages through PR #52 using a shared module and strict public-schema validation. The branch's older page snapshots were not merged wholesale; its historical Python-reference note is archived.
 
 ## Branch findings that block blind merging
 
