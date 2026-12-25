@@ -538,7 +538,6 @@ def main():
         help="allow unsigned L0 frames for trusted lab/LAN only; WEB_ACTION remains blocked",
     )
     args = parser.parse_args()
-    args = parser.parse_args()
     session_issuer = None
     gateway = None
     server = None
@@ -589,7 +588,6 @@ def main():
         server = HTTPServer((args.host, args.port), make_handler(gateway))
         server.gateway = gateway
         print(f"L-Web Server (RPJ/1) listening on http://{args.host}:{args.port}")
-    
         server.serve_forever()
     except KeyboardInterrupt:
         pass
