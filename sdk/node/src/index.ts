@@ -348,10 +348,16 @@ export class LWebGraphAPI {
     return this.client;
   }
 
-  publish(input: PublishInput): Promise<PublishReceipt> { return this.requireClient().publish(input); }
-  query(input: GraphQueryInput): Promise<GraphQueryResult> { return this.requireClient().query(input); }
-  discover(input: DiscoveryInput = {}): Promise<DiscoveryResult> { return this.requireClient().discover(input); }
-  subscribe(
+  async publish(input: PublishInput): Promise<PublishReceipt> {
+    return this.requireClient().publish(input);
+  }
+  async query(input: GraphQueryInput): Promise<GraphQueryResult> {
+    return this.requireClient().query(input);
+  }
+  async discover(input: DiscoveryInput = {}): Promise<DiscoveryResult> {
+    return this.requireClient().discover(input);
+  }
+  async subscribe(
     input: SubscriptionInput,
     onDelivery: (delivery: GraphEventDelivery) => void,
     onError?: (error: unknown) => void,
