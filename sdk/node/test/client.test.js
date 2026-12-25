@@ -105,6 +105,7 @@ test("capabilities distinguish configured Graph client from host readiness", () 
   const capabilities = node.capabilities();
   assert.equal(capabilities.apis.graph.client, "implemented");
   assert.equal(capabilities.apis.graph.host, "not-probed");
+  assert.deepEqual(capabilities.apis.graph.operations, ["publish", "query", "discover"]);
   assert.equal(capabilities.apis.assistance.host, "not-exposed");
 });
 
