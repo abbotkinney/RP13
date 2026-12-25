@@ -233,13 +233,7 @@ class LWebMapRuntime:
         return self.snapshot()
 
     def project_resource_reverse_pointers(self):
-        """Project Resource Engine dependency backlinks into the shared topology.
-
-        Resource Engine stores reverse_dependencies as dependency RID -> dependent
-        resource RIDs. The resulting edge points from the referenced resource back
-        to each resource that depends on it. These are resource relationships, not
-        transport routes and never grant authorization.
-        """
+        """Project latest Resource Engine dependency backlinks into shared topology."""
         if self.resource_engine is None:
             raise RuntimeError("LWeb Resource Engine is not attached")
         manifests = self.resource_engine.manifests
@@ -253,30 +247,38 @@ class LWebMapRuntime:
         for rid in sorted(referenced | set(latest)):
             manifest = latest.get(rid)
             key = f"resource:{rid}"
+            prior = self.nodes.get(key, {})
+            prior_metadata = prior.get("metadata", {}) if isinstance(prior, dict) else {}
             if manifest is None:
-                self.nodes.setdefault(key, {
-                    "id": key, "label": f"Unresolved resource {rid[:12]}",
-                    "kind": "lweb-resource-reference", "source": "lweb-resource-engine",
-                    "source_record_id": rid, "evidence": "declared",
-                    "memory": "operational", "trust": "local-reference",
-                    "availability": "dependency-not-present", "authorization": "not-authorized",
-                    "metadata": {"rid": rid, "unresolved": True},
-                })
+                if key not in self.nodes:
+                    self.nodes[key] = {
+                        "id": key, "label": f"Unresolved resource {rid[:12]}",
+                        "kind": "lweb-resource-reference", "source": "lweb-resource-engine",
+                        "source_record_id": rid, "evidence": "declared",
+                        "memory": "operational", "trust": "local-reference",
+                        "availability": "dependency-not-present", "authorization": "not-authorized",
+                        "metadata": {"rid": rid, "unresolved": True},
+                    }
                 continue
+            metadata = dict(prior_metadata) if isinstance(prior_metadata, dict) else {}
+            metadata.update({
+                "rid": manifest.rid, "cid": manifest.cid,
+                "canonicalName": manifest.canonical_name,
+                "revision": manifest.revision, "mediaType": manifest.media_type,
+                "publisher": manifest.publisher,
+                "dependencies": list(manifest.dependencies),
+            })
             self.nodes[key] = {
+                **(prior if isinstance(prior, dict) else {}),
                 "id": key, "label": manifest.canonical_name, "kind": "lweb-resource",
                 "source": "lweb-resource-engine", "source_record_id": rid,
-                "evidence": "declared", "memory": "operational",
-                "trust": "manifest-present", "availability": "locally-published",
-                "authorization": "not-authorized",
-                "metadata": {
-                    "rid": manifest.rid, "cid": manifest.cid,
-                    "canonicalName": manifest.canonical_name,
-                    "revision": manifest.revision, "mediaType": manifest.media_type,
-                    "publisher": manifest.publisher,
-                    "dependencies": list(manifest.dependencies),
-                },
+                "evidence": prior.get("evidence", "declared") if isinstance(prior, dict) else "declared",
+                "memory": "operational",
+                "trust": prior.get("trust", "manifest-present") if isinstance(prior, dict) else "manifest-present",
+                "availability": prior.get("availability", "locally-published") if isinstance(prior, dict) else "locally-published",
+                "authorization": "not-authorized", "metadata": metadata,
             }
+        expected = set()
         for dependency_rid, dependent_rids in self.resource_engine.reverse_dependencies.items():
             source = f"resource:{dependency_rid}"
             for dependent_rid in sorted(dependent_rids):
@@ -284,6 +286,7 @@ class LWebMapRuntime:
                 if source not in self.nodes or target not in self.nodes:
                     continue
                 link_id = f"resource-reverse-pointer:{dependency_rid}:{dependent_rid}"
+                expected.add(link_id)
                 self.links[link_id] = {
                     "id": link_id, "from": source, "to": target, "directed": True,
                     "kind": "resource-reverse-pointer", "source": "lweb-resource-engine",
@@ -295,6 +298,11 @@ class LWebMapRuntime:
                         "meaning": "referenced-resource-to-dependent-resource",
                     },
                 }
+        for link_id, link in list(self.links.items()):
+            if (link.get("kind") == "resource-reverse-pointer"
+                    and link.get("source") == "lweb-resource-engine"
+                    and link_id not in expected):
+                del self.links[link_id]
         self.revision += 1
         return self.snapshot()
 
