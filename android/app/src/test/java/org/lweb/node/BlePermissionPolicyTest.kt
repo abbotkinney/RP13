@@ -2,6 +2,8 @@ package org.lweb.node
 
 import android.Manifest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BlePermissionPolicyTest {
@@ -25,6 +27,30 @@ class BlePermissionPolicyTest {
             BlePermissionPolicy.requiredPermissions(31)
         )
         assertEquals(emptyList<String>(), BlePermissionPolicy.optionalPermissions(31))
+    }
+
+    @Test
+    fun emptyPermissionStateCannotStartBle() {
+        val decision = BlePermissionPolicy.evaluate(33, emptySet())
+        assertFalse(decision.canStart)
+        assertEquals(3, decision.missingRequired.size)
+    }
+
+    @Test
+    fun deniedNotificationPermissionDoesNotBlockBleStartup() {
+        val granted = setOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT
+        )
+        val decision = BlePermissionPolicy.evaluate(33, granted)
+        assertTrue(decision.canStart)
+        assertFalse(decision.notificationsGranted)
+        assertEquals(emptyList<String>(), decision.missingRequired)
+        assertEquals(
+            listOf(Manifest.permission.POST_NOTIFICATIONS),
+            BlePermissionPolicy.missingPermissions(33, granted)
+        )
     }
 
     @Test
