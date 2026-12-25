@@ -25,7 +25,7 @@ jobs:
           gradle-version: "8.9"
       - name: Compile Android app and embedded Python host
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
