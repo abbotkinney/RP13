@@ -62,6 +62,18 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
             (dependent.rid,),
         )
 
+    def test_projection_is_idempotent_and_does_not_advance_revision(self):
+        resources, _dependency, _dependent = self.make_resource_engine()
+        runtime = self.make_runtime(resources)
+
+        first = runtime.project_resource_reverse_pointers()
+        revision = first["revision"]
+        second = runtime.project_resource_reverse_pointers()
+
+        self.assertEqual(second["revision"], revision)
+        self.assertEqual(second["nodes"], first["nodes"])
+        self.assertEqual(second["links"], first["links"])
+
     def test_latest_manifest_revision_removes_obsolete_reverse_pointer(self):
         resources, dependency, dependent = self.make_resource_engine()
         runtime = self.make_runtime(resources)
