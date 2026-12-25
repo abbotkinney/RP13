@@ -21,6 +21,8 @@ CLIENTS = set()
 STATUS_CLIENTS = set()
 TOPOLOGY_CLIENTS = set()
 UDP_TRANSPORT = None
+UDP_HOST = "127.0.0.1"
+UDP_PORT = 9150
 RUNTIME = None
 GRAPH_RUNTIME = None
 GRAPHQL_SCHEMA = None
@@ -357,7 +359,7 @@ async def ws_handler(ws):
             if not isinstance(msg, bytes) or not valid(msg):
                 print("WS DROP: expected valid 13-byte RP13 base frame or 14-byte RP13+MNP packet")
                 continue
-            UDP_TRANSPORT.sendto(msg, ("127.0.0.1", 9150))
+            UDP_TRANSPORT.sendto(msg, (UDP_HOST, UDP_PORT))
             if LORA_GATEWAY is None:
                 await fanout_status({
                     "type": "lora_unavailable",
@@ -460,7 +462,7 @@ def create_runtime(args):
     from lweb_graph.runtime import LWebGraphRuntime
     GRAPH_RUNTIME = LWebGraphRuntime(runtime)
     global GRAPH_IDENTITY_VERIFIER
-    if args.graph_identity_config:
+    if getattr(args, "graph_identity_config", None):
         from lweb_graph.identity_host import load_graph_identity_verifier
         GRAPH_IDENTITY_VERIFIER = load_graph_identity_verifier(args.graph_identity_config)
         GRAPH_RUNTIME.validate_event = GRAPH_IDENTITY_VERIFIER
@@ -626,7 +628,7 @@ def start_reticulum(args, loop):
 
 
 async def main(args):
-    global UDP_TRANSPORT, RUNTIME, GRAPH_RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
+    global UDP_TRANSPORT, UDP_HOST, UDP_PORT, RUNTIME, GRAPH_RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
     loop = asyncio.get_running_loop()
     stop_event = asyncio.Event()
     sigterm_handler_installed = False
@@ -641,6 +643,8 @@ async def main(args):
     cdf_transport = None
     lora_transport = None
     try:
+        UDP_HOST = args.udp_host
+        UDP_PORT = args.udp_port
         INGRESS_TRANSPORT = args.ingress_transport
         SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
         SERIAL_PEER_ID = args.serial_peer_id
@@ -654,7 +658,7 @@ async def main(args):
         if gossip_configured and GRAPH_RUNTIME is None:
             raise RuntimeError("Graph GossipSub requires --anchors and the live Graph runtime")
         transport, _ = await loop.create_datagram_endpoint(
-            UDPProtocol, local_addr=(args.udp_host, 9150)
+            UDPProtocol, local_addr=(args.udp_host, args.udp_port)
         )
         UDP_TRANSPORT = transport
         if args.cdf_port > 0 and RUNTIME is not None:
@@ -678,8 +682,8 @@ async def main(args):
         else:
             lora_transport = None
         print(
-            "RP13 binary bus: UDP %s:9150 | WS %s:%d"
-            % (args.udp_host, args.ws_host, args.ws_port)
+            "RP13 binary bus: UDP %s:%d | WS %s:%d"
+            % (args.udp_host, args.udp_port, args.ws_host, args.ws_port)
         )
         if RUNTIME is not None:
             publish_topology_resource()
@@ -714,31 +718,32 @@ async def main(args):
                 GRAPH_RUNTIME, GRAPH_IDENTITY_VERIFIER, certificate_map
             )
             print("LWeb Graph publisher ingress: mTLS required; owner certificate map loaded.")
-    
-            if GRAPH_RUNTIME is not None:
-                await start_graph_gossipsub(args, loop)
+
+        # GossipSub is independent of the optional mTLS publisher listener.
+        if GRAPH_RUNTIME is not None:
+            await start_graph_gossipsub(args, loop)
+        async with websockets.serve(
+            ws_handler, args.ws_host, args.ws_port, max_size=1024
+        ):
             async with websockets.serve(
-                ws_handler, args.ws_host, args.ws_port, max_size=1024
+                status_ws_handler, args.ws_host, args.status_port, max_size=1024
             ):
-                async with websockets.serve(
-                    status_ws_handler, args.ws_host, args.status_port, max_size=1024
-                ):
-                    async with AsyncExitStack() as stack:
-                        if identity_ws is not None:
-                            await stack.enter_async_context(websockets.serve(
-                                identity_ws, args.graph_identity_host,
-                                args.graph_identity_port, ssl=identity_tls,
-                                max_size=1_500_000,
-                            ))
-                        if RUNTIME is not None:
-                            await stack.enter_async_context(websockets.serve(
-                                topology_ws_handler, args.topology_host,
-                                args.topology_port, max_size=1_048_576
-                            ))
-                        if sigterm_handler_installed:
-                            await stop_event.wait()
-                        else:
-                            await asyncio.Future()
+                async with AsyncExitStack() as stack:
+                    if identity_ws is not None:
+                        await stack.enter_async_context(websockets.serve(
+                            identity_ws, args.graph_identity_host,
+                            args.graph_identity_port, ssl=identity_tls,
+                            max_size=1_500_000,
+                        ))
+                    if RUNTIME is not None:
+                        await stack.enter_async_context(websockets.serve(
+                            topology_ws_handler, args.topology_host,
+                            args.topology_port, max_size=1_048_576
+                        ))
+                    if sigterm_handler_installed:
+                        await stop_event.wait()
+                    else:
+                        await asyncio.Future()
     finally:
         if sigterm_handler_installed:
             loop.remove_signal_handler(signal.SIGTERM)
@@ -777,6 +782,8 @@ if __name__ == "__main__":
                         help="separate JSON link-status WebSocket; binary RP13 socket stays unchanged")
     parser.add_argument("--ws-host", default="127.0.0.1")
     parser.add_argument("--udp-host", default="127.0.0.1")
+    parser.add_argument("--udp-port", type=int, default=9150,
+                        help="RP13 UDP ingress port")
     parser.add_argument("--anchors", help="canonical anchors.bin; enables live topology")
     parser.add_argument("--topology-config", help="trusted local JSON for templates and resource slot bindings")
     parser.add_argument("--graph-identity-config", help="owner-provisioned L-Web Graph identity trust bundle (public trust data only)")
