@@ -381,14 +381,28 @@ class LWebMapRuntime:
             raise ValueError("MNP node is not a resource pointer")
         canonical_name = metadata.get("canonical_name")
         rid = metadata.get("rid")
+        expected_cid = metadata.get("cid")
+        expected_revision = metadata.get("revision")
         if not isinstance(canonical_name, str) or not isinstance(rid, str):
             raise ValueError("MNP resource pointer lacks canonical name or RID")
         if node_id != f"mnp:{rid}":
             raise ValueError("MNP node ID does not match its resource RID")
+        if (not isinstance(expected_cid, str) or len(expected_cid) != 71
+                or not expected_cid.startswith("sha256:")
+                or any(ch not in "0123456789abcdef" for ch in expected_cid[7:])):
+            raise ValueError("MNP resource pointer has an invalid content CID")
+        if (not isinstance(expected_revision, int) or isinstance(expected_revision, bool)
+                or expected_revision < 1):
+            raise ValueError("MNP resource pointer has an invalid revision")
         canonical = self.resource_engine.canonicalize(canonical_name)
         if self.resource_engine.rid_for(canonical) != rid:
             raise ValueError("MNP resource pointer RID does not match its canonical name")
-        return self.resource_engine.resolve(canonical, now_s=now_s, policy=policy)
+        result = self.resource_engine.resolve(canonical, now_s=now_s, policy=policy)
+        if result.cid is not None and result.cid != expected_cid:
+            raise ValueError("MNP resource pointer CID does not match local resource")
+        if result.revision is not None and result.revision != expected_revision:
+            raise ValueError("MNP resource pointer revision does not match local resource")
+        return result
 
     def resolve_resource(self,engine_result,*,now_s:int,policy=None):
         """Resolve through Resource Engine and splice its resource record into topology."""
