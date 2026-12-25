@@ -171,7 +171,7 @@ class LWebGraphRuntime:
             "verification": node["verification"],
             "authorization": node["authorization"],
         } for node in snapshot["nodes"]]
-        return {"peers": peers[:limit], "complete": snapshot["complete"],
+        return {"nodes": peers[:limit], "complete": snapshot["complete"],
                 "partialReasons": snapshot["partialReasons"]}
 
     def _expire_subscriptions_locked(self, now: float) -> None:
