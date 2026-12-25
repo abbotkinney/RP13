@@ -1,17 +1,64 @@
-// Cross-check: run Appendix A vectors through an independent JavaScript RP-13 engine.
-// Usage: node check_vectors_js.mjs [path/to/rp13_state_engine.js]
-import fs from "fs";
-import path from "path";
-const enginePath = path.resolve(process.argv[2] || new URL("../rp13_state_engine.js", import.meta.url).pathname);
-const { StateEngine, decodeFrame } = await import("file://" + enginePath);
-const v = JSON.parse(fs.readFileSync(new URL("./vectors.json", import.meta.url)));
-const hx = s => Uint8Array.from(s.match(/../g).map(x => parseInt(x, 16)));
-const a = new Uint8Array(8), dv = new DataView(a.buffer); dv.setInt32(0, 339850000); dv.setInt32(4, -1184695000);
-const e = new StateEngine(a); e.registerTemplate(0xB1, [1], [1]);
-let ok = 0; const bad = [];
-for (const s of v.admission) { const r = e.apply(hx(s.frame), s.t_ms, s.peer);
-  r.reason === s.result ? ok++ : bad.push([s.label, r.reason, s.result]); }
-for (const s of v.reject) decodeFrame(hx(s.frame)) === null ? ok++ : bad.push(["reject " + s.label]);
-for (const s of v.encode) decodeFrame(hx(s.frame)) ? ok++ : bad.push(["encode " + s.opcode]);
-console.log(`JavaScript engine: ${ok} of ${ok + bad.length} vectors agree`);
-if (bad.length) { console.log(JSON.stringify(bad)); process.exit(1); }
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const enginePath = path.resolve(process.argv[2] || path.join(here, "../rp13_state_engine.js"));
+const { StateEngine, decodeFrame } = await import(pathToFileURL(enginePath).href);
+const vectors = JSON.parse(readFileSync(path.join(here, "vectors.json"), "utf8"));
+const hexBytes = value => value instanceof Uint8Array
+  ? Buffer.from(value).toString("hex")
+  : value;
+const fromHex = value => Uint8Array.from(value.match(/../g).map(part => Number.parseInt(part, 16)));
+const anchors = new Uint8Array(8);
+const anchorView = new DataView(anchors.buffer);
+anchorView.setInt32(0, 339850000);
+anchorView.setInt32(4, -1184695000);
+
+const engine = new StateEngine(anchors);
+engine.registerTemplate(0xB1, [1], [1]);
+let passed = 0;
+const failures = [];
+
+for (const vector of vectors.encode) {
+  const decoded = decodeFrame(fromHex(vector.frame));
+  if (!decoded) {
+    failures.push(["encode", vector.opcode, "decoder rejected valid frame"]);
+    continue;
+  }
+  const mismatches = [];
+  for (const [key, expected] of Object.entries(vector.decoded)) {
+    if (hexBytes(decoded[key]) !== expected) mismatches.push(key);
+  }
+  if (mismatches.length) failures.push(["encode", vector.opcode, "field mismatch", mismatches]);
+  else passed++;
+}
+
+for (const vector of vectors.reject) {
+  const rejected = decodeFrame(fromHex(vector.frame)) === null;
+  if (rejected === (vector.decodes === false)) passed++;
+  else failures.push(["reject", vector.label]);
+}
+
+for (const vector of vectors.admission) {
+  const result = engine.apply(fromHex(vector.frame), vector.t_ms, vector.peer);
+  if (result.reason === vector.result) passed++;
+  else failures.push(["admission", vector.label, result.reason, vector.result]);
+}
+
+const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const sigilVector = vectors.sigil;
+const digest = createHash("sha256").update(sigilVector.content_utf8, "utf8").digest();
+const sigilValue = digest.readUInt32BE(0) >>> 2;
+let sigil = "";
+for (let i = 5; i >= 0; i--) sigil += alphabet[(sigilValue >>> (5 * i)) & 31];
+if (sigil === sigilVector.sigil) passed++;
+else failures.push(["sigil", sigil, sigilVector.sigil]);
+
+console.log(`JavaScript engine: ${passed} of ${passed + failures.length} vectors agree`);
+if (failures.length) {
+  console.error(JSON.stringify(failures, null, 2));
+  process.exitCode = 1;
+}
