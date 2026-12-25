@@ -32,3 +32,29 @@ This v1 adapter is a normalized semantic interchange boundary. The one-byte RP13
 ## Interoperability gate
 
 Use shared JSON fixtures to assert equivalent JavaScript/Python node, link, observation, partial-acceptance, and authorization semantics. A future MNP transport can deliver this bundle without changing the shared topology contract.
+
+## Resource reverse pointers
+
+The Python host runtime projects the Resource Engine's latest
+`reverse_dependencies` index into topology links with kind
+`resource-reverse-pointer`. Direction is intentional: the link starts at the
+referenced dependency resource and points back to the resource that depends on
+it. These are declared resource relationships, not transport paths.
+
+`LWebMapRuntime.export_mnp_resource_bundle()` serializes resource identities
+and reverse-pointer relationships as an `lweb.mnp/1` bundle. RP13 frames and
+opcodes are unchanged. A receiving runtime imports the bundle under the
+`mnp:` namespace.
+
+An imported resource pointer is only a locator hint. Local resolution requires
+all of the following to match the imported record: the MNP node ID and RID,
+the canonical `lweb://` name and recomputed RID, and the advertised content
+CID and manifest revision. The receiver then asks its own Resource Engine to
+verify and resolve the local manifest/content under caller policy. A mismatch
+is rejected; no remote fetch or authorization grant occurs.
+
+Reverse-pointer projection is derived from the highest manifest revision for
+each RID. Re-projecting an unchanged resource graph is idempotent and does not
+advance the topology revision. The Python regression suite covers revision
+replacement, out-of-order manifest histories, stale pointer metadata, and
+no-op projection.
