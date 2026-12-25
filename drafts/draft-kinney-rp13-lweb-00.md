@@ -8,10 +8,10 @@ author: "A. Kinney (Venice Mesh)"
 
 # RP-13 and LWeb13: A 13-Octet Reverse-Pointer Protocol for Low-Rate Mesh Radio
 
-    Network Working Group                                          A. Kinney
-    Internet-Draft                                               Venice Mesh
-    Intended status: Experimental                          17 December 2026
-    Expires: 20 June 2027
+    RP13 Project                                                   A. Kinney
+    Project editorial draft                                      Venice Mesh
+    Status: Experimental                                      17 December 2026
+    Revision: -00 (no expiry; not submitted to the IETF)
 
                  RP-13 and LWeb13: A 13-Octet Reverse-Pointer
                      Protocol for Low-Rate Mesh Radio
