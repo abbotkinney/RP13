@@ -1,7 +1,3 @@
-> Archive status: Historical vectors for a superseded reverse-pointer frame interpretation; not current RFC0001 vectors.
-> This file is retained for project history and design continuity only. It is not
-> a normative protocol specification or evidence of production readiness.
-
 {
   "schema": "rp13.reverse-pointer-v1/1",
   "anchors": [
