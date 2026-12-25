@@ -95,6 +95,10 @@ test("unimplemented Connectivity and Assistance operations fail explicitly", asy
     () => node.assistance.request({ capability: "compute" }),
     (error) => error instanceof LWebNodeError && error.code === "API_NOT_AVAILABLE",
   );
+  await assert.rejects(
+    () => node.assistance.subscribe("request-ref", () => undefined),
+    (error) => error instanceof LWebNodeError && error.code === "API_NOT_AVAILABLE",
+  );
 });
 
 test("capabilities distinguish configured Graph client from host readiness", () => {
