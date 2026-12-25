@@ -140,12 +140,12 @@ input DiscoveryInput {
 }
 
 type DiscoveryResult {
-  peers: [GraphPeer!]!
+  nodes: [GraphNode!]!
   complete: Boolean!
   partialReasons: [String!]!
 }
 
-type GraphPeer {
+type GraphNode {
   nodeRef: String!\n  peerId: String
   transports: [String!]!
   capabilities: [String!]!
