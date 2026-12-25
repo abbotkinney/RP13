@@ -92,8 +92,7 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
                          "lweb://venice/shared/config")
         backlink = next(
             link for link in receiver.links.values()
-            if link["kind"] == "mnp-relationship"
-            or link["kind"] == "resource-reverse-pointer"
+            if link["kind"] == "resource-reverse-pointer"
         )
         self.assertEqual(backlink["from"], f"mnp:{dependency.rid}")
         self.assertEqual(backlink["to"], f"mnp:{dependent.rid}")
@@ -113,7 +112,7 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
         source_resources, dependency, _ = self.make_resource_engine()
         source = self.make_runtime(source_resources)
         bundle = source.export_mnp_resource_bundle()
-        bundle["nodes"][0]["metadata"]["rid"] = "0" * 64
+        next(node for node in bundle["nodes"] if node["id"] == dependency.rid)["metadata"]["rid"] = "0" * 64
         receiver = self.make_runtime(source_resources)
         receiver.import_mnp(bundle, now_ms=2000)
         with self.assertRaisesRegex(ValueError, "does not match"):
