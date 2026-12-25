@@ -212,7 +212,6 @@ export class LWebTopologyAPI {
         page.observations.length > limit ||
         !(page.next_offset === null ||
           (Number.isSafeInteger(page.next_offset) &&
-            page.next_offset === offset + Math.max(page.nodes.length, page.links.length, page.observations.length) &&
             page.next_offset > offset && page.next_offset <= MAX_OFFSET))) {
       throw new LWebNodeError("Topology response does not match the documented page contract", "INVALID_RESPONSE");
     }
@@ -279,7 +278,6 @@ export class LWebResourceAPI {
         page.resources.length > limit ||
         !(page.next_offset === null ||
           (Number.isSafeInteger(page.next_offset) &&
-            page.next_offset === offset + page.resources.length &&
             page.next_offset > offset && page.next_offset <= MAX_OFFSET))) {
       throw new LWebNodeError("Resource response does not match the documented page contract", "INVALID_RESPONSE");
     }
