@@ -405,6 +405,13 @@ async def topology_ws_handler(ws):
     """Read-only snapshot stream for LWeb map and Canoe consumers."""
     queue = asyncio.Queue(maxsize=1)
     TOPOLOGY_CLIENTS.add(queue)
+
+    async def send_updates():
+        while True:
+            await ws.send(await queue.get())
+
+    sender_task = None
+    closed_task = None
     try:
         if RUNTIME is not None:
             await ws.send(json.dumps(
@@ -416,9 +423,24 @@ async def topology_ws_handler(ws):
                 "nodes": [], "links": [], "observations": [],
                 "status": "host-runtime-not-configured"
             }))
-        while True:
-            await ws.send(await queue.get())
+        sender_task = asyncio.create_task(send_updates())
+        closed_task = asyncio.create_task(ws.wait_closed())
+        done, _pending = await asyncio.wait(
+            (sender_task, closed_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if sender_task in done:
+            # Surface send failures rather than silently abandoning a client.
+            sender_task.result()
     finally:
+        for task in (sender_task, closed_task):
+            if task is not None and not task.done():
+                task.cancel()
+        if sender_task is not None or closed_task is not None:
+            await asyncio.gather(
+                *(task for task in (sender_task, closed_task) if task is not None),
+                return_exceptions=True,
+            )
         TOPOLOGY_CLIENTS.discard(queue)
 
 
