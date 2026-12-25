@@ -315,8 +315,8 @@ compliance or physical interoperability.
 
 | Implementation | Language | Coverage | Result on Appendix A |
 |---|---|---|---|
-| RP13 reference receiver (rp13_codec, rp13_state_engine) | Python | full v1 | 25 of 25 |
-| RP13 rp13_state_engine.js, and Canoe's vendored copy | JavaScript | full v1 | 25 of 25 (each) |
+| RP13 reference receiver (rp13_codec, rp13_state_engine) | Python | full v1 | 26 of 26 |
+| RP13 rp13_state_engine.js, and Canoe's vendored copy | JavaScript | full v1 | 26 of 26 (each) |
 | Ghost hub v3 | Python | carries frames unchanged; admits via the reference engine | 9 end-to-end tests |
 | Canoe Bell and RP-13 TV pages | JavaScript | application profiles (Appendix B) | 7 + 7 tests |
 
