@@ -383,6 +383,8 @@ class LWebMapRuntime:
         rid = metadata.get("rid")
         if not isinstance(canonical_name, str) or not isinstance(rid, str):
             raise ValueError("MNP resource pointer lacks canonical name or RID")
+        if node_id != f"mnp:{rid}":
+            raise ValueError("MNP node ID does not match its resource RID")
         canonical = self.resource_engine.canonicalize(canonical_name)
         if self.resource_engine.rid_for(canonical) != rid:
             raise ValueError("MNP resource pointer RID does not match its canonical name")
