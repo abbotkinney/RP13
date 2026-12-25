@@ -118,6 +118,9 @@ function mountPublicPanel() {
   }
 
   async function connect() {
+    const sequence = ++requestSequence;
+    activeRequest?.abort();
+    activeRequest = null;
     let base;
     try {
       base = resolveRLinkBase(els.api.value, location.href);
@@ -125,10 +128,8 @@ function mountPublicPanel() {
       els.status.textContent = error.message;
       return;
     }
-    activeRequest?.abort();
     const controller = new AbortController();
     activeRequest = controller;
-    const sequence = ++requestSequence;
     els.status.textContent = "Loading public aggregate snapshot…";
     try {
       const summary = await readSnapshot(base, controller.signal);
