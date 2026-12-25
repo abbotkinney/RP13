@@ -26,6 +26,7 @@ Open `index.html` for the RP-13 spatial/scanline viewer or `lora_web.html` for t
 - `rlink/` — vendored R-LINK link subsystem, deterministic Rust policy core, gateway modules, Reticulum adapter, collector API, transport tables, and conformance tests. Reticulum is the first selected Phase 2 carrier; no physical-link success is claimed.
 - `mnp/` — vendored MNP overlay wire-v3 UDP transport and optional WireGuard direct NAT-punch link. MNPO v3 is opaque-frame transport, not the MNP semantic registry; both daemons are off by default. WireGuard requires a dedicated uplink NIC.
 - `docs/RPJ-RP13-INTEGRATION.md` — RPJ security profile, run instructions, and compatibility boundaries.
+- `deploy/README.md` and `deploy/*.service` — Linux systemd units, secret/config provisioning, listener boundaries, and daemon operations.
 - `rp13_receiver.py` — receiver-side anchor, framebuffer, template, peer, and `(node_id, page_id)` directory resolver.
 - `RECEIVER_RUNTIME.md` — receiver state model, safety rules, and API.
 - `vectors.json` — golden byte vectors.

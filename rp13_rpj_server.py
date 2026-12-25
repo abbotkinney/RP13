@@ -11,6 +11,7 @@ import base64
 import json
 import ipaddress
 import os
+import signal
 import tempfile
 import time
 from types import SimpleNamespace
@@ -258,7 +259,7 @@ def make_handler(gateway: Gateway):
             raw = bytes(body)
             if charge:
                 decision = self.server.gateway.nozzle.admit_egress(
-                    identity, frames=frames, byte_count=len(raw), now_ms=_monotonic_ms(),
+                    identity=identity, frames=frames, byte_count=len(raw), now_ms=_monotonic_ms(),
                 )
                 if not decision.allowed:
                     status, raw, content_type = 429, b"", "application/json; charset=utf-8"
@@ -363,7 +364,7 @@ def make_handler(gateway: Gateway):
                 raise ValueError("body_size_limit")
             raw = self.rfile.read(length)
             decision = self.server.gateway.nozzle.admit_ingress(
-                None, frames=1, byte_count=len(raw), now_ms=_monotonic_ms(),
+                identity=None, frames=1, byte_count=len(raw), now_ms=_monotonic_ms(),
             )
             if not decision.allowed:
                 raise NozzleBlocked(decision.reason)
@@ -537,56 +538,71 @@ def main():
         help="allow unsigned L0 frames for trusted lab/LAN only; WEB_ACTION remains blocked",
     )
     args = parser.parse_args()
-    anchors = Path(args.anchors).read_bytes()
-    if not anchors or len(anchors) % 8:
-        raise SystemExit("anchors file must contain whole 8-byte records")
-    keys = load_keys()
-    if not args.allow_unsigned_l0 and not keys:
-        raise SystemExit("production mode requires RPJ_KEYS_JSON with per-node HMAC keys")
-    seed_hex = os.environ.get("LWEB_RESOURCE_SIGNING_SEED_HEX", "")
-    if not seed_hex:
-        raise SystemExit("LWEB_RESOURCE_SIGNING_SEED_HEX is required; unsigned resources are disabled")
-    try:
-        resource_seed = bytes.fromhex(seed_hex)
-        if len(resource_seed) != 32:
-            raise ValueError("seed must be exactly 32 bytes")
-    except ValueError as exc:
-        raise SystemExit(f"invalid LWEB_RESOURCE_SIGNING_SEED_HEX: {exc}") from exc
-    service_callers = load_service_callers()
-    if not service_callers.get(SERVICE_ID):
-        raise SystemExit("LWEB_SERVICE_CALLERS_JSON must allow at least one caller for service 0xFF01")
     session_issuer = None
-    session_secret_hex = os.environ.get("RPJ_SESSION_SECRET", "")
-    join_codes_raw = os.environ.get("RPJ_JOIN_TOKENS_JSON", "{}")
-    if session_secret_hex or join_codes_raw != "{}":
-        try:
-            session_secret = bytes.fromhex(session_secret_hex)
-            join_codes = json.loads(join_codes_raw)
-            session_issuer = RPJSessionIssuer(session_secret, join_codes, store_path=os.environ.get("RPJ_SESSION_DB", "rpj_sessions.sqlite3"))
-        except (ValueError, TypeError, AttributeError) as exc:
-            raise SystemExit(f"invalid RPJ session issuer configuration: {exc}") from exc
-    allowed_origins = [value.strip() for value in os.environ.get("RPJ_BROWSER_ORIGINS", "").split(",") if value.strip()]
-    if session_issuer is not None and not allowed_origins:
-        raise SystemExit("RPJ_BROWSER_ORIGINS must list the exact HTTPS Canoe origins when browser sessions are enabled")
-    gateway = Gateway(
-        anchors, keys, args.allow_unsigned_l0, session_issuer, allowed_origins,
-        resource_root=args.resource_root, resource_signing_seed=resource_seed,
-        game_profile_path=args.game_profile, service_callers=service_callers,
-    )
-    if args.nozzle_off:
-        gateway.nozzle.set_enabled(False)
-    server = HTTPServer((args.host, args.port), make_handler(gateway))
-    server.gateway = gateway
-    print(f"L-Web Server (RPJ/1) listening on http://{args.host}:{args.port}")
+    gateway = None
+    server = None
+
+    def handle_sigterm(_signum, _frame):
+        # Raising exits startup or serve_forever while still running cleanup.
+        raise SystemExit(0)
+
+    previous_sigterm_handler = signal.signal(signal.SIGTERM, handle_sigterm)
     try:
+        anchors = Path(args.anchors).read_bytes()
+        if not anchors or len(anchors) % 8:
+            raise SystemExit("anchors file must contain whole 8-byte records")
+        keys = load_keys()
+        if not args.allow_unsigned_l0 and not keys:
+            raise SystemExit("production mode requires RPJ_KEYS_JSON with per-node HMAC keys")
+        seed_hex = os.environ.get("LWEB_RESOURCE_SIGNING_SEED_HEX", "")
+        if not seed_hex:
+            raise SystemExit("LWEB_RESOURCE_SIGNING_SEED_HEX is required; unsigned resources are disabled")
+        try:
+            resource_seed = bytes.fromhex(seed_hex)
+            if len(resource_seed) != 32:
+                raise ValueError("seed must be exactly 32 bytes")
+        except ValueError as exc:
+            raise SystemExit(f"invalid LWEB_RESOURCE_SIGNING_SEED_HEX: {exc}") from exc
+        service_callers = load_service_callers()
+        if not service_callers.get(SERVICE_ID):
+            raise SystemExit("LWEB_SERVICE_CALLERS_JSON must allow at least one caller for service 0xFF01")
+        session_secret_hex = os.environ.get("RPJ_SESSION_SECRET", "")
+        join_codes_raw = os.environ.get("RPJ_JOIN_TOKENS_JSON", "{}")
+        if session_secret_hex or join_codes_raw != "{}":
+            try:
+                session_secret = bytes.fromhex(session_secret_hex)
+                join_codes = json.loads(join_codes_raw)
+                session_issuer = RPJSessionIssuer(session_secret, join_codes, store_path=os.environ.get("RPJ_SESSION_DB", "rpj_sessions.sqlite3"))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise SystemExit(f"invalid RPJ session issuer configuration: {exc}") from exc
+        allowed_origins = [value.strip() for value in os.environ.get("RPJ_BROWSER_ORIGINS", "").split(",") if value.strip()]
+        if session_issuer is not None and not allowed_origins:
+            raise SystemExit("RPJ_BROWSER_ORIGINS must list the exact HTTPS Canoe origins when browser sessions are enabled")
+        gateway = Gateway(
+            anchors, keys, args.allow_unsigned_l0, session_issuer, allowed_origins,
+            resource_root=args.resource_root, resource_signing_seed=resource_seed,
+            game_profile_path=args.game_profile, service_callers=service_callers,
+        )
+        if args.nozzle_off:
+            gateway.nozzle.set_enabled(False)
+        server = HTTPServer((args.host, args.port), make_handler(gateway))
+        server.gateway = gateway
+        print(f"L-Web Server (RPJ/1) listening on http://{args.host}:{args.port}")
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        server.server_close()
-        gateway.close()
-        if session_issuer is not None:
-            session_issuer.db.close()
+        signal.signal(signal.SIGTERM, previous_sigterm_handler)
+        try:
+            if server is not None:
+                server.server_close()
+        finally:
+            try:
+                if gateway is not None:
+                    gateway.close()
+            finally:
+                if session_issuer is not None:
+                    session_issuer.db.close()
 
 
 if __name__ == "__main__":

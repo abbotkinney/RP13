@@ -1,0 +1,43 @@
+[Unit]
+Description=RP13/LWeb13 binary bus and local topology daemon
+Wants=network-online.target
+After=network-online.target
+Documentation=file:/opt/rp13/deploy/README.md
+
+[Service]
+Type=simple
+User=rp13
+Group=rp13
+WorkingDirectory=/opt/rp13
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory=rp13
+StateDirectoryMode=0750
+UMask=0077
+ExecStartPre=/usr/bin/test -s /etc/rp13/anchors.bin
+ExecStart=/opt/rp13/.venv/bin/python /opt/rp13/lweb13_bus.py --anchors /etc/rp13/anchors.bin --resource-store /var/lib/rp13/bus-resources --ws-host 127.0.0.1 --udp-host 127.0.0.1 --topology-host 127.0.0.1 --cdf-port 0 --lora-link-port 0
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rp13
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rp13-bus
+
+[Install]
+WantedBy=multi-user.target

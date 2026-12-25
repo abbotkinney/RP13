@@ -240,6 +240,11 @@ class LWebServerVerticalSliceTests(unittest.TestCase):
             "PERMISSION_DENIED",
         )
 
+    def test_sigterm_runs_server_cleanup_path(self):
+        self.process.send_signal(signal.SIGTERM)
+        returncode = self.process.wait(timeout=5)
+        self.assertEqual(returncode, 0, "SIGTERM should complete graceful server shutdown")
+
     def test_nozzle_master_off_switch_blocks_ingress_in_running_server_process(self):
         self.stop_server()
         self.start_server(nozzle_off=True)

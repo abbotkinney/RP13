@@ -29,21 +29,26 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.anchor_hash = UnifiedRP13Engine(anchors).anchor_hash
         self.ws_port = free_port()
         self.topology_port = free_port()
+        self.udp_port = free_port()
+        self.serial_port = free_port()
+        self.lora_port = free_port()
         self.resource_store = Path(self.temp.name) / "resource-store"
         self.serial_udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.lora_udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.lora_udp.bind(("127.0.0.1", 0))
         self.lora_udp.settimeout(3)
-        self.serial_udp.bind(("127.0.0.1", 9151))
+        self.serial_udp.bind(("127.0.0.1", self.serial_port))
         self.process = subprocess.Popen(
             [
                 sys.executable, str(root / "lweb13_bus.py"),
                 "--anchors", str(self.anchors_path),
                 "--serial-peer-id", "8",
                 "--ws-port", str(self.ws_port),
+                "--udp-port", str(self.udp_port),
+                "--serial-source-port", str(self.serial_port),
                 "--topology-port", str(self.topology_port),
                 "--resource-store", str(self.resource_store),
-                "--lora-link-port", "9152",
+                "--lora-link-port", str(self.lora_port),
             ],
             cwd=root,
             stdout=subprocess.DEVNULL,
@@ -98,6 +103,11 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 return value
         self.fail("topology feed did not publish the admitted RP13 node")
 
+    async def test_sigterm_runs_bus_shutdown_path(self):
+        self.process.terminate()
+        returncode = await asyncio.to_thread(self.process.wait, timeout=5)
+        self.assertEqual(returncode, 0, "SIGTERM should complete graceful bus shutdown")
+
     async def test_binary_rp13_frame_updates_shared_topology_snapshot(self):
         hello = codec.pack_hello(7, 0x000F, self.anchor_hash, 1)
         await self.binary.send(hello)
@@ -131,14 +141,14 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         # single-peer ID supplies context for TABLE_PTR, whose RP13 payload
         # deliberately contains no node ID.
         serial_hello = codec.pack_hello(8, 0x000F, self.anchor_hash, 1)
-        self.serial_udp.sendto(serial_hello, ("127.0.0.1", 9150))
+        self.serial_udp.sendto(serial_hello, ("127.0.0.1", self.udp_port))
         snapshot = await self._next_snapshot()
         serial_node = next(item for item in snapshot["nodes"] if item["id"] == "rp13:8")
         self.assertEqual(serial_node["transports"], ["rf"])
         previous_revision = snapshot["revision"]
 
         table_ptr = codec.pack_table_ptr(0, 0, 0, 2)
-        self.serial_udp.sendto(table_ptr, ("127.0.0.1", 9150))
+        self.serial_udp.sendto(table_ptr, ("127.0.0.1", self.udp_port))
         snapshot = await self._next_snapshot()
         self.assertGreater(snapshot["revision"], previous_revision)
         self.assertTrue(any(item["subject"] == "rp13:8" for item in snapshot["observations"]))
@@ -150,7 +160,7 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         async def send_frame(frame):
             packet = sender.send(1, frame)
             await asyncio.to_thread(
-                self.lora_udp.sendto, packet, ("127.0.0.1", 9152)
+                self.lora_udp.sendto, packet, ("127.0.0.1", self.lora_port)
             )
             ack, _ = await asyncio.to_thread(self.lora_udp.recvfrom, 255)
             self.assertEqual(decode_link(ack).kind, ACK)
