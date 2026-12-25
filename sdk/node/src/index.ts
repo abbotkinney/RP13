@@ -331,9 +331,6 @@ export class LWebGraphAPI {
   private readonly client?: LWebGraph;
 
   constructor(options?: LWebGraphClientOptions) {
-    headers?: HeaderProvider;
-    fetchImpl?: typeof fetch;
-  }) {
     if (options?.httpUrl) {
       this.client = new LWebGraph({
         httpUrl: options.httpUrl,
