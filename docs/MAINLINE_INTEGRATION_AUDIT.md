@@ -50,6 +50,7 @@ The design and audit documents for the blocked C-GPU, PSTN fax, RP13E-v2, kernel
 | `feature/lweb-rp13-map-host`, `feature/lweb-session-mainline`, `feature/rpj-binding`, `feat/topology-is-system` | These are substantially behind main and contain older versions of core codecs, state engines, bus/server files, Android files, and workflows. | Do not merge whole branch snapshots; port only individually reviewed changes. |
 | `integration/lweb-map-v1`, `phase2/rlink-reticulum`, `unify/rp13-authority` | These branches contain older snapshots of codecs, engines, bus/server files, and specifications. The latest RFC/design material needed from phase2 is preserved by PR #51; current runtime files on main are newer. | Do not merge whole branch snapshots. |
 | `docs/rlink-compatibility-boundary` | Its compatibility-boundary document is older than the version already on main. | No merge required. |
+| `audit/snapshot-2026-12-10*` | Frozen snapshots of main and historical PR heads; these are audit evidence, not active development branches. Their individual contents have not been re-merged. | Retain as provenance until an authorized branch-cleanup pass; do not merge snapshot branches. |
 | `fix/js-state-engine-fixture-v0.1` | Main already has a vectors fixture; this branch's generator would replace it with an older schema and older test file. | Superseded; do not merge wholesale. |
 
 ## Already-contained work
