@@ -11,6 +11,7 @@ import base64
 import json
 import ipaddress
 import os
+import signal
 import tempfile
 import time
 from types import SimpleNamespace
@@ -578,11 +579,19 @@ def main():
     server = HTTPServer((args.host, args.port), make_handler(gateway))
     server.gateway = gateway
     print(f"L-Web Server (RPJ/1) listening on http://{args.host}:{args.port}")
+
+    def handle_sigterm(_signum, _frame):
+        # Raising exits serve_forever while still running the resource/session
+        # cleanup in the finally block below.
+        raise SystemExit(0)
+
+    previous_sigterm_handler = signal.signal(signal.SIGTERM, handle_sigterm)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        signal.signal(signal.SIGTERM, previous_sigterm_handler)
         server.server_close()
         gateway.close()
         if session_issuer is not None:
