@@ -52,14 +52,14 @@ that index as directed `resource-reverse-pointer` links, pointing from the
 referenced resource back to each dependent resource.
 
 The runtime exports these identities and links as an `lweb.mnp/1` semantic
-bundle. Codex profile `0x4D` carries that bundle unchanged to
-`import_mnp(bundle)`. On receipt, the topology adapter namespaces imported
-records as `mnp:` and keeps their evidence declared, their state discovered,
-and their authorization not-authorized. They are resource references, not
-routes.
+bundle. The intended Codex profile `0x4D` handoff is to carry that bundle
+unchanged to `import_mnp(bundle)`; the transport integration is not yet
+wired. On receipt, the topology adapter namespaces imported records as
+`mnp:` and keeps their evidence declared, their state discovered, and their
+authorization not-authorized. They are resource references, not routes.
 
 A receiver may resolve an imported resource pointer only against its own
-Resource Engine. It validates the canonical `lweb://` name and recomputes its
-RID before local resolution. This is a software-level semantic round trip;
-it does not claim that the MNPO UDP overlay or a physical radio carried the
-bundle.
+Resource Engine. It validates the canonical `lweb://` name, recomputes its
+RID, and matches the advertised content CID and manifest revision before
+local resolution. This is a software-level semantic contract; it does not
+claim that the MNPO UDP overlay or a physical radio carried the bundle.
