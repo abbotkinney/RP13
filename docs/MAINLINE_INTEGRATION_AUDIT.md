@@ -60,7 +60,7 @@ Comparisons against main showed no additional commits on these branch tips at th
 - RPJ nozzle calls use keyword identity arguments compatible with the current API.
 
 **Pending in PR #53:**
-- MNP resource reverse-pointer projection avoids revision churn on no-op runs, selects the highest manifest revision independent of list order, and binds imported MNP node IDs to their declared resource RIDs.
+- MNP resource reverse-pointer projection avoids revision churn on no-op runs, selects the highest manifest revision independent of list order, and binds imported MNP node IDs/RIDs to the exact local content CID and manifest revision.
 
 **Pending in PR #51:**
 - RFC0001 §10.1 documents the existing CAP_FAX baseline lifecycle: first CAP_FAX HELLO creates a blank baseline; repeated CAP_FAX HELLO preserves it; capability removal or peer expiry clears it. Python and JavaScript regression coverage accompanies the clarification.
