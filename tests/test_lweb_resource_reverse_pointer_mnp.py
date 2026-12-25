@@ -97,6 +97,24 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
             for link in after["links"]
         ))
 
+    def test_dependency_cycle_check_uses_highest_manifest_revision(self):
+        resources, dependency, dependent = self.make_resource_engine()
+
+        # Storage order is not an authority: revision 2 is the latest even if
+        # a library returns its manifest history in a different order.
+        resources.manifests[dependent.rid].reverse()
+        updated = resources.publish_local(
+            name=dependency.canonical_name,
+            body=b"shared configuration v2",
+            revision=2,
+            issued_at=2,
+            publisher="node-a",
+            dependencies=(dependent.rid,),
+        )
+
+        self.assertEqual(updated.dependencies, (dependent.rid,))
+        self.assertEqual(resources.dependents_of(dependent.rid), (dependency.rid,))
+
     def test_reverse_pointer_survives_codex_mnp_round_trip_and_resolves_locally(self):
         source_resources, dependency, dependent = self.make_resource_engine()
         source = self.make_runtime(source_resources)
