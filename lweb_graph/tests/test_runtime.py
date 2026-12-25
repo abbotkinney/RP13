@@ -40,10 +40,10 @@ class GraphRuntimeTests(unittest.IsolatedAsyncioTestCase):
             validate_event=lambda event, payload, peer: True,
         )
         result = graph.discover()
-        self.assertEqual(result["peers"][0]["nodeRef"], "map-node:a")
-        self.assertIsNone(result["peers"][0]["peerId"])
-        self.assertEqual(result["peers"][0]["reachability"][0]["targetNodeRef"], "map-node:b")
-        self.assertIsNone(result["peers"][0]["reachability"][0]["targetPeerId"])
+        self.assertEqual(result["nodes"][0]["nodeRef"], "map-node:a")
+        self.assertIsNone(result["nodes"][0]["peerId"])
+        self.assertEqual(result["nodes"][0]["reachability"][0]["targetNodeRef"], "map-node:b")
+        self.assertIsNone(result["nodes"][0]["reachability"][0]["targetPeerId"])
 
     async def test_fails_closed_without_verifier(self):
         graph = LWebGraphRuntime(MapRuntime())
