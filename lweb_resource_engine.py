@@ -231,8 +231,10 @@ class LWebResourceEngine:
         return manifest
 
     def _check_dependency_graph(self, rid: str, deps: tuple[str, ...]) -> None:
-        graph = {m.rid: m.dependencies for versions in self.manifests.values()
-                 for m in versions[-1:]}
+        graph = {
+            rid: max(versions, key=lambda item: item.revision).dependencies
+            for rid, versions in self.manifests.items() if versions
+        }
         graph[rid] = deps
         visiting, visited = set(), set()
 
