@@ -43,3 +43,23 @@ Add a row to `codex.json` with a new byte, regenerate the vectors (`RP13_DIR=...
 - 14 shared vectors with the same results in Python and JavaScript, including the digest.
 - Against RP13 `main`: frames reach the engine and apply, RP-13E routes to the adapter slot and is accepted once an adapter plugs in, MNP bundles land in the shared topology, and a full 80x60 fax (HELLO + 60 rows) crosses in 4 packets of 233 bytes or less and rebuilds byte-for-byte.
 - Software only. No radio has carried a codex batch yet.
+
+## Resource reverse-pointer handoff
+
+The host-side Resource Engine already maintains reverse dependency membership
+as `dependency RID -> dependent resource RIDs`. The LWeb map runtime projects
+that index as directed `resource-reverse-pointer` links, pointing from the
+referenced resource back to each dependent resource.
+
+The runtime exports these identities and links as an `lweb.mnp/1` semantic
+bundle. The intended Codex profile `0x4D` handoff is to carry that bundle
+unchanged to `import_mnp(bundle)`; the transport integration is not yet
+wired. On receipt, the topology adapter namespaces imported records as
+`mnp:` and keeps their evidence declared, their state discovered, and their
+authorization not-authorized. They are resource references, not routes.
+
+A receiver may resolve an imported resource pointer only against its own
+Resource Engine. It validates the canonical `lweb://` name, recomputes its
+RID, and matches the advertised content CID and manifest revision before
+local resolution. This is a software-level semantic contract; it does not
+claim that the MNPO UDP overlay or a physical radio carried the bundle.
