@@ -459,7 +459,7 @@ def create_runtime(args):
     from lweb_graph.runtime import LWebGraphRuntime
     GRAPH_RUNTIME = LWebGraphRuntime(runtime)
     global GRAPH_IDENTITY_VERIFIER
-    if args.graph_identity_config:
+    if getattr(args, "graph_identity_config", None):
         from lweb_graph.identity_host import load_graph_identity_verifier
         GRAPH_IDENTITY_VERIFIER = load_graph_identity_verifier(args.graph_identity_config)
         GRAPH_RUNTIME.validate_event = GRAPH_IDENTITY_VERIFIER
