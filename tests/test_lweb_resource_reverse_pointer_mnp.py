@@ -100,6 +100,15 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
     def test_dependency_cycle_check_uses_highest_manifest_revision(self):
         resources, dependency, dependent = self.make_resource_engine()
 
+        resources.publish_local(
+            name=dependent.canonical_name,
+            body=b"dashboard v2 without the shared config",
+            revision=2,
+            issued_at=2,
+            publisher="node-a",
+            dependencies=(),
+        )
+
         # Storage order is not an authority: revision 2 is the latest even if
         # a library returns its manifest history in a different order.
         resources.manifests[dependent.rid].reverse()
