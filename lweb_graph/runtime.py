@@ -154,7 +154,7 @@ class LWebGraphRuntime:
         # Map topology references are not authenticated libp2p peer IDs.
         # Keep the node references explicit and leave peer IDs unset until an
         # independently authenticated transport-to-node binding exists.
-        peers = [{
+        nodes = [{
             "nodeRef": node["nodeRef"],
             "peerId": None,
             "transports": node["transports"],
@@ -171,7 +171,7 @@ class LWebGraphRuntime:
             "verification": node["verification"],
             "authorization": node["authorization"],
         } for node in snapshot["nodes"]]
-        return {"nodes": peers[:limit], "complete": snapshot["complete"],
+        return {"nodes": nodes[:limit], "complete": snapshot["complete"],
                 "partialReasons": snapshot["partialReasons"]}
 
     def _expire_subscriptions_locked(self, now: float) -> None:
