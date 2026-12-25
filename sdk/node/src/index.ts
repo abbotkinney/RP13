@@ -397,10 +397,12 @@ export class LWebNode {
   readonly connectivity = new LWebConnectivityAPI();
   readonly assistance = new LWebAssistanceAPI();
   private readonly http: ReadOnlyHttpClient;
+  private readonly graphEndpointConfigured: boolean;
 
   private constructor(options: LWebNodeOptions) {
     if (!options.baseUrl) throw new TypeError("baseUrl is required");
     this.http = new ReadOnlyHttpClient(options.baseUrl, options.headers, options.fetchImpl);
+    this.graphEndpointConfigured = Boolean(options.graph?.httpUrl);
     this.topology = new LWebTopologyAPI(this.http);
     this.resources = new LWebResourceAPI(this.http);
     this.graph = new LWebGraphAPI({
@@ -448,7 +450,7 @@ export class LWebNode {
   }
 
   private graphConfigured(): boolean {
-    return Boolean((this as unknown as { graph: LWebGraphAPI }).graph);
+    return this.graphEndpointConfigured;
   }
 
   async close(): Promise<void> {
