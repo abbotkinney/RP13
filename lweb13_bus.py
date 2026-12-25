@@ -637,123 +637,138 @@ async def main(args):
         # Proactor loops and non-main-thread event loops do not support this API.
         # The Linux systemd deployment uses the POSIX path above.
         pass
-    INGRESS_TRANSPORT = args.ingress_transport
-    SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
-    SERIAL_PEER_ID = args.serial_peer_id
-    SERIAL_INGRESS_TRANSPORT = args.serial_ingress_transport
-    RUNTIME = create_runtime(args)
-    gossip_configured = any((
-        args.graph_gossip_key, args.graph_gossip_topics,
-        args.graph_gossip_peer, args.graph_gossip_trusted_peer,
-        args.graph_gossip_advertise,
-    ))
-    if gossip_configured and GRAPH_RUNTIME is None:
-        raise RuntimeError("Graph GossipSub requires --anchors and the live Graph runtime")
-    transport, _ = await loop.create_datagram_endpoint(
-        UDPProtocol, local_addr=(args.udp_host, 9150)
-    )
-    UDP_TRANSPORT = transport
-    if args.cdf_port > 0 and RUNTIME is not None:
-        cdf_transport, _ = await loop.create_datagram_endpoint(
-            CDFProtocol, local_addr=(args.cdf_host, args.cdf_port)
-        )
-        print("LWeb CDF object ingress: UDP %s:%d" % (args.cdf_host, args.cdf_port))
-    else:
-        cdf_transport = None
-    if args.lora_link_port > 0:
-        LORA_GATEWAY = LoRaLinkGateway(
-            args.lora_node_id, lora_frame_received,
-            on_ack=lora_ack_received, on_failure=lora_frame_failed,
-        )
-        lora_transport, _ = await loop.create_datagram_endpoint(
-            lambda: LORA_GATEWAY, local_addr=(args.lora_link_host, args.lora_link_port)
-        )
-        LORA_RETRY_TASK = asyncio.create_task(lora_retry_loop())
-        print("RP13 LoRa link envelope: UDP %s:%d | local node %d" %
-              (args.lora_link_host, args.lora_link_port, args.lora_node_id))
-    else:
-        lora_transport = None
-    print(
-        "RP13 binary bus: UDP %s:9150 | WS %s:%d"
-        % (args.udp_host, args.ws_host, args.ws_port)
-    )
-    if RUNTIME is not None:
-        publish_topology_resource()
-        start_reticulum(args, loop)
-        print(
-            "LWeb topology feed: WS %s:%d (read-only JSON snapshots)"
-            % (args.topology_host, args.topology_port)
-        )
-    else:
-        print("LWeb topology feed disabled; pass --anchors to enable it.")
-    print("RP13 wire: 13-byte base frame or 14-byte RP13+MNP packet per message; plaintext prototype.")
-    identity_ws = None
-    identity_tls = None
-    tls_values = (args.graph_identity_tls_cert, args.graph_identity_tls_key,
-                  args.graph_identity_client_ca, args.graph_identity_client_map)
-    if any(tls_values):
-        if not all(tls_values):
-            raise ValueError("mTLS Graph ingress requires server cert, server key, client CA, and client map")
-        if GRAPH_RUNTIME is None or GRAPH_IDENTITY_VERIFIER is None:
-            raise RuntimeError("mTLS Graph ingress requires --anchors and --graph-identity-config")
-        from lweb_graph.identity_transport import (
-            build_mtls_server_context, load_client_certificate_map,
-            make_identity_ws_handler,
-        )
-        identity_tls = build_mtls_server_context(
-            certificate=args.graph_identity_tls_cert,
-            private_key=args.graph_identity_tls_key,
-            client_ca=args.graph_identity_client_ca,
-        )
-        certificate_map = load_client_certificate_map(args.graph_identity_client_map)
-        identity_ws = make_identity_ws_handler(
-            GRAPH_RUNTIME, GRAPH_IDENTITY_VERIFIER, certificate_map
-        )
-        print("LWeb Graph publisher ingress: mTLS required; owner certificate map loaded.")
-
+    transport = None
+    cdf_transport = None
+    lora_transport = None
     try:
-        if GRAPH_RUNTIME is not None:
-            await start_graph_gossipsub(args, loop)
-        async with websockets.serve(
-            ws_handler, args.ws_host, args.ws_port, max_size=1024
-        ):
+        INGRESS_TRANSPORT = args.ingress_transport
+        SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
+        SERIAL_PEER_ID = args.serial_peer_id
+        SERIAL_INGRESS_TRANSPORT = args.serial_ingress_transport
+        RUNTIME = create_runtime(args)
+        gossip_configured = any((
+            args.graph_gossip_key, args.graph_gossip_topics,
+            args.graph_gossip_peer, args.graph_gossip_trusted_peer,
+            args.graph_gossip_advertise,
+        ))
+        if gossip_configured and GRAPH_RUNTIME is None:
+            raise RuntimeError("Graph GossipSub requires --anchors and the live Graph runtime")
+        transport, _ = await loop.create_datagram_endpoint(
+            UDPProtocol, local_addr=(args.udp_host, 9150)
+        )
+        UDP_TRANSPORT = transport
+        if args.cdf_port > 0 and RUNTIME is not None:
+            cdf_transport, _ = await loop.create_datagram_endpoint(
+                CDFProtocol, local_addr=(args.cdf_host, args.cdf_port)
+            )
+            print("LWeb CDF object ingress: UDP %s:%d" % (args.cdf_host, args.cdf_port))
+        else:
+            cdf_transport = None
+        if args.lora_link_port > 0:
+            LORA_GATEWAY = LoRaLinkGateway(
+                args.lora_node_id, lora_frame_received,
+                on_ack=lora_ack_received, on_failure=lora_frame_failed,
+            )
+            lora_transport, _ = await loop.create_datagram_endpoint(
+                lambda: LORA_GATEWAY, local_addr=(args.lora_link_host, args.lora_link_port)
+            )
+            LORA_RETRY_TASK = asyncio.create_task(lora_retry_loop())
+            print("RP13 LoRa link envelope: UDP %s:%d | local node %d" %
+                  (args.lora_link_host, args.lora_link_port, args.lora_node_id))
+        else:
+            lora_transport = None
+        print(
+            "RP13 binary bus: UDP %s:9150 | WS %s:%d"
+            % (args.udp_host, args.ws_host, args.ws_port)
+        )
+        if RUNTIME is not None:
+            publish_topology_resource()
+            start_reticulum(args, loop)
+            print(
+                "LWeb topology feed: WS %s:%d (read-only JSON snapshots)"
+                % (args.topology_host, args.topology_port)
+            )
+        else:
+            print("LWeb topology feed disabled; pass --anchors to enable it.")
+        print("RP13 wire: 13-byte base frame or 14-byte RP13+MNP packet per message; plaintext prototype.")
+        identity_ws = None
+        identity_tls = None
+        tls_values = (args.graph_identity_tls_cert, args.graph_identity_tls_key,
+                      args.graph_identity_client_ca, args.graph_identity_client_map)
+        if any(tls_values):
+            if not all(tls_values):
+                raise ValueError("mTLS Graph ingress requires server cert, server key, client CA, and client map")
+            if GRAPH_RUNTIME is None or GRAPH_IDENTITY_VERIFIER is None:
+                raise RuntimeError("mTLS Graph ingress requires --anchors and --graph-identity-config")
+            from lweb_graph.identity_transport import (
+                build_mtls_server_context, load_client_certificate_map,
+                make_identity_ws_handler,
+            )
+            identity_tls = build_mtls_server_context(
+                certificate=args.graph_identity_tls_cert,
+                private_key=args.graph_identity_tls_key,
+                client_ca=args.graph_identity_client_ca,
+            )
+            certificate_map = load_client_certificate_map(args.graph_identity_client_map)
+            identity_ws = make_identity_ws_handler(
+                GRAPH_RUNTIME, GRAPH_IDENTITY_VERIFIER, certificate_map
+            )
+            print("LWeb Graph publisher ingress: mTLS required; owner certificate map loaded.")
+    
+            if GRAPH_RUNTIME is not None:
+                await start_graph_gossipsub(args, loop)
             async with websockets.serve(
-                status_ws_handler, args.ws_host, args.status_port, max_size=1024
+                ws_handler, args.ws_host, args.ws_port, max_size=1024
             ):
-                async with AsyncExitStack() as stack:
-                    if identity_ws is not None:
-                        await stack.enter_async_context(websockets.serve(
-                            identity_ws, args.graph_identity_host,
-                            args.graph_identity_port, ssl=identity_tls,
-                            max_size=1_500_000,
-                        ))
-                    if RUNTIME is not None:
-                        await stack.enter_async_context(websockets.serve(
-                            topology_ws_handler, args.topology_host,
-                            args.topology_port, max_size=1_048_576
-                        ))
-                    if sigterm_handler_installed:
-                        await stop_event.wait()
-                    else:
-                        await asyncio.Future()
+                async with websockets.serve(
+                    status_ws_handler, args.ws_host, args.status_port, max_size=1024
+                ):
+                    async with AsyncExitStack() as stack:
+                        if identity_ws is not None:
+                            await stack.enter_async_context(websockets.serve(
+                                identity_ws, args.graph_identity_host,
+                                args.graph_identity_port, ssl=identity_tls,
+                                max_size=1_500_000,
+                            ))
+                        if RUNTIME is not None:
+                            await stack.enter_async_context(websockets.serve(
+                                topology_ws_handler, args.topology_host,
+                                args.topology_port, max_size=1_048_576
+                            ))
+                        if sigterm_handler_installed:
+                            await stop_event.wait()
+                        else:
+                            await asyncio.Future()
+    
     finally:
         if sigterm_handler_installed:
             loop.remove_signal_handler(signal.SIGTERM)
-        if LORA_RETRY_TASK is not None:
-            LORA_RETRY_TASK.cancel()
+        try:
+            if LORA_RETRY_TASK is not None:
+                LORA_RETRY_TASK.cancel()
+                try:
+                    await LORA_RETRY_TASK
+                except asyncio.CancelledError:
+                    pass
+        finally:
             try:
-                await LORA_RETRY_TASK
-            except asyncio.CancelledError:
-                pass
-        if lora_transport is not None:
-            lora_transport.close()
-        if cdf_transport is not None:
-            cdf_transport.close()
-        transport.close()
-        if GRAPH_RUNTIME is not None:
-            await GRAPH_RUNTIME.close()
-        if RESOURCE_LIBRARY is not None:
-            RESOURCE_LIBRARY.close()
+                if lora_transport is not None:
+                    lora_transport.close()
+            finally:
+                try:
+                    if cdf_transport is not None:
+                        cdf_transport.close()
+                finally:
+                    try:
+                        if transport is not None:
+                            transport.close()
+                    finally:
+                        try:
+                            if GRAPH_RUNTIME is not None:
+                                await GRAPH_RUNTIME.close()
+                        finally:
+                            if RESOURCE_LIBRARY is not None:
+                                RESOURCE_LIBRARY.close()
 
 
 if __name__ == "__main__":
