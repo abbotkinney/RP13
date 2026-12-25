@@ -1,0 +1,44 @@
+[Unit]
+Description=RP13 L-Web authenticated RPJ/1 server
+Wants=network-online.target
+After=network-online.target
+Documentation=file:/opt/rp13/deploy/README.md
+
+[Service]
+Type=simple
+User=rp13
+Group=rp13
+WorkingDirectory=/opt/rp13
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/rp13/rp13-server.env
+StateDirectory=rp13
+StateDirectoryMode=0750
+UMask=0077
+ExecStartPre=/usr/bin/test -s /etc/rp13/anchors.bin
+ExecStart=/opt/rp13/.venv/bin/python /opt/rp13/lweb_server.py --anchors /etc/rp13/anchors.bin --host 127.0.0.1 --port 8099 --resource-root /var/lib/rp13/resources
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rp13
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rp13-lweb-server
+
+[Install]
+WantedBy=multi-user.target
