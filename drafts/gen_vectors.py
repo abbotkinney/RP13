@@ -46,8 +46,6 @@ seq_frames = [
 ]
 seq = []
 for label, f, t, peer in seq_frames:
-    if label.startswith("HELLO") and peer is None:
-        pass
     out = e.apply(f, t, peer) if peer is not None else e.apply(f, t)
     seq.append({"label": label, "t_ms": t, "peer": peer, "frame": H(f), "result": out.reason.value})
 sig = {"content_utf8": "Venice Beach mesh says hi. Sigils all the way down.",
@@ -55,5 +53,5 @@ sig = {"content_utf8": "Venice Beach mesh says hi. Sigils all the way down.",
 json.dump({"encode": [{"opcode": n, "frame": H(f), "decoded": {k: (v.hex() if isinstance(v, bytes) else v) for k, v in c.decode(f).items() if k not in ("body",)}} for n, f in enc],
            "reject": [{"label": l, "frame": H(f), "decodes": c.decode(f, strict=False) is not None} for l, f in neg],
            "admission": seq, "sigil": sig, "anchor_crc32": c.anchors_crc32(c.pack_anchor(339850000, -1184695000))},
-          open(pathlib.Path(__file__).with_name("vectors.json"), "w"), indent=1)
+          open(pathlib.Path(__file__).with_name("vectors.json"), "w", encoding="utf-8"), indent=1)
 print("wrote vectors.json:", len(enc), "encode,", len(neg), "reject,", len(seq), "admission steps")
