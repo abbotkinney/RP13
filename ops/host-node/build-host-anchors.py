@@ -43,7 +43,8 @@ def main() -> int:
         struct.pack("!ii", int(item["lat_e7"]), int(item["lon_e7"]))
         for item in anchors
     )
-    output = args.output.expanduser().resolve()
+    requested_output = args.output.expanduser()
+    output = requested_output.parent.resolve() / requested_output.name
     if output.is_symlink():
         print(f"Refusing to write through a symlink: {output}", file=sys.stderr)
         return 2
