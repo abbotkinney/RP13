@@ -40,7 +40,7 @@ class GraphQLBindingTests(unittest.IsolatedAsyncioTestCase):
         result = await graphql(schema, """
           query {
             discover(input: {limit: 10}) {
-              peers {
+              nodes {
                 nodeRef
                 peerId
                 reachability { targetNodeRef targetPeerId }
@@ -49,7 +49,7 @@ class GraphQLBindingTests(unittest.IsolatedAsyncioTestCase):
           }
         """)
         self.assertIsNone(result.errors)
-        node = result.data["discover"]["peers"][0]
+        node = result.data["discover"]["nodes"][0]
         self.assertEqual(node["nodeRef"], "map-node:a")
         self.assertIsNone(node["peerId"])
         self.assertEqual(node["reachability"][0]["targetNodeRef"], "map-node:b")
