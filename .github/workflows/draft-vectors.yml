@@ -1,0 +1,21 @@
+name: Draft vectors
+on:
+  push:
+    paths: ["drafts/**", "rp13_codec.py", "rp13_state_engine.py", "rp13_state_engine.js", ".github/workflows/draft-vectors.yml"]
+  pull_request:
+    paths: ["drafts/**", "rp13_codec.py", "rp13_state_engine.py", "rp13_state_engine.js"]
+permissions:
+  contents: read
+jobs:
+  vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Vectors regenerate identically from the Python reference
+        run: python3 drafts/gen_vectors.py && git diff --exit-code drafts/vectors.json
+      - name: JavaScript engine agrees on every vector
+        run: node drafts/check_vectors_js.mjs
