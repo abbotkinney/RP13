@@ -98,6 +98,11 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 return value
         self.fail("topology feed did not publish the admitted RP13 node")
 
+    async def test_sigterm_runs_bus_shutdown_path(self):
+        self.process.terminate()
+        returncode = await asyncio.to_thread(self.process.wait, timeout=5)
+        self.assertEqual(returncode, 0, "SIGTERM should complete graceful bus shutdown")
+
     async def test_binary_rp13_frame_updates_shared_topology_snapshot(self):
         hello = codec.pack_hello(7, 0x000F, self.anchor_hash, 1)
         await self.binary.send(hello)
