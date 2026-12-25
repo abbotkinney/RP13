@@ -739,7 +739,6 @@ async def main(args):
                             await stop_event.wait()
                         else:
                             await asyncio.Future()
-    
     finally:
         if sigterm_handler_installed:
             loop.remove_signal_handler(signal.SIGTERM)
