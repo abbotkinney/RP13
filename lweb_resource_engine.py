@@ -113,11 +113,19 @@ class LWebResourceEngine:
             library.load_manifests() if library is not None else {}
         )
         self.reverse_dependencies: dict[str, set[str]] = {}
-        for resource_rid, versions in self.manifests.items():
-            for stored_manifest in versions:
-                for dependency_rid in stored_manifest.dependencies:
-                    self.reverse_dependencies.setdefault(dependency_rid, set()).add(resource_rid)
+        self._rebuild_reverse_dependencies()
         self._rp13_slot_bindings: dict[tuple[int, int, int], str] = {}
+
+    def _rebuild_reverse_dependencies(self) -> None:
+        """Index dependencies from each resource's latest accepted manifest only."""
+        reverse: dict[str, set[str]] = {}
+        for resource_rid, versions in self.manifests.items():
+            if not versions:
+                continue
+            latest = max(versions, key=lambda item: item.revision)
+            for dependency_rid in latest.dependencies:
+                reverse.setdefault(dependency_rid, set()).add(resource_rid)
+        self.reverse_dependencies = reverse
 
     @staticmethod
     def canonicalize(name: str) -> str:
@@ -219,8 +227,7 @@ class LWebResourceEngine:
         else:
             self.objects[manifest.cid] = raw
         self.manifests.setdefault(manifest.rid, []).append(manifest)
-        for dep in deps:
-            self.reverse_dependencies.setdefault(dep, set()).add(manifest.rid)
+        self._rebuild_reverse_dependencies()
         return manifest
 
     def _check_dependency_graph(self, rid: str, deps: tuple[str, ...]) -> None:
