@@ -202,9 +202,18 @@ export class LWebTopologyAPI {
   async page(options: PageOptions = {}): Promise<TopologyPage> {
     const { offset, limit } = validatePage(options);
     const page = await this.http.get<TopologyPage>("v1/topology", { offset, limit });
+    const totals = [page.nodes_total, page.links_total, page.observations_total];
     if (!Array.isArray(page.nodes) || !Array.isArray(page.links) ||
-        !Array.isArray(page.observations) || typeof page.revision !== "number" ||
-        typeof page.next_offset !== "number" && page.next_offset !== null) {
+        !Array.isArray(page.observations) || !Number.isSafeInteger(page.schema_version) ||
+        !Number.isSafeInteger(page.revision) ||
+        !totals.every((value) => Number.isSafeInteger(value) && value >= 0) ||
+        page.offset !== offset || page.limit !== limit ||
+        page.nodes.length > limit || page.links.length > limit ||
+        page.observations.length > limit ||
+        !(page.next_offset === null ||
+          (Number.isSafeInteger(page.next_offset) &&
+            page.next_offset === offset + Math.max(page.nodes.length, page.links.length, page.observations.length) &&
+            page.next_offset > offset && page.next_offset <= MAX_OFFSET))) {
       throw new LWebNodeError("Topology response does not match the documented page contract", "INVALID_RESPONSE");
     }
     return page;
@@ -264,8 +273,14 @@ export class LWebResourceAPI {
   async page(options: PageOptions = {}): Promise<ResourcePage> {
     const { offset, limit } = validatePage(options);
     const page = await this.http.get<ResourcePage>("v1/resources", { offset, limit });
-    if (!Array.isArray(page.resources) || typeof page.total !== "number" ||
-        typeof page.next_offset !== "number" && page.next_offset !== null) {
+    if (!Array.isArray(page.resources) ||
+        !Number.isSafeInteger(page.total) || page.total < 0 ||
+        page.offset !== offset || page.limit !== limit ||
+        page.resources.length > limit ||
+        !(page.next_offset === null ||
+          (Number.isSafeInteger(page.next_offset) &&
+            page.next_offset === offset + page.resources.length &&
+            page.next_offset > offset && page.next_offset <= MAX_OFFSET))) {
       throw new LWebNodeError("Resource response does not match the documented page contract", "INVALID_RESPONSE");
     }
     return page;
