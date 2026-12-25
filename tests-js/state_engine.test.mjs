@@ -17,7 +17,7 @@ function compileAtoms(phrases,version=1){
 const cat=(...xs)=>{const b=new Uint8Array(xs.reduce((n,x)=>n+x.length,0));let o=0;for(const x of xs){b.set(x,o);o+=x.length;}return b;};
 const u16=n=>new Uint8Array([n>>8,n&255]);
 function frame(op,body){return cat(new Uint8Array([op]),body);}
-const hello=(id,hash)=>frame(OP.HELLO,cat(u16(id),u16(0),new Uint8Array([hash>>>24,(hash>>>16)&255,(hash>>>8)&255,hash&255]),new Uint8Array(4)));
+const hello=(id,hash,caps=0)=>frame(OP.HELLO,cat(u16(id),u16(caps),new Uint8Array([hash>>>24,(hash>>>16)&255,(hash>>>8)&255,hash&255]),new Uint8Array(4)));
 const open=(page,tpl,node)=>frame(OP.WEB_OPEN,cat(new Uint8Array([page,tpl]),u16(node),new Uint8Array([0,0,110,111,100,101,0,0])));
 const patchEx=(node,page,slot,value)=>{const raw=new TextEncoder().encode(value),body=new Uint8Array(12);body.set(u16(node));body[2]=page;body[3]=slot;body.set(raw.slice(0,8),4);return frame(OP.WEB_PATCH_EX,body);};
 function build(spec,hash){switch(spec.op){
@@ -65,6 +65,26 @@ test("identityless pointer requires peer context and expires exactly at TTL",()=
  const a=anchor(1,2),e=new StateEngine(a,{peerLeaseMs:100});const h=e.apply(hello(7,crc32(a)),1000);assert.equal(h.reason,"APPLIED");
  const ptr=frame(OP.TABLE_PTR,new Uint8Array(12));assert.equal(e.apply(ptr,1001).reason,"DROP_AMBIGUOUS_HOST");
  assert.equal(e.apply(ptr,1100,7).reason,"DROP_EXPIRED_LEASE");
+});
+
+test("CAP_FAX HELLO creates and preserves baseline; capability removal and expiry clear it",()=>{
+ const e=new StateEngine(anchor(1,2),{peerLeaseMs:100});
+ const helloFax=hello(7,0,0x0004);
+ assert.equal(e.apply(helloFax,1000).reason,"APPLIED");
+ assert.equal(e.fax.get(7).length,600);
+ assert.deepEqual(e.fax.get(7),new Uint8Array(600));
+
+ const custom=Uint8Array.from({length:600},(_,i)=>i&255);
+ e.installFaxBaseline(7,custom);
+ assert.equal(e.apply(helloFax,1001).reason,"APPLIED");
+ assert.deepEqual(e.fax.get(7),custom);
+
+ assert.equal(e.apply(hello(7,0,0),1002).reason,"APPLIED");
+ assert.equal(e.fax.has(7),false);
+
+ assert.equal(e.apply(helloFax,2000).reason,"APPLIED");
+ e.expire(2100);
+ assert.equal(e.fax.has(7),false);
 });
 
 test("shared atom payload vectors decode and reject mismatches",()=>{
