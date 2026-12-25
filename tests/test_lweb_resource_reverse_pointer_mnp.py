@@ -170,6 +170,23 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
         self.assertEqual(resolved.body, b"shared configuration")
         self.assertEqual(resolved.rid, dependency.rid)
 
+    def test_pointer_metadata_cannot_rebind_an_existing_mnp_node_id(self):
+        source_resources, dependency, dependent = self.make_resource_engine()
+        source = self.make_runtime(source_resources)
+        bundle = source.export_mnp_resource_bundle()
+        pointer = next(node for node in bundle["nodes"] if node["id"] == dependency.rid)
+        pointer["metadata"]["canonical_name"] = dependent.canonical_name
+        pointer["metadata"]["rid"] = dependent.rid
+
+        receiver = self.make_runtime(source_resources)
+        receiver.import_mnp(bundle, now_ms=2000)
+        with self.assertRaisesRegex(ValueError, "node ID does not match"):
+            receiver.resolve_mnp_resource_pointer(
+                f"mnp:{dependency.rid}",
+                now_s=2,
+                policy=ResolvePolicy(allow_unverified=True),
+            )
+
     def test_pointer_metadata_cannot_redirect_a_different_rid(self):
         source_resources, dependency, _ = self.make_resource_engine()
         source = self.make_runtime(source_resources)
