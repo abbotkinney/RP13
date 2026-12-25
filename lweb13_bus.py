@@ -8,6 +8,7 @@ not an RP13 wire protocol and never accepts raw frames.
 import argparse
 import asyncio
 import json
+import signal
 from contextlib import AsyncExitStack
 import time
 from pathlib import Path
@@ -627,6 +628,15 @@ def start_reticulum(args, loop):
 async def main(args):
     global UDP_TRANSPORT, RUNTIME, GRAPH_RUNTIME, INGRESS_TRANSPORT, SERIAL_SOURCE_ADDR, SERIAL_PEER_ID, SERIAL_INGRESS_TRANSPORT, LORA_GATEWAY, LORA_RETRY_TASK
     loop = asyncio.get_running_loop()
+    stop_event = asyncio.Event()
+    sigterm_handler_installed = False
+    try:
+        loop.add_signal_handler(signal.SIGTERM, stop_event.set)
+        sigterm_handler_installed = True
+    except (NotImplementedError, RuntimeError):
+        # Proactor loops and non-main-thread event loops do not support this API.
+        # The Linux systemd deployment uses the POSIX path above.
+        pass
     INGRESS_TRANSPORT = args.ingress_transport
     SERIAL_SOURCE_ADDR = (args.serial_source_host, args.serial_source_port)
     SERIAL_PEER_ID = args.serial_peer_id
@@ -722,8 +732,13 @@ async def main(args):
                             topology_ws_handler, args.topology_host,
                             args.topology_port, max_size=1_048_576
                         ))
-                    await asyncio.Future()
+                    if sigterm_handler_installed:
+                        await stop_event.wait()
+                    else:
+                        await asyncio.Future()
     finally:
+        if sigterm_handler_installed:
+            loop.remove_signal_handler(signal.SIGTERM)
         if LORA_RETRY_TASK is not None:
             LORA_RETRY_TASK.cancel()
             try:
