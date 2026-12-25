@@ -64,6 +64,12 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
 
     def test_latest_manifest_revision_removes_obsolete_reverse_pointer(self):
         resources, dependency, dependent = self.make_resource_engine()
+        runtime = self.make_runtime(resources)
+        before = runtime.project_resource_reverse_pointers()
+        self.assertTrue(any(
+            link["kind"] == "resource-reverse-pointer"
+            for link in before["links"]
+        ))
         resources.publish_local(
             name="lweb://venice/apps/dashboard",
             body=b"dashboard v2 without the shared config",
@@ -73,11 +79,10 @@ class ResourceReversePointerMNPTests(unittest.TestCase):
             dependencies=(),
         )
         self.assertEqual(resources.dependents_of(dependency.rid), ())
-        runtime = self.make_runtime(resources)
-        snapshot = runtime.project_resource_reverse_pointers()
+        after = runtime.project_resource_reverse_pointers()
         self.assertFalse(any(
             link["kind"] == "resource-reverse-pointer"
-            for link in snapshot["links"]
+            for link in after["links"]
         ))
 
     def test_reverse_pointer_survives_codex_mnp_round_trip_and_resolves_locally(self):
