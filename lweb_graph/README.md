@@ -22,7 +22,7 @@ MQTT remains an available integration path. No new RP13 opcode or frame field is
 - `graphEvents`: consume ordered history deliveries, a history boundary, then live deliveries.
 - `closeSubscription`: close a server-side subscription.
 - `publish`: GraphQL mutation is intentionally disabled without a connection-bound authenticated publisher session. Use the authenticated publisher ingress.
-- `discover` and `topology`: read graph peer information and the existing topology projection. Topology observations are not promoted into authenticated peer identities.
+- `discover` and `topology`: read topology nodes and the existing topology projection. A topology node reference is not promoted into an authenticated peer identity.
 
 There is no public message ID. Duplicate suppression is internal and uses a bounded digest cache. Its current canonical event representation is an implementation detail, not a frozen cross-implementation wire contract.
 
