@@ -12,12 +12,12 @@ This is a point-in-time integration ledger, not a claim that the repository is f
 |---|---|---|
 | #40 | L-Web Node SDK, topology/resource client, docs, regression coverage | PR checks passed before merge |
 | #42 | Host deployment, bus lifecycle, graceful shutdown, WebSocket cleanup, UDP-port isolation | Python protocol suite and all three PlatformIO firmware builds passed on the PR head; post-merge main checks were still running at this snapshot |
+| #49 | Host-node bootstrap scripts, safe anchor builder, and regression tests | All PR checks passed before merge; post-merge main checks were queued at this snapshot |
 
 ## Active integration work
 
 | PR | Scope | Current gate |
 |---|---|---|
-| #49 | Host-node bootstrap scripts and anchor builder | Atomic no-clobber output and symlink refusal added; CI pending |
 | #51 | RFC and design-document recovery, draft vectors, resource specifications, research corpus, compatibility tests | CI must regenerate and replay draft vectors; no hardware validation claimed |
 | #52 | Shared aggregate-only R-LINK public panel | Strict response allowlist and request-boundary tests; CI pending |
 | #53 | MNP resource reverse-pointer projection | Rebased on current main; idempotency, latest-revision, and node-ID/RID integrity regressions added; CI pending |
@@ -65,7 +65,7 @@ Comparisons against main showed no additional commits on these branch tips at th
 
 ## Branch cleanup limitation
 
-The repository had **46 branches** at this snapshot, including temporary integration branches. The connected GitHub operations available in this session support branch search, file/commit changes, PR creation, and PR merge, but do not expose a branch/ref deletion operation. Therefore, obsolete branch refs have not been deleted or represented as deleted. After their content is safely integrated or explicitly superseded, the remaining non-main refs still require deletion through GitHub's branch-management interface or an authorized deletion integration.
+The repository had **45 branches** after PR #49 merged and its source branch was automatically deleted; this includes the three temporary integration branches. The connected GitHub operations available in this session support branch search, file/commit changes, PR creation, and PR merge, but do not expose a branch/ref deletion operation. Therefore, obsolete branch refs have not been deleted or represented as deleted. After their content is safely integrated or explicitly superseded, the remaining non-main refs still require deletion through GitHub's branch-management interface or an authorized deletion integration.
 
 ## Verification boundary
 
