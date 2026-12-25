@@ -118,3 +118,32 @@ test("invalid pagination inputs are rejected before network access", async () =>
     (error) => error instanceof LWebNodeError && error.code === "INVALID_ARGUMENT",
   );
 });
+
+test("Graph namespace delegates to the preserved @lweb/graph client", async () => {
+  let operation = "";
+  const node = LWebNode.connect({
+    baseUrl: "http://127.0.0.1:8099",
+    graph: { httpUrl: "http://127.0.0.1:4000/graphql" },
+    fetchImpl: async (_url, init) => {
+      operation = JSON.parse(init.body).query;
+      return response({
+        data: { graphQuery: { events: [], historyComplete: true, partialReasons: [] } },
+      });
+    },
+  });
+  const result = await node.graph.query({
+    topic: { namespace: "site", name: "sensors" },
+    limit: 10,
+  });
+  assert.deepEqual(result.events, []);
+  assert.match(operation, /query LWebGraphQuery/);
+});
+
+test("Graph methods fail closed when no Graph endpoint is configured", async () => {
+  const node = LWebNode.connect({ baseUrl: "http://127.0.0.1:8099" });
+  assert.equal(node.capabilities().apis.graph.host, "not-configured");
+  await assert.rejects(
+    () => node.graph.discover(),
+    (error) => error instanceof LWebNodeError && error.code === "API_NOT_AVAILABLE",
+  );
+});
