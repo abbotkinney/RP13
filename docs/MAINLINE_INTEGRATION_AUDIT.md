@@ -52,11 +52,16 @@ Comparisons against main showed no additional commits on these branch tips at th
 
 ## Mainline compatibility fixes identified
 
-- WebSocket topology handlers now observe client closure and cancel their sender tasks, preventing shutdown from waiting indefinitely on a queue read.
-- The bus accepts an explicit UDP port and tests use dynamically allocated ports rather than a hard-coded port.
+**Merged in PR #42:**
+- WebSocket topology handlers observe client closure and cancel sender tasks, preventing shutdown from waiting indefinitely on a queue read.
+- The bus accepts an explicit UDP port and its integration tests use dynamically allocated ports rather than a hard-coded port.
 - RPJ nozzle calls use keyword identity arguments compatible with the current API.
-- MNP resource reverse-pointer projection now avoids revision churn on no-op runs, selects the highest manifest revision independent of list order, and binds imported MNP node IDs to their declared resource RIDs.
-- RFC0001 §10.1 now documents the existing CAP_FAX baseline lifecycle: first CAP_FAX HELLO creates a blank baseline; repeated CAP_FAX HELLO preserves it; capability removal or peer expiry clears it. Python and JavaScript regression coverage accompanies the clarification.
+
+**Pending in PR #53:**
+- MNP resource reverse-pointer projection avoids revision churn on no-op runs, selects the highest manifest revision independent of list order, and binds imported MNP node IDs to their declared resource RIDs.
+
+**Pending in PR #51:**
+- RFC0001 §10.1 documents the existing CAP_FAX baseline lifecycle: first CAP_FAX HELLO creates a blank baseline; repeated CAP_FAX HELLO preserves it; capability removal or peer expiry clears it. Python and JavaScript regression coverage accompanies the clarification.
 
 ## Branch cleanup limitation
 
