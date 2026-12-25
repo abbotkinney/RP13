@@ -148,7 +148,7 @@ class LWebBusIntegrationTests(unittest.IsolatedAsyncioTestCase):
         previous_revision = snapshot["revision"]
 
         table_ptr = codec.pack_table_ptr(0, 0, 0, 2)
-        self.serial_udp.sendto(table_ptr, ("127.0.0.1", 9150))
+        self.serial_udp.sendto(table_ptr, ("127.0.0.1", self.udp_port))
         snapshot = await self._next_snapshot()
         self.assertGreater(snapshot["revision"], previous_revision)
         self.assertTrue(any(item["subject"] == "rp13:8" for item in snapshot["observations"]))
