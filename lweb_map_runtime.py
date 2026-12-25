@@ -232,6 +232,143 @@ class LWebMapRuntime:
         }
         return self.snapshot()
 
+    def project_resource_reverse_pointers(self):
+        """Project Resource Engine dependency backlinks into the shared topology.
+
+        Resource Engine stores reverse_dependencies as dependency RID -> dependent
+        resource RIDs. The resulting edge points from the referenced resource back
+        to each resource that depends on it. These are resource relationships, not
+        transport routes and never grant authorization.
+        """
+        if self.resource_engine is None:
+            raise RuntimeError("LWeb Resource Engine is not attached")
+        manifests = self.resource_engine.manifests
+        latest = {
+            rid: max(versions, key=lambda item: item.revision)
+            for rid, versions in manifests.items() if versions
+        }
+        referenced = set(self.resource_engine.reverse_dependencies)
+        for dependents in self.resource_engine.reverse_dependencies.values():
+            referenced.update(dependents)
+        for rid in sorted(referenced | set(latest)):
+            manifest = latest.get(rid)
+            key = f"resource:{rid}"
+            if manifest is None:
+                self.nodes.setdefault(key, {
+                    "id": key, "label": f"Unresolved resource {rid[:12]}",
+                    "kind": "lweb-resource-reference", "source": "lweb-resource-engine",
+                    "source_record_id": rid, "evidence": "declared",
+                    "memory": "operational", "trust": "local-reference",
+                    "availability": "dependency-not-present", "authorization": "not-authorized",
+                    "metadata": {"rid": rid, "unresolved": True},
+                })
+                continue
+            self.nodes[key] = {
+                "id": key, "label": manifest.canonical_name, "kind": "lweb-resource",
+                "source": "lweb-resource-engine", "source_record_id": rid,
+                "evidence": "declared", "memory": "operational",
+                "trust": "manifest-present", "availability": "locally-published",
+                "authorization": "not-authorized",
+                "metadata": {
+                    "rid": manifest.rid, "cid": manifest.cid,
+                    "canonicalName": manifest.canonical_name,
+                    "revision": manifest.revision, "mediaType": manifest.media_type,
+                    "publisher": manifest.publisher,
+                    "dependencies": list(manifest.dependencies),
+                },
+            }
+        for dependency_rid, dependent_rids in self.resource_engine.reverse_dependencies.items():
+            source = f"resource:{dependency_rid}"
+            for dependent_rid in sorted(dependent_rids):
+                target = f"resource:{dependent_rid}"
+                if source not in self.nodes or target not in self.nodes:
+                    continue
+                link_id = f"resource-reverse-pointer:{dependency_rid}:{dependent_rid}"
+                self.links[link_id] = {
+                    "id": link_id, "from": source, "to": target, "directed": True,
+                    "kind": "resource-reverse-pointer", "source": "lweb-resource-engine",
+                    "evidence": "declared", "state": "discovered",
+                    "availability": "discovered-only", "authorization": "not-authorized",
+                    "metadata": {
+                        "dependencyRid": dependency_rid,
+                        "dependentRid": dependent_rid,
+                        "meaning": "referenced-resource-to-dependent-resource",
+                    },
+                }
+        self.revision += 1
+        return self.snapshot()
+
+    def export_mnp_resource_bundle(self):
+        """Export resource identity and reverse-pointer relationships as lweb.mnp/1."""
+        if self.resource_engine is None:
+            raise RuntimeError("LWeb Resource Engine is not attached")
+        self.project_resource_reverse_pointers()
+        latest = {
+            rid: max(versions, key=lambda item: item.revision)
+            for rid, versions in self.resource_engine.manifests.items() if versions
+        }
+        all_rids = set(latest) | set(self.resource_engine.reverse_dependencies)
+        for dependents in self.resource_engine.reverse_dependencies.values():
+            all_rids.update(dependents)
+        nodes = []
+        for rid in sorted(all_rids):
+            manifest = latest.get(rid)
+            nodes.append({
+                "id": rid,
+                "label": manifest.canonical_name if manifest else f"Unresolved resource {rid[:12]}",
+                "kind": "lweb-resource",
+                "evidence": "declared",
+                "metadata": {
+                    "rid": rid,
+                    "canonical_name": manifest.canonical_name if manifest else None,
+                    "cid": manifest.cid if manifest else None,
+                    "revision": manifest.revision if manifest else None,
+                    "publisher": manifest.publisher if manifest else None,
+                    "resource_pointer": True,
+                    "unresolved": manifest is None,
+                },
+            })
+        links = []
+        for dependency_rid, dependent_rids in sorted(self.resource_engine.reverse_dependencies.items()):
+            for dependent_rid in sorted(dependent_rids):
+                links.append({
+                    "id": f"reverse:{dependency_rid}:{dependent_rid}",
+                    "from": dependency_rid, "to": dependent_rid,
+                    "directed": True, "kind": "resource-reverse-pointer",
+                    "evidence": "declared",
+                    "metadata": {
+                        "dependency_rid": dependency_rid,
+                        "dependent_rid": dependent_rid,
+                        "meaning": "referenced-resource-to-dependent-resource",
+                    },
+                })
+        return {"schema": "lweb.mnp/1", "version": 1,
+                "nodes": nodes, "links": links, "observations": []}
+
+    def resolve_mnp_resource_pointer(self, node_id: str, *, now_s: int, policy=None):
+        """Resolve an imported MNP resource pointer against the local Resource Engine.
+
+        MNP metadata is only a locator hint. The local engine canonicalizes the name,
+        recomputes the RID, and independently verifies manifest/content under policy.
+        No remote fetch or authority grant occurs here.
+        """
+        if self.resource_engine is None:
+            raise RuntimeError("LWeb Resource Engine is not attached")
+        node = self.nodes.get(node_id)
+        if not isinstance(node, dict) or node.get("source") != "mnp":
+            raise KeyError("MNP resource pointer was not imported")
+        metadata = node.get("metadata")
+        if not isinstance(metadata, dict) or metadata.get("resource_pointer") is not True:
+            raise ValueError("MNP node is not a resource pointer")
+        canonical_name = metadata.get("canonical_name")
+        rid = metadata.get("rid")
+        if not isinstance(canonical_name, str) or not isinstance(rid, str):
+            raise ValueError("MNP resource pointer lacks canonical name or RID")
+        canonical = self.resource_engine.canonicalize(canonical_name)
+        if self.resource_engine.rid_for(canonical) != rid:
+            raise ValueError("MNP resource pointer RID does not match its canonical name")
+        return self.resource_engine.resolve(canonical, now_s=now_s, policy=policy)
+
     def resolve_resource(self,engine_result,*,now_s:int,policy=None):
         """Resolve through Resource Engine and splice its resource record into topology."""
         if self.resource_engine is None:raise RuntimeError("LWeb Resource Engine is not attached")
@@ -248,6 +385,8 @@ class LWebMapRuntime:
             if subject is not None and subject in self.nodes:
                 link_id=f"rp13-resource:{outcome.node_id}:{outcome.page_id}:{outcome.slot_id}:{result.rid}"
                 self.links[link_id]={"id":link_id,"from":subject,"to":resource_id,"kind":"rp13-resource-binding","source":"lweb-resource-engine","evidence":"resolved","authorization":"not-authorized","metadata":{"pageId":outcome.page_id,"slotId":outcome.slot_id,"resolveStatus":status}}
+        if status in {"FOUND_LOCAL_CURRENT","FOUND_LOCAL_STALE","FOUND_PEER_VERIFIED","FOUND_GATEWAY_VERIFIED"}:
+            self.project_resource_reverse_pointers()
         if subject is not None:
             self.observations[observation_id]={"id":observation_id,"subject":subject,"kind":"resource-resolution","source":"lweb-resource-engine","observed_at_ms":int(now_s)*1000,"evidence":"observed","memory":"operational","detail":f"{status}: {result.detail or result.canonical_name or 'resource resolution attempted'}"}
         self.revision+=1
