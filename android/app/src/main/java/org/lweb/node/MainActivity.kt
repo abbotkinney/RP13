@@ -108,24 +108,16 @@ class MainActivity : Activity() {
     }
 
     private fun requestBlePermissionsAndStart() {
-        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            mutableListOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_ADVERTISE,
-                Manifest.permission.BLUETOOTH_CONNECT
-            ).also {
-                if (Build.VERSION.SDK_INT >= 33) it.add(Manifest.permission.POST_NOTIFICATIONS)
+        val requested = (
+            BlePermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT) +
+                BlePermissionPolicy.optionalPermissions(Build.VERSION.SDK_INT)
+            ).distinct().filter {
+                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
             }
+        if (requested.isNotEmpty()) {
+            requestPermissions(requested.toTypedArray(), BLE_PERMISSION_REQUEST)
         } else {
-            mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        val missing = required.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            requestPermissions(missing.toTypedArray(), BLE_PERMISSION_REQUEST)
-        } else {
-            startLWebHost()
+            startLWebHost(notificationsGranted = true)
         }
     }
 
@@ -133,17 +125,22 @@ class MainActivity : Activity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == BLE_PERMISSION_REQUEST) {
-            val denied = grantResults.any { it != PackageManager.PERMISSION_GRANTED }
-            if (denied) {
-                status.text = "Bluetooth permissions are required for the LWeb BLE node. Grant them and start again."
-                return
-            }
-            startLWebHost()
+        if (requestCode != BLE_PERMISSION_REQUEST) return
+
+        // Re-read the system permission state. grantResults may be empty after
+        // cancellation or activity recreation; an empty array is not success.
+        val missingRequired = BlePermissionPolicy.requiredPermissions(Build.VERSION.SDK_INT)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missingRequired.isNotEmpty()) {
+            status.text = "Bluetooth permissions are required for the LWeb BLE node. Grant them and start again."
+            return
         }
+        val notificationsGranted = BlePermissionPolicy.optionalPermissions(Build.VERSION.SDK_INT)
+            .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        startLWebHost(notificationsGranted = notificationsGranted)
     }
 
-    private fun startLWebHost() {
+    private fun startLWebHost(notificationsGranted: Boolean) {
         val address = TailnetAddress.find()
         if (address == null) {
             status.text = "Cannot start: Tailscale IPv4 address not found."
@@ -153,7 +150,12 @@ class MainActivity : Activity() {
         val serviceIntent = Intent(this, LWebHostService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
-        status.text = "Starting LWeb node at " + address + ":" + LWebHostService.PORT + " with BLE discovery."
+        status.text = if (notificationsGranted) {
+            "Starting LWeb node at " + address + ":" + LWebHostService.PORT + " with BLE discovery."
+        } else {
+            "Starting LWeb node at " + address + ":" + LWebHostService.PORT +
+                " with BLE discovery. Notifications are disabled."
+        }
     }
 
     private fun isTailnetIpv4(value: String): Boolean {
