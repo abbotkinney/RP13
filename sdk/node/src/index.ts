@@ -425,7 +425,7 @@ export class LWebNode {
       contract: "lweb-node-sdk/0.1",
       apis: {
         connectivity: {
-          client: "partial", host: "not-exposed", operations: [],
+          client: "unavailable", host: "not-exposed", operations: [],
           note: "Transport implementations exist, but no unified Connectivity host API is exposed.",
         },
         topology: {
