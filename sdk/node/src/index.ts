@@ -398,11 +398,13 @@ export class LWebNode {
   readonly assistance = new LWebAssistanceAPI();
   private readonly http: ReadOnlyHttpClient;
   private readonly graphEndpointConfigured: boolean;
+  private readonly graphWebsocketConfigured: boolean;
 
   private constructor(options: LWebNodeOptions) {
     if (!options.baseUrl) throw new TypeError("baseUrl is required");
     this.http = new ReadOnlyHttpClient(options.baseUrl, options.headers, options.fetchImpl);
     this.graphEndpointConfigured = Boolean(options.graph?.httpUrl);
+    this.graphWebsocketConfigured = Boolean(options.graph?.websocketUrl);
     this.topology = new LWebTopologyAPI(this.http);
     this.resources = new LWebResourceAPI(this.http);
     this.graph = new LWebGraphAPI({
@@ -434,7 +436,11 @@ export class LWebNode {
         },
         graph: {
           client: "implemented", host: this.graphConfigured() ? "not-probed" : "not-configured",
-          operations: this.graphConfigured() ? ["publish", "query", "discover", "subscribe"] : [],
+          operations: this.graphConfigured()
+            ? (this.graphWebsocketConfigured
+              ? ["publish", "query", "discover", "subscribe"]
+              : ["publish", "query", "discover"])
+            : [],
           note: "Reuses the existing @lweb/graph client; configure its GraphQL HTTP endpoint and optional WebSocket endpoint.",
         },
         resources: {
