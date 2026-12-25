@@ -1,0 +1,29 @@
+name: LWeb Node SDK
+
+on:
+  push:
+    paths:
+      - "package.json"
+      - "sdk/node/**"
+      - "sdk/typescript/**"
+      - ".github/workflows/lweb-node-sdk.yml"
+  pull_request:
+    paths:
+      - "package.json"
+      - "sdk/node/**"
+      - "sdk/typescript/**"
+      - ".github/workflows/lweb-node-sdk.yml"
+
+jobs:
+  node-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install repository workspaces
+        run: npm install --no-audit --no-fund
+      - name: Build and test both SDK packages
+        run: npm run test:sdk
