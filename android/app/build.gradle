@@ -46,3 +46,7 @@ tasks.configureEach {
         dependsOn(syncLWebPython)
     }
 }
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+}
