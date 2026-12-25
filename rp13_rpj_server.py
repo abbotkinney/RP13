@@ -259,7 +259,7 @@ def make_handler(gateway: Gateway):
             raw = bytes(body)
             if charge:
                 decision = self.server.gateway.nozzle.admit_egress(
-                    identity, frames=frames, byte_count=len(raw), now_ms=_monotonic_ms(),
+                    identity=identity, frames=frames, byte_count=len(raw), now_ms=_monotonic_ms(),
                 )
                 if not decision.allowed:
                     status, raw, content_type = 429, b"", "application/json; charset=utf-8"
@@ -364,7 +364,7 @@ def make_handler(gateway: Gateway):
                 raise ValueError("body_size_limit")
             raw = self.rfile.read(length)
             decision = self.server.gateway.nozzle.admit_ingress(
-                None, frames=1, byte_count=len(raw), now_ms=_monotonic_ms(),
+                identity=None, frames=1, byte_count=len(raw), now_ms=_monotonic_ms(),
             )
             if not decision.allowed:
                 raise NozzleBlocked(decision.reason)
