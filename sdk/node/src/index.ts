@@ -320,10 +320,17 @@ export class LWebResourceAPI {
   }
 }
 
+type LWebGraphClientOptions = {
+  httpUrl?: string;
+  websocketUrl?: string;
+  headers?: HeaderProvider;
+  fetchImpl?: typeof fetch;
+};
+
 export class LWebGraphAPI {
   private readonly client?: LWebGraph;
 
-  constructor(options?: LWebNodeOptions["graph"] & {
+  constructor(options?: LWebGraphClientOptions) {
     headers?: HeaderProvider;
     fetchImpl?: typeof fetch;
   }) {
