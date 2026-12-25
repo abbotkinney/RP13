@@ -5,6 +5,12 @@
   "scripts": {
     "test:js": "node --test tests-js/*.test.mjs",
     "test:lweb-map": "node --test lweb/map/tests/*.test.js",
-    "test:cgpu": "node --test lweb/compute/tests/*.test.js"
-  }
+    "test:cgpu": "node --test lweb/compute/tests/*.test.js",
+    "build:sdk": "npm run build --workspace @lweb/graph && npm run build --workspace @lweb/node",
+    "test:sdk": "npm run test --workspace @lweb/graph && npm run test --workspace @lweb/node"
+  },
+  "workspaces": [
+    "sdk/typescript",
+    "sdk/node"
+  ]
 }
